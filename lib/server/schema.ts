@@ -1,0 +1,111 @@
+// Database schema. Idempotent: runs on every cold start of the collector (see ensureSetup).
+export const SCHEMA_SQL = /* sql */ `
+-- TechJobBoard schema. Idempotent: safe to run on every deploy / cold start.
+
+-- Company registry: who we collect from, and how their last checks went.
+create table if not exists companies (
+  id                   serial primary key,
+  slug                 text not null unique,          -- our id, e.g. "stripe"
+  name                 text not null,
+  ats                  text not null check (ats in ('greenhouse', 'lever', 'ashby')),
+  board                text not null,                 -- the ATS board token / site name
+  stage                text check (stage in ('Startup', 'Growth', 'Public')),
+  industry             text,
+  size                 text,
+  color                text,
+  active               boolean not null default true, -- false = stop collecting (e.g. board gone)
+  last_checked_at      timestamptz,                   -- last attempt
+  last_ok_at           timestamptz,                   -- last successful fetch: every open job was seen live then
+  consecutive_failures int not null default 0,
+  last_error           text,
+  open_jobs            int not null default 0,        -- open tech jobs after the last check
+  feed_jobs            int not null default 0,        -- all postings in the feed (tech and non-tech)
+  created_at           timestamptz not null default now(),
+  unique (ats, board)
+);
+
+-- One row per posting on a company's board (tech roles only).
+create table if not exists jobs (
+  id               bigserial primary key,
+  company_id       int not null references companies(id) on delete cascade,
+  ats_job_id       text not null,                     -- the ATS's own id: first dedupe key
+  title            text not null,
+  family           text not null,
+  level            text not null,
+  yoe              text not null default '',
+  setting          text not null,                     -- Remote | Hybrid | Onsite
+  location         text not null,
+  locations        text[] not null default '{}',
+  department       text,
+  pay_min          int,                               -- yearly, thousands of USD
+  pay_max          int,
+  skills_must      text[] not null default '{}',
+  skills_nice      text[] not null default '{}',
+  skills           text[] not null default '{}',      -- must + nice, for filtering
+  on_call          boolean not null default false,
+  responsibilities text[] not null default '{}',
+  requirements     text[] not null default '{}',
+  description      text not null default '',          -- plain text, capped, for search
+  apply_url        text not null,
+  posted_at        timestamptz not null,
+  first_seen_at    timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  closed_at        timestamptz,                       -- set when the job disappears from the feed
+  dedupe_key       text not null,                     -- company + normalized title + location
+  duplicate_of     bigint,                            -- set on reposts of the same role
+  content_hash     text not null,
+  raw              jsonb,                             -- source posting, to re-parse later
+  search           tsvector generated always as (
+                     setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
+                     setweight(to_tsvector('english', coalesce(department, '')), 'B') ||
+                     setweight(to_tsvector('english', coalesce(description, '')), 'C')
+                   ) stored,
+  unique (company_id, ats_job_id)
+);
+
+-- The site only reads open, non-duplicate jobs: index just those.
+create index if not exists jobs_live_posted on jobs (posted_at desc) where closed_at is null and duplicate_of is null;
+create index if not exists jobs_live_pay on jobs (pay_max desc nulls last) where closed_at is null and duplicate_of is null;
+create index if not exists jobs_company_open on jobs (company_id) where closed_at is null;
+create index if not exists jobs_search on jobs using gin (search);
+create index if not exists jobs_skills on jobs using gin (skills);
+
+-- Run health: one row per collector run, one per company checked.
+create table if not exists collect_runs (
+  id                bigserial primary key,
+  trigger           text not null,
+  started_at        timestamptz not null default now(),
+  finished_at       timestamptz,
+  companies_ok      int not null default 0,
+  companies_failed  int not null default 0,
+  jobs_seen         int not null default 0,
+  jobs_new          int not null default 0,
+  jobs_updated      int not null default 0,
+  jobs_closed       int not null default 0,
+  remaining         int not null default 0,
+  note              text
+);
+
+create table if not exists company_checks (
+  id          bigserial primary key,
+  run_id      bigint references collect_runs(id) on delete cascade,
+  company_id  int not null references companies(id) on delete cascade,
+  checked_at  timestamptz not null default now(),
+  ok          boolean not null,
+  http_status int,
+  ms          int,
+  feed_jobs   int,
+  tech_jobs   int,
+  new_jobs    int,
+  closed_jobs int,
+  error       text
+);
+create index if not exists company_checks_company on company_checks (company_id, checked_at desc);
+
+-- A lease so two runs never collect at the same time (cron + manual, retries...).
+create table if not exists locks (
+  name       text primary key,
+  holder     text not null,
+  expires_at timestamptz not null
+);
+`;

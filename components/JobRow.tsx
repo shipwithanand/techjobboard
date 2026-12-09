@@ -1,6 +1,5 @@
 "use client";
 
-import { COMPANIES } from "@/lib/data";
 import { ago, payRange } from "@/lib/filters";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
@@ -9,10 +8,10 @@ import { MatchBadge } from "./MatchBadge";
 
 /** Compact one-line version of a job for the List view. */
 export function JobRow({ job, onOpen }: { job: Job; onOpen: (id: number) => void }) {
-  const { saved, toggleSave, matchById } = useStore();
-  const co = COMPANIES[job.companyId];
+  const { saved, toggleSave, matchFor } = useStore();
+  const co = job.company;
   const st = saved[job.id];
-  const m = matchById[job.id];
+  const m = matchFor(job);
   const have = new Set(m ? [...m.matchedSkills, ...m.matchedNice] : []);
   const skills = [...job.mustHave, ...job.niceToHave].slice(0, 3);
 
@@ -35,7 +34,7 @@ export function JobRow({ job, onOpen }: { job: Job; onOpen: (id: number) => void
             <span key={s} className={have.has(s) ? "got" : ""}>{s}</span>
           ))}
         </span>
-        <span className="pay row-pay">{payRange(job.pay)}</span>
+        <span className={`pay row-pay ${job.pay ? "" : "none"}`}>{job.pay ? payRange(job.pay) : "—"}</span>
         <span className="c row-age">{ago(job.postedHoursAgo)}</span>
         {m ? <MatchBadge score={m.score} /> : <span className="row-nomatch" aria-hidden="true" />}
       </button>

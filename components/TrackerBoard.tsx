@@ -1,7 +1,7 @@
 "use client";
 
-import { COMPANIES, JOBS } from "@/lib/data";
 import { payRange } from "@/lib/filters";
+import { useJobsById } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
 import { TRACKER_STAGES, type TrackerStage } from "@/lib/types";
 
@@ -11,6 +11,7 @@ const GHOST_AFTER_DAYS = 21;
 export function TrackerBoard() {
   const { saved, moveJob, hydrated } = useStore();
   const ids = Object.keys(saved).map(Number);
+  const { jobs, loading } = useJobsById(hydrated ? ids : []);
   const now = Date.now();
 
   return (
@@ -30,14 +31,17 @@ export function TrackerBoard() {
               </h4>
               {inStage.length === 0 && <p className="c" style={{ margin: 4 }}>Nothing here yet.</p>}
               {inStage.map((id) => {
-                const job = JOBS.find((j) => j.id === id);
-                if (!job) return null;
-                const co = COMPANIES[job.companyId];
+                const job = jobs[id];
+                if (!job) return loading ? <div className="tc" key={id}><span className="c">Loading…</span></div> : null;
+                const co = job.company;
                 const days = Math.floor((now - saved[id].since) / DAY);
                 return (
                   <div className="tc" key={id}>
-                    <b>{job.title}</b>
-                    <span className="c">{co.name} · {payRange(job.pay)}</span>
+                    <b>
+                      {job.title}
+                      {job.closed && <span className="closed-tag">Closed</span>}
+                    </b>
+                    <span className="c">{co.name}{job.pay ? ` · ${payRange(job.pay)}` : ""}</span>
                     {stage === "Applied" && days >= GHOST_AFTER_DAYS && <div className="warn">No reply for {days} days. Ghosted?</div>}
                     <select value={stage} aria-label={`Move ${job.title}`} onChange={(e) => moveJob(id, e.target.value as TrackerStage | "remove")}>
                       {TRACKER_STAGES.map((s) => <option key={s}>{s}</option>)}

@@ -1,0 +1,193 @@
+// Read side: what the site shows. Only open, verified, non-duplicate jobs.
+// Falls back to the sample data when DATABASE_URL is not set.
+import { emptyFilters, matches } from "../filters";
+import { SAMPLE } from "../sample-data";
+import type { Ats, Company, Filters, Job, Level, Stage, WorkSetting } from "../types";
+import { db, hasDb } from "./db";
+
+export type SortKey = "new" | "pay";
+
+export interface SearchParams {
+  filters: Filters;
+  hidden: string[];
+  sort: SortKey;
+  limit: number;
+  offset: number;
+}
+
+export interface SearchResult {
+  jobs: Job[];
+  total: number;
+  companies: number;
+  source: "db" | "sample";
+}
+
+const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby" };
+const H = 3_600_000;
+
+interface Row {
+  id: string;
+  title: string;
+  family: string;
+  level: string;
+  yoe: string;
+  setting: string;
+  location: string;
+  pay_min: number | null;
+  pay_max: number | null;
+  skills_must: string[];
+  skills_nice: string[];
+  on_call: boolean;
+  responsibilities: string[];
+  requirements: string[];
+  description: string;
+  apply_url: string;
+  posted_at: Date;
+  closed_at: Date | null;
+  slug: string;
+  company_name: string;
+  color: string | null;
+  stage: string | null;
+  industry: string | null;
+  size: string | null;
+  ats: string;
+  open_jobs: number;
+  last_ok_at: Date | null;
+}
+
+function summaryOf(r: Row): string[] {
+  if (r.responsibilities.length) return r.responsibilities.slice(0, 4);
+  if (r.requirements.length) return r.requirements.slice(0, 3);
+  // No bullet lists: use the first couple of sentences that look like the role.
+  const s = r.description.replace(/\s+/g, " ").match(/[^.!?]{40,240}[.!?]/g) ?? [];
+  return s.slice(0, 2).map((x) => x.trim());
+}
+
+function toJob(r: Row, now = Date.now()): Job {
+  const company: Company = {
+    id: r.slug,
+    name: r.company_name,
+    color: r.color ?? "#ced4da",
+    stage: (r.stage as Stage) ?? null,
+    size: r.size,
+    industry: r.industry,
+    ats: ATS_LABEL[r.ats] ?? "Greenhouse",
+    openRoles: r.open_jobs,
+  };
+  const verified = r.closed_at ?? r.last_ok_at;
+  return {
+    id: Number(r.id),
+    companyId: r.slug,
+    company,
+    title: r.title,
+    family: r.family,
+    level: r.level as Level,
+    yoe: r.yoe,
+    setting: r.setting as WorkSetting,
+    location: r.location,
+    pay: r.pay_min != null && r.pay_max != null ? [r.pay_min, r.pay_max] : null,
+    postedHoursAgo: Math.max(0, Math.floor((now - r.posted_at.getTime()) / H)),
+    checkedMinutesAgo: verified ? Math.max(0, Math.floor((now - verified.getTime()) / 60_000)) : 0,
+    closed: !!r.closed_at,
+    mustHave: r.skills_must,
+    niceToHave: r.skills_nice,
+    onCall: r.on_call,
+    summary: summaryOf(r),
+    applyUrl: r.apply_url,
+  };
+}
+
+const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
+  j.on_call, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posted_at, j.closed_at,
+  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.open_jobs, c.last_ok_at`;
+
+export async function searchJobs(p: SearchParams): Promise<SearchResult> {
+  const f = { ...emptyFilters(), ...p.filters };
+  if (!hasDb()) return searchSample(f, p);
+  const sql = db();
+
+  // A query that is exactly a company name means "jobs at that company".
+  let companyIds: number[] | null = null;
+  const q = f.q.trim();
+  if (q) {
+    const hits = await sql<{ id: number }[]>`select id from companies where lower(name) = lower(${q}) or slug = lower(${q.replace(/\s+/g, "")})`;
+    if (hits.length) companyIds = hits.map((h) => h.id);
+  }
+
+  const conds = [
+    sql`j.closed_at is null`,
+    sql`j.duplicate_of is null`,
+    sql`c.active`,
+  ];
+  if (f.postedWithinHours) conds.push(sql`j.posted_at > now() - ${f.postedWithinHours} * interval '1 hour'`);
+  if (companyIds) conds.push(sql`j.company_id = any(${companyIds}::int[])`);
+  else if (q) conds.push(sql`j.search @@ websearch_to_tsquery('english', ${q})`);
+  if (f.families.length) conds.push(sql`j.family = any(${f.families}::text[])`);
+  if (f.level) conds.push(sql`j.level = ${f.level}`);
+  if (f.setting) conds.push(sql`j.setting = ${f.setting}`);
+  if (f.stages.length) conds.push(sql`c.stage = any(${f.stages}::text[])`);
+  if (f.include.length) conds.push(sql`j.skills @> ${f.include}::text[]`);
+  if (f.exclude.length) conds.push(sql`not (j.skills && ${f.exclude}::text[])`);
+  if (f.minPay) conds.push(sql`j.pay_max >= ${f.minPay}`);
+  if (f.noOnCall) conds.push(sql`not j.on_call`);
+  if (p.hidden.length) conds.push(sql`not (c.slug = any(${p.hidden}::text[]))`);
+  const where = conds.reduce((a, b) => sql`${a} and ${b}`);
+  const order = p.sort === "pay" ? sql`j.pay_max desc nulls last, j.posted_at desc, j.id desc` : sql`j.posted_at desc, j.id desc`;
+
+  const [rows, [counts]] = await Promise.all([
+    p.limit > 0
+      ? sql<Row[]>`select ${sql.unsafe(COLUMNS)} from jobs j join companies c on c.id = j.company_id where ${where} order by ${order} limit ${p.limit} offset ${p.offset}`
+      : Promise.resolve([] as Row[]),
+    sql<{ total: number; companies: number }[]>`select count(*)::int as total, count(distinct j.company_id)::int as companies from jobs j join companies c on c.id = j.company_id where ${where}`,
+  ]);
+  const now = Date.now();
+  return { jobs: rows.map((r) => toJob(r, now)), total: counts.total, companies: counts.companies, source: "db" };
+}
+
+function searchSample(f: Filters, p: SearchParams): SearchResult {
+  const all = SAMPLE.filter((j) => matches(j, f, p.hidden));
+  const sorted = all.sort(p.sort === "pay" ? (a, b) => (b.pay?.[1] ?? 0) - (a.pay?.[1] ?? 0) : (a, b) => a.postedHoursAgo - b.postedHoursAgo);
+  return { jobs: sorted.slice(p.offset, p.offset + p.limit), total: all.length, companies: new Set(all.map((j) => j.companyId)).size, source: "sample" };
+}
+
+/** Jobs by id, open or closed (for the tracker). */
+export async function getJobsByIds(ids: number[]): Promise<Job[]> {
+  if (!ids.length) return [];
+  if (!hasDb()) return SAMPLE.filter((j) => ids.includes(j.id));
+  const sql = db();
+  const rows = await sql<Row[]>`select ${sql.unsafe(COLUMNS)} from jobs j join companies c on c.id = j.company_id where j.id = any(${ids}::bigint[])`;
+  return rows.map((r) => toJob(r));
+}
+
+export interface Stats {
+  openJobs: number;
+  companies: number;
+  lastRunAt: string | null;
+  source: "db" | "sample";
+}
+
+export async function getStats(): Promise<Stats> {
+  if (!hasDb()) return { openJobs: SAMPLE.length, companies: new Set(SAMPLE.map((j) => j.companyId)).size, lastRunAt: null, source: "sample" };
+  const sql = db();
+  try {
+    const [s] = await sql<{ open_jobs: number; companies: number; last_run: Date | null }[]>`
+      select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active) as open_jobs,
+             (select count(*)::int from companies where active and open_jobs > 0) as companies,
+             (select max(finished_at) from collect_runs) as last_run`;
+    return { openJobs: s.open_jobs, companies: s.companies, lastRunAt: s.last_run?.toISOString() ?? null, source: "db" };
+  } catch (e) {
+    // Tables don't exist until the first collector run.
+    if ((e as { code?: string }).code === "42P01") return { openJobs: 0, companies: 0, lastRunAt: null, source: "db" };
+    throw e;
+  }
+}
+
+/** Newest jobs for the home page. */
+export async function latestJobs(n: number): Promise<Job[]> {
+  try {
+    return (await searchJobs({ filters: { ...emptyFilters(), postedWithinHours: 720 }, hidden: [], sort: "new", limit: n, offset: 0 })).jobs;
+  } catch (e) {
+    if ((e as { code?: string }).code === "42P01") return [];
+    throw e;
+  }
+}

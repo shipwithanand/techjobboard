@@ -347,3 +347,13 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .row-heart { top: 50%; right: 0.875rem; transform: translateY(-50%); width: 2.25rem; height: 2.25rem; font-size: 1rem; }
 @media (max-width: 960px) { .row-skills, .row-age { display: none; } .row-body { grid-template-columns: auto minmax(0, 1fr) auto auto; } }
 @media (max-width: 680px) { .row-pay { display: none; } .row-body { grid-template-columns: auto minmax(0, 1fr) auto; padding-right: 3.5rem; } }
+
+/* Collector status page */
+.status table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.status th, .status td { text-align: left; padding: 0.375rem 0.5rem; border-bottom: 0.0625rem solid #e9dfcf; vertical-align: top; }
+.status th { font-weight: 900; }
+.status td.bad { color: #c92a2a; font-weight: 800; }
+.status .box { overflow-x: auto; }
+.load-more { display: flex; justify-content: center; margin: 1rem 0; }
+.closed-tag { display: inline-block; margin-left: 0.375rem; padding: 0 0.375rem; border-radius: 0.375rem; background: #ffe3e3; font-size: 0.75rem; font-weight: 800; }
+.pay.none { color: #8a7f72; font-weight: 700; }

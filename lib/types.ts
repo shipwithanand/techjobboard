@@ -1,35 +1,39 @@
-export type Level = "New grad" | "Mid" | "Senior" | "Staff+";
+export type Level = "Intern" | "New grad" | "Mid" | "Senior" | "Staff+";
 export type WorkSetting = "Remote" | "Hybrid" | "Onsite";
 export type Stage = "Startup" | "Growth" | "Public";
 export type Ats = "Greenhouse" | "Lever" | "Ashby" | "Workable" | "SmartRecruiters" | "Workday";
 
 export interface Company {
+  /** Our slug for the company, e.g. "stripe". */
   id: string;
   name: string;
   color: string;
-  stage: Stage;
-  size: string;
-  industry: string;
+  stage: Stage | null;
+  size: string | null;
+  industry: string | null;
   ats: Ats;
-  office: string;
+  /** Open tech roles we currently list for this company. */
   openRoles: number;
 }
 
 export interface Job {
   id: number;
   companyId: string;
+  company: Company;
   title: string;
   family: string;
   level: Level;
   yoe: string;
   setting: WorkSetting;
   location: string;
-  /** Pay band in thousands of USD, [min, max]. */
-  pay: [number, number];
+  /** Yearly pay band in thousands of USD, [min, max]; null when the posting doesn't say. */
+  pay: [number, number] | null;
   /** Hours since the job was first posted. */
   postedHoursAgo: number;
   /** Minutes since we last checked the posting is live on the ATS. */
   checkedMinutesAgo: number;
+  /** True once the job has gone from the company's board. */
+  closed?: boolean;
   mustHave: string[];
   niceToHave: string[];
   onCall: boolean;
@@ -38,6 +42,8 @@ export interface Job {
 }
 
 export interface Filters {
+  /** Free-text words left over after parsing the query into filters; matched with full-text search. */
+  q: string;
   families: string[];
   level: Level | "";
   setting: WorkSetting | "";

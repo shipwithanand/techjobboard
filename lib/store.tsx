@@ -2,14 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { emptyFilters, parseQuery } from "./filters";
-import { JOBS } from "./data";
 import { FEATURES } from "./features";
 import { ruleMatcher } from "./match";
-import type { Alert, AlertFrequency, Filters, MatchResult, Profile, SavedJob, TrackerStage } from "./types";
+import type { Alert, AlertFrequency, Filters, Job, MatchResult, Profile, SavedJob, TrackerStage } from "./types";
 
-const STORAGE_KEY = "tjb-v1";
-const DAY = 86_400_000;
-const HOUR = 3_600_000;
+// v2: job ids now come from the database, so saved ids from the sample-data version are dropped.
+const STORAGE_KEY = "tjb-v2";
 
 export interface User {
   email: string;
@@ -27,16 +25,11 @@ interface Persisted {
 }
 
 function seed(): Persisted {
-  const now = Date.now();
   const f = emptyFilters();
   return {
     user: null,
     profile: null,
-    saved: {
-      4: { stage: "Applied", since: now - 24 * DAY },
-      2: { stage: "Interviewing", since: now - 6 * DAY },
-      6: { stage: "Saved", since: now - HOUR },
-    },
+    saved: {},
     hidden: [],
     alerts: [
       {
@@ -50,9 +43,7 @@ function seed(): Persisted {
 }
 
 function initialSearch() {
-  const q = "go backend";
-  const p = parseQuery(q);
-  return { query: q, filters: { ...emptyFilters(), families: p.families, include: p.include, setting: "Remote" as const, minPay: 150 } };
+  return { query: "", filters: emptyFilters() };
 }
 
 interface Store extends Persisted {
@@ -67,8 +58,8 @@ interface Store extends Persisted {
   setProfile: (p: Profile | null) => void;
   sort: SortKey;
   setSort: (s: SortKey) => void;
-  /** Match result per job id for the current profile; empty when no resume is loaded. */
-  matchById: Record<number, MatchResult>;
+  /** Match result for a job against the current profile; undefined when no resume is loaded. */
+  matchFor: (job: Job) => MatchResult | undefined;
   signOut: () => void;
   toggleSave: (id: number) => void;
   moveJob: (id: number, stage: TrackerStage | "remove") => void;
@@ -126,16 +117,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Resume matching is for signed-in users only.
   const profile = FEATURES.resumeMatch && data.user ? data.profile : null;
-  const matchById = useMemo(() => {
-    const out: Record<number, MatchResult> = {};
-    if (profile) for (const j of JOBS) out[j.id] = ruleMatcher.score(j, profile);
-    return out;
+  const matchFor = useMemo(() => {
+    const cache = new Map<number, MatchResult>();
+    return (job: Job) => {
+      if (!profile) return undefined;
+      if (!cache.has(job.id)) cache.set(job.id, ruleMatcher.score(job, profile));
+      return cache.get(job.id);
+    };
   }, [profile]);
 
   const store: Store = {
     ...data,
     profile,
-    matchById,
+    matchFor,
     sort: sortChoice ?? "new",
     setSort,
     setProfile: (profile) => {
@@ -159,6 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Words in the query win; the pill's dropdowns (in base) fill the rest.
       setFilters({
         ...base,
+        q: p.rest,
         families: p.families,
         include: p.include,
         level: p.level || base.level,

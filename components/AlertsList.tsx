@@ -1,16 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { COMPANIES, JOBS } from "@/lib/data";
-import { matches } from "@/lib/filters";
+import { companyName, useJobCount } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
-import type { AlertFrequency } from "@/lib/types";
+import type { AlertFrequency, Filters } from "@/lib/types";
 
 const FREQS: AlertFrequency[] = ["Instant", "Daily digest", "Weekly", "Off"];
 
 export function AlertsList() {
   const router = useRouter();
-  const { alerts, hidden, profile, hydrated, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery } = useStore();
+  const { alerts, hidden, hydrated, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery } = useStore();
 
   return (
     <section className="view">
@@ -22,7 +21,7 @@ export function AlertsList() {
         <div className="al" key={a.id}>
           <div>
             <b style={{ fontSize: "1rem" }}>{a.name}</b>
-            <div className="c">{JOBS.filter((j) => matches(j, a.filters, hidden, profile)).length} live jobs match right now</div>
+            <AlertCount filters={a.filters} hidden={hidden} />
           </div>
           <div className="al-actions">
             <select value={a.frequency} aria-label="How often" onChange={(e) => setAlertFrequency(a.id, e.target.value as AlertFrequency)}>
@@ -48,8 +47,8 @@ export function AlertsList() {
         <div>
           {hidden.map((k) => (
             <span className="tag" style={{ margin: "0 8px 8px 0" }} key={k}>
-              {COMPANIES[k]?.name ?? k}
-              <button onClick={() => unhideCompany(k)} aria-label={`Show ${COMPANIES[k]?.name ?? k} again`}>×</button>
+              {companyName(k)}
+              <button onClick={() => unhideCompany(k)} aria-label={`Show ${companyName(k)} again`}>×</button>
             </span>
           ))}
         </div>
@@ -58,4 +57,9 @@ export function AlertsList() {
       )}
     </section>
   );
+}
+
+function AlertCount({ filters, hidden }: { filters: Filters; hidden: string[] }) {
+  const n = useJobCount(filters, hidden);
+  return <div className="c">{n == null ? "Counting live jobs…" : `${n.toLocaleString()} live job${n === 1 ? "" : "s"} match right now`}</div>;
 }

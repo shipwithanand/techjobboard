@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
-import { JOBS, LEVELS, SETTINGS } from "@/lib/data";
+import { LEVELS, SETTINGS } from "@/lib/constants";
+import { emptyFilters } from "@/lib/filters";
+import { useJobSearch } from "@/lib/jobs-client";
 import { profileFromText, readResumeText } from "@/lib/resume";
 import { ALL_SKILLS } from "@/lib/skills";
 import { useStore } from "@/lib/store";
@@ -13,7 +15,7 @@ const PAY = [0, 100, 120, 150, 180, 200, 250];
 
 export function ResumeView() {
   const router = useRouter();
-  const { profile, setProfile, matchById, setSort, hydrated, showToast, user } = useStore();
+  const { profile, setProfile, matchFor, setSort, hydrated, showToast, user } = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [drag, setDrag] = useState(false);
@@ -22,7 +24,10 @@ export function ResumeView() {
   const [newSkill, setNewSkill] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
-  const scores = Object.values(matchById).map((m) => m.score);
+  // Scores the newest jobs; a server-side matcher will score everything later.
+  const [noFilters] = useState(emptyFilters);
+  const newest = useJobSearch(noFilters, [], "new", !!profile);
+  const scores = newest.jobs.map((j) => matchFor(j)?.score ?? 0);
   const great = scores.filter((s) => s >= 75).length;
 
   const load = async (file: File) => {
@@ -164,7 +169,7 @@ export function ResumeView() {
                 </div>
                 <div className="score-sum">
                   <b>{great}</b>
-                  <span>great matches of {JOBS.length}</span>
+                  <span>great matches in the newest {newest.jobs.length}</span>
                 </div>
               </div>
 

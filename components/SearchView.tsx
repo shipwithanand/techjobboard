@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { COMPANIES, JOBS, LEVELS, SETTINGS } from "@/lib/data";
-import { describeFilters, emptyFilters, matches, payRange } from "@/lib/filters";
+import { LEVELS, SETTINGS } from "@/lib/constants";
+import { describeFilters, emptyFilters, payRange } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
+import { useJobSearch } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
-import type { Filters, Level, WorkSetting } from "@/lib/types";
+import type { Filters, Job, Level, WorkSetting } from "@/lib/types";
 import { FiltersPanel } from "./FiltersPanel";
 import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
@@ -14,10 +15,10 @@ import { JobRow } from "./JobRow";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
 
-type Open = { kind: "job"; id: number } | { kind: "filters" } | null;
+type Open = { kind: "job"; job: Job } | { kind: "filters" } | null;
 
 export function SearchView() {
-  const { query, setQuery, runQuery, filters: F, setFilters, hidden, addAlert, profile, matchById, sort, setSort, user, hydrated } = useStore();
+  const { query, setQuery, runQuery, filters: F, setFilters, hidden, addAlert, profile, matchFor, sort, setSort, user, hydrated } = useStore();
   const [text, setText] = useState(query);
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useState<"cards" | "list">("cards");
@@ -33,23 +34,24 @@ export function SearchView() {
   };
   const close = useCallback(() => setOpen(null), []);
 
+  // Search runs on the server (Postgres). Match % sorting and the 70%+ filter run here, over the loaded page.
+  const search = useJobSearch(F, hidden, sort === "pay" ? "pay" : "new", hydrated);
   const results = useMemo(() => {
-    const r = JOBS.filter((j) => matches(j, F, hidden, profile));
-    const by = {
-      new: (a: (typeof r)[0], b: (typeof r)[0]) => a.postedHoursAgo - b.postedHoursAgo,
-      pay: (a: (typeof r)[0], b: (typeof r)[0]) => b.pay[1] - a.pay[1],
-      match: (a: (typeof r)[0], b: (typeof r)[0]) => (matchById[b.id]?.score ?? 0) - (matchById[a.id]?.score ?? 0) || a.postedHoursAgo - b.postedHoursAgo,
-    };
-    return r.sort(by[sort === "match" && !profile ? "new" : sort]);
-  }, [F, hidden, sort, profile, matchById]);
-  const companyCount = new Set(results.map((j) => j.companyId)).size;
-  // Highest matches across all jobs (not just this search), shown above the list.
+    let r = search.jobs;
+    if (profile && F.minMatch) r = r.filter((j) => (matchFor(j)?.score ?? 0) >= F.minMatch);
+    if (sort === "match" && profile) r = [...r].sort((a, b) => (matchFor(b)?.score ?? 0) - (matchFor(a)?.score ?? 0) || a.postedHoursAgo - b.postedHoursAgo);
+    return r;
+  }, [search.jobs, profile, F.minMatch, sort, matchFor]);
+  const total = profile && F.minMatch ? results.length : search.total;
+  const companyCount = search.companies;
+  // Highest matches among loaded jobs, shown above the list.
   const topMatches = useMemo(() => {
     if (!profile) return [];
-    return JOBS.filter((j) => !hidden.includes(j.companyId) && (matchById[j.id]?.score ?? 0) >= 70)
-      .sort((a, b) => matchById[b.id].score - matchById[a.id].score || a.postedHoursAgo - b.postedHoursAgo)
+    return search.jobs
+      .filter((j) => (matchFor(j)?.score ?? 0) >= 70)
+      .sort((a, b) => matchFor(b)!.score - matchFor(a)!.score || a.postedHoursAgo - b.postedHoursAgo)
       .slice(0, 3);
-  }, [profile, hidden, matchById]);
+  }, [profile, search.jobs, matchFor]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -64,8 +66,8 @@ export function SearchView() {
   };
 
   const chips: [string, boolean, () => void][] = [
-    ["Posted today", F.postedWithinHours === 24, () => update({ postedWithinHours: F.postedWithinHours === 24 ? 168 : 24 })],
-    ["This week", F.postedWithinHours === 168, () => update({ postedWithinHours: F.postedWithinHours === 168 ? 720 : 168 })],
+    ["Posted today", F.postedWithinHours === 24, () => update({ postedWithinHours: F.postedWithinHours === 24 ? 0 : 24 })],
+    ["This week", F.postedWithinHours === 168, () => update({ postedWithinHours: F.postedWithinHours === 168 ? 0 : 168 })],
     ["Startups", F.stages.includes("Startup"), () => update({ stages: F.stages.includes("Startup") ? F.stages.filter((s) => s !== "Startup") : [...F.stages, "Startup"] })],
     ["Public companies", F.stages.includes("Public"), () => update({ stages: F.stages.includes("Public") ? F.stages.filter((s) => s !== "Public") : [...F.stages, "Public"] })],
     ["No on-call", F.noOnCall, () => update({ noOnCall: !F.noOnCall })],
@@ -75,6 +77,7 @@ export function SearchView() {
 
   // Removable tags that show how we read the search.
   const tags: { label: string; remove: () => void }[] = [
+    ...(F.q ? [{ label: `"${F.q}"`, remove: () => update({ q: "" }) }] : []),
     ...F.families.map((v) => ({ label: v, remove: () => update({ families: F.families.filter((x) => x !== v) }) })),
     ...(F.level ? [{ label: F.level, remove: () => update({ level: "" }) }] : []),
     ...F.include.map((v) => ({ label: v, remove: () => update({ include: F.include.filter((x) => x !== v) }) })),
@@ -183,10 +186,10 @@ export function SearchView() {
           </div>
           <div className="tm-row">
             {topMatches.map((j) => {
-              const co = COMPANIES[j.companyId];
+              const co = j.company;
               return (
-                <button key={j.id} className="tm-card" onClick={() => setOpen({ kind: "job", id: j.id })}>
-                  <MatchBadge score={matchById[j.id].score} />
+                <button key={j.id} className="tm-card" onClick={() => setOpen({ kind: "job", job: j })}>
+                  <MatchBadge score={matchFor(j)!.score} />
                   <span className="tm-text">
                     <b>{j.title}</b>
                     <span className="c">{co.name} · {payRange(j.pay)}</span>
@@ -200,7 +203,9 @@ export function SearchView() {
 
       <div className="rh">
         <b>
-          {results.length} job{results.length === 1 ? "" : "s"} from {companyCount} compan{companyCount === 1 ? "y" : "ies"}
+          {search.loading && !search.jobs.length
+            ? "Searching…"
+            : `${total.toLocaleString()} job${total === 1 ? "" : "s"} from ${companyCount.toLocaleString()} compan${companyCount === 1 ? "y" : "ies"}`}
         </b>
         <div className="rh-tools">
           <div className="seg" role="group" aria-label="View">
@@ -219,12 +224,17 @@ export function SearchView() {
         {results.length ? (
           view === "list" ? (
             <ul className="rows">
-              {results.map((j) => <JobRow key={j.id} job={j} onOpen={(id) => setOpen({ kind: "job", id })} />)}
+              {results.map((j) => <JobRow key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)}
             </ul>
           ) : (
-            results.map((j) => <JobCard key={j.id} job={j} onOpen={(id) => setOpen({ kind: "job", id })} />)
+            results.map((j) => <JobCard key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)
           )
-        ) : (
+        ) : search.error ? (
+          <div className="empty">
+            <b style={{ fontSize: "1.125rem" }}>Search is having trouble</b>
+            <p className="c">{search.error} Try again in a minute.</p>
+          </div>
+        ) : search.loading ? null : (
           <div className="empty">
             <b style={{ fontSize: "1.125rem" }}>No jobs match yet</b>
             <p className="c">Try removing a filter, or save this search and we&apos;ll tell you when one appears.</p>
@@ -232,10 +242,22 @@ export function SearchView() {
           </div>
         )}
       </div>
-      <p className="sample">Sample data: made-up companies and jobs. Saved jobs and alerts are kept in this browser only.</p>
+      {search.hasMore && results.length > 0 && !(profile && F.minMatch) && (
+        <div className="load-more">
+          <button className="btn" onClick={search.loadMore} disabled={search.loading}>
+            {search.loading ? "Loading…" : `Show more (${(search.total - search.jobs.length).toLocaleString()} left)`}
+          </button>
+        </div>
+      )}
+      <p className="sample">
+        {search.source === "sample"
+          ? "Sample data: made-up companies and jobs (no database connected). "
+          : "Every job comes straight from the company's own hiring system and is re-checked about every 2 hours. "}
+        Saved jobs and alerts are kept in this browser only.
+      </p>
 
-      <Sheet open={!!open} onClose={close} label={open?.kind === "filters" ? "More filters" : open ? `Job at ${COMPANIES[JOBS.find((j) => j.id === open.id)!.companyId].name}` : "Details"}>
-        {open?.kind === "job" && <JobDetail id={open.id} onClose={close} />}
+      <Sheet open={!!open} onClose={close} label={open?.kind === "filters" ? "More filters" : open ? `Job at ${open.job.company.name}` : "Details"}>
+        {open?.kind === "job" && <JobDetail job={open.job} onClose={close} />}
         {open?.kind === "filters" && <FiltersPanel onClose={close} />}
       </Sheet>
     </section>

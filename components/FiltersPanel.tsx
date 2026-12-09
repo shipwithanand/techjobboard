@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { FAMILIES, JOBS, STACK, STAGES } from "@/lib/data";
-import { matches } from "@/lib/filters";
+import { FAMILIES, STACK, STAGES } from "@/lib/constants";
+import { useJobCount } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
 import type { Stage } from "@/lib/types";
 
 const POSTED = [
+  [0, "Any time"],
   [24, "24 hours"],
   [72, "3 days"],
   [168, "7 days"],
@@ -16,9 +17,9 @@ const POSTED = [
 const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 export function FiltersPanel({ onClose }: { onClose: () => void }) {
-  const { filters: F, setFilters, hidden, profile } = useStore();
+  const { filters: F, setFilters, hidden } = useStore();
   const [skill, setSkill] = useState("");
-  const count = JOBS.filter((j) => matches(j, F, hidden, profile)).length;
+  const count = useJobCount(F, hidden);
 
   const addSkill = (raw: string) => {
     const v = STACK.find((s) => s.toLowerCase() === raw.trim().toLowerCase());
@@ -105,7 +106,7 @@ export function FiltersPanel({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
-        <button className="btn p" onClick={onClose}>Show {count} jobs</button>
+        <button className="btn p" onClick={onClose}>{count == null ? "Show jobs" : `Show ${count.toLocaleString()} job${count === 1 ? "" : "s"}`}</button>
       </div>
     </>
   );

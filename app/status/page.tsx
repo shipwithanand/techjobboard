@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import { getHealth } from "@/lib/server/health";
+
+export const metadata: Metadata = { title: "Collector status · TechJobBoard", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+const fmt = (d: Date | null) => (d ? new Date(d).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "never");
+const mins = (a: Date, b: Date | null) => (b ? `${Math.max(1, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000))} s` : "running");
+
+export default async function StatusPage() {
+  const h = await getHealth();
+  if (!h) {
+    return (
+      <section className="view">
+        <h2>Collector status</h2>
+        <p className="c">No database connected. Set DATABASE_URL to start collecting jobs; the site is showing sample data.</p>
+      </section>
+    );
+  }
+  return (
+    <section className="view status">
+      <h2>Collector status</h2>
+      <p className="sub">
+        {h.totals.open_jobs.toLocaleString()} open tech jobs from {h.totals.active} active companies ({h.totals.companies} registered).{" "}
+        {h.stale > 0 ? <b>{h.stale} companies haven&apos;t had a good check in 6 hours.</b> : "Every active company was checked in the last 6 hours."}
+      </p>
+
+      <div className="box">
+        <h3>Recent runs</h3>
+        <table>
+          <thead><tr><th>Started</th><th>Trigger</th><th>Took</th><th>OK</th><th>Failed</th><th>Tech jobs seen</th><th>New</th><th>Closed</th><th>Left over</th></tr></thead>
+          <tbody>
+            {h.runs.map((r) => (
+              <tr key={r.id}>
+                <td>{fmt(r.started_at)}</td><td>{r.trigger}</td><td>{mins(r.started_at, r.finished_at)}</td>
+                <td>{r.companies_ok}</td><td className={r.companies_failed ? "bad" : ""}>{r.companies_failed}</td>
+                <td>{r.jobs_seen}</td><td>{r.jobs_new}</td><td>{r.jobs_closed}</td><td>{r.remaining}</td>
+              </tr>
+            ))}
+            {!h.runs.length && <tr><td colSpan={9}>No runs yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="box">
+        <h3>Sudden drops (half or more of a company&apos;s jobs gone in one check)</h3>
+        {h.drops.length ? (
+          <ul>{h.drops.map((d) => <li key={d.slug}>{d.name}: {d.before} → {d.after}</li>)}</ul>
+        ) : <p className="c">None.</p>}
+      </div>
+
+      <div className="box">
+        <h3>Failing or switched-off boards</h3>
+        <table>
+          <thead><tr><th>Company</th><th>Board</th><th>State</th><th>Fails in a row</th><th>Last good check</th><th>Last error</th></tr></thead>
+          <tbody>
+            {h.failing.map((c) => (
+              <tr key={c.slug}>
+                <td>{c.name}</td><td>{c.ats}/{c.board}</td><td className={c.active ? "" : "bad"}>{c.active ? "retrying" : "off"}</td>
+                <td>{c.consecutive_failures}</td><td>{fmt(c.last_ok_at)}</td><td>{c.last_error}</td>
+              </tr>
+            ))}
+            {!h.failing.length && <tr><td colSpan={6}>All boards healthy.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

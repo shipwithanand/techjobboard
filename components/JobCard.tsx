@@ -1,6 +1,5 @@
 "use client";
 
-import { COMPANIES } from "@/lib/data";
 import { ago, checkedAgo, payRange } from "@/lib/filters";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
@@ -8,10 +7,10 @@ import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
 
 export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => void }) {
-  const { saved, toggleSave, matchById } = useStore();
-  const m = matchById[job.id];
+  const { saved, toggleSave, matchFor } = useStore();
+  const m = matchFor(job);
   const have = new Set(m ? [...m.matchedSkills, ...m.matchedNice] : []);
-  const co = COMPANIES[job.companyId];
+  const co = job.company;
   const st = saved[job.id];
   return (
     <article className="card">
@@ -30,7 +29,7 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => voi
         <div className="c">
           {co.name} · {job.location}
         </div>
-        <div className="pay">{payRange(job.pay)}</div>
+        <div className={`pay ${job.pay ? "" : "none"}`}>{payRange(job.pay)}</div>
         <div className="sk">
           {job.mustHave.map((s) => (
             <span key={s} className={`req ${m ? (have.has(s) ? "got" : "gap") : ""}`}>{s}</span>
@@ -41,7 +40,7 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => voi
         </div>
         <div className="f">
           <span className="dot" />
-          Checked {checkedAgo(job.checkedMinutesAgo)} · {job.level} · posted {ago(job.postedHoursAgo)}
+          Verified {checkedAgo(job.checkedMinutesAgo)} · {job.level} · posted {ago(job.postedHoursAgo)}
           {st && <span className="stt">{st.stage}</span>}
         </div>
       </button>

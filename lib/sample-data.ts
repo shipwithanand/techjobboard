@@ -1,9 +1,12 @@
 import type { Company, Job } from "./types";
 
-// Sample data only: made-up companies and jobs for the UI.
-// Replace with the jobs API once the collectors write to Postgres.
+// Sample data only: made-up companies and jobs. The jobs API serves these
+// when DATABASE_URL is not set, so the UI works locally without a database.
 
-export const COMPANIES: Record<string, Company> = {
+type SampleCompany = Company & { office: string };
+type SampleJob = Omit<Job, "company" | "pay"> & { pay: [number, number] };
+
+const SAMPLE_COMPANIES: Record<string, SampleCompany> = {
   northwind: { id: "northwind", name: "Northwind Labs", color: "#b2f2bb", stage: "Growth", size: "1,000", industry: "Fintech", ats: "Greenhouse", office: "Remote-first", openRoles: 14 },
   bluefin: { id: "bluefin", name: "Bluefin Health", color: "#a5d8ff", stage: "Public", size: "6,000", industry: "Health", ats: "Workday", office: "Hybrid, 3 days", openRoles: 31 },
   kestrel: { id: "kestrel", name: "Kestrel Robotics", color: "#ffd8a8", stage: "Startup", size: "120", industry: "Robotics", ats: "Ashby", office: "Onsite", openRoles: 6 },
@@ -14,7 +17,7 @@ export const COMPANIES: Record<string, Company> = {
   cinder: { id: "cinder", name: "Cinder Security", color: "#ced4da", stage: "Startup", size: "90", industry: "Security", ats: "Lever", office: "Remote US", openRoles: 4 },
 };
 
-export const JOBS: Job[] = [
+const SAMPLE_JOBS: SampleJob[] = [
   { id: 1, companyId: "northwind", title: "Software Engineer II, Payments API", family: "Backend", level: "Mid", yoe: "2–4 yrs", setting: "Remote", location: "Remote US", pay: [148, 182], postedHoursAgo: 3, checkedMinutesAgo: 38, mustHave: ["Go", "Postgres"], niceToHave: ["Kafka", "AWS", "gRPC"], onCall: true, summary: ["Build and run the APIs that move money between banks and merchants", "Own services end to end, with on-call one week in six", "Work with product on new payment methods"], applyUrl: "#" },
   { id: 2, companyId: "bluefin", title: "Machine Learning Engineer, Ranking", family: "ML / AI", level: "Mid", yoe: "3+ yrs", setting: "Hybrid", location: "New York", pay: [165, 210], postedHoursAgo: 6, checkedMinutesAgo: 61, mustHave: ["Python", "PyTorch"], niceToHave: ["Spark", "SQL"], onCall: false, summary: ["Train and ship ranking models for care search", "Run offline and online experiments", "Partner with data engineering on features"], applyUrl: "#" },
   { id: 3, companyId: "kestrel", title: "Backend Engineer (New Grad 2027)", family: "Backend", level: "New grad", yoe: "0–1 yrs", setting: "Onsite", location: "Austin", pay: [125, 140], postedHoursAgo: 11, checkedMinutesAgo: 122, mustHave: ["Python", "C++"], niceToHave: ["ROS", "Linux"], onCall: false, summary: ["Write fleet services that talk to warehouse robots", "Pair with senior engineers on design reviews", "Start in summer 2027"], applyUrl: "#" },
@@ -32,9 +35,4 @@ export const JOBS: Job[] = [
   { id: 15, companyId: "bluefin", title: "Data Scientist, Care Quality", family: "Data", level: "New grad", yoe: "0–2 yrs", setting: "Hybrid", location: "New York", pay: [120, 145], postedHoursAgo: 16, checkedMinutesAgo: 61, mustHave: ["Python", "SQL"], niceToHave: ["Statistics"], onCall: false, summary: ["Measure the quality of care across clinics", "Build dashboards for clinical teams", "Design experiments"], applyUrl: "#" },
 ];
 
-export const FAMILIES = ["Backend", "Frontend", "Full-stack", "Mobile", "ML / AI", "Data", "Infra / SRE", "Security", "Embedded"];
-export const STAGES = ["Startup", "Growth", "Public"] as const;
-export const LEVELS = ["New grad", "Mid", "Senior", "Staff+"] as const;
-export const SETTINGS = ["Remote", "Hybrid", "Onsite"] as const;
-export const STACK = [...new Set(JOBS.flatMap((j) => [...j.mustHave, ...j.niceToHave]))].sort();
-
+export const SAMPLE: Job[] = SAMPLE_JOBS.map((j) => ({ ...j, company: SAMPLE_COMPANIES[j.companyId] }));

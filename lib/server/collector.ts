@@ -1,0 +1,299 @@
+// The collector: fetch each company's board, normalize, upsert, close what's
+// gone, mark reposts, and log how it went. Called by /api/cron/collect.
+import type postgres from "postgres";
+import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
+import { SEED_COMPANIES } from "./companies";
+import { db } from "./db";
+import { normalize, type NormalizedJob } from "./normalize";
+import { SCHEMA_SQL } from "./schema";
+
+/** Re-check each company at most this often. */
+const RECHECK_MINUTES = Number(process.env.RECHECK_MINUTES ?? 90);
+const CONCURRENCY = Number(process.env.COLLECT_CONCURRENCY ?? 6);
+/** Switch a board off after this many 404s in a row. */
+const MAX_NOT_FOUND = 3;
+
+const PALETTE = ["#b2f2bb", "#a5d8ff", "#ffd8a8", "#d0bfff", "#ffc9c9", "#99e9f2", "#c3fae8", "#ffec99", "#eebefa", "#ced4da"];
+const colorFor = (slug: string) => PALETTE[[...slug].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
+
+let setupDone: Promise<void> | null = null;
+
+/** Create tables and upsert the starter company list. Runs once per server instance. */
+export function ensureSetup(sql: postgres.Sql = db()): Promise<void> {
+  setupDone ??= (async () => {
+    await sql.unsafe(SCHEMA_SQL);
+    const rows = SEED_COMPANIES.map((c) => ({
+      slug: c.slug,
+      name: c.name,
+      ats: c.ats,
+      board: c.board,
+      stage: c.stage ?? null,
+      industry: c.industry ?? null,
+      color: colorFor(c.slug),
+    }));
+    // New companies are added; existing rows keep their state but pick up name/stage edits.
+    await sql`
+      insert into companies ${sql(rows, "slug", "name", "ats", "board", "stage", "industry", "color")}
+      on conflict (slug) do update set name = excluded.name, stage = excluded.stage, industry = excluded.industry,
+        ats = excluded.ats, board = excluded.board,
+        active = case when companies.ats = excluded.ats and companies.board = excluded.board then companies.active else true end
+    `;
+  })().catch((e) => {
+    setupDone = null;
+    throw e;
+  });
+  return setupDone;
+}
+
+interface CompanyRow {
+  id: number;
+  slug: string;
+  name: string;
+  ats: AtsName;
+  board: string;
+  open_jobs: number;
+  consecutive_failures: number;
+  last_error: string | null;
+}
+
+export interface CompanyResult {
+  slug: string;
+  ok: boolean;
+  status: number | null;
+  feed: number;
+  tech: number;
+  new: number;
+  updated: number;
+  closed: number;
+  ms: number;
+  error?: string;
+  warning?: string;
+}
+
+/** Collect one company. Never throws: failures are recorded on the company. */
+export async function collectCompany(c: CompanyRow, runId: number | null, sql: postgres.Sql = db(), fetcher?: (board: string) => Promise<Posting[]>): Promise<CompanyResult> {
+  const t0 = Date.now();
+  const res: CompanyResult = { slug: c.slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 };
+  let postings: Posting[];
+  try {
+    postings = await (fetcher ?? FETCHERS[c.ats])(c.board);
+    res.status = 200;
+  } catch (e) {
+    res.status = e instanceof AtsError ? e.status : null;
+    res.error = (e as Error).message.slice(0, 300);
+    res.ms = Date.now() - t0;
+    const failures = c.consecutive_failures + 1;
+    const deactivate = res.status === 404 && failures >= MAX_NOT_FOUND;
+    await sql`
+      update companies set last_checked_at = now(), consecutive_failures = ${failures}, last_error = ${res.error},
+        active = ${!deactivate}
+      where id = ${c.id}`;
+    await logCheck(sql, runId, c.id, res);
+    return res;
+  }
+
+  res.feed = postings.length;
+  const now = new Date();
+  const jobs: NormalizedJob[] = [];
+  const seenIds = new Set<string>();
+  for (const p of postings) {
+    if (seenIds.has(p.atsJobId)) continue;
+    seenIds.add(p.atsJobId);
+    const j = normalize(p, c.slug, now);
+    if (j) jobs.push(j);
+  }
+  res.tech = jobs.length;
+
+  // An empty feed for a company that had jobs is more often an API hiccup than a hiring freeze.
+  // Wait for a second empty result before closing everything.
+  if (postings.length === 0 && c.open_jobs >= 5 && c.last_error !== "empty feed") {
+    res.ok = true;
+    res.warning = "empty feed";
+    res.ms = Date.now() - t0;
+    await sql`update companies set last_checked_at = now(), last_error = 'empty feed' where id = ${c.id}`;
+    await logCheck(sql, runId, c.id, res);
+    return res;
+  }
+
+  await sql.begin(async (tx) => {
+    if (jobs.length) {
+      const rows = jobs.map((j) => ({
+        company_id: c.id,
+        ats_job_id: j.atsJobId,
+        title: j.title,
+        family: j.family,
+        level: j.level,
+        yoe: j.yoe,
+        setting: j.setting,
+        location: j.location,
+        locations: j.locations,
+        department: j.department,
+        pay_min: j.payMin,
+        pay_max: j.payMax,
+        skills_must: j.skillsMust,
+        skills_nice: j.skillsNice,
+        skills: [...j.skillsMust, ...j.skillsNice],
+        on_call: j.onCall,
+        responsibilities: j.responsibilities,
+        requirements: j.requirements,
+        description: j.description,
+        apply_url: j.applyUrl,
+        posted_at: j.postedAt,
+        dedupe_key: j.dedupeKey,
+        content_hash: j.contentHash,
+        raw: tx.json(j.raw as postgres.JSONValue),
+      }));
+      // Insert new jobs; rewrite changed ones; re-open ones that came back. posted_at never moves.
+      for (let i = 0; i < rows.length; i += 200) {
+        const batch = rows.slice(i, i + 200);
+        const out = await tx`
+          insert into jobs ${tx(batch)}
+          on conflict (company_id, ats_job_id) do update set
+            title = excluded.title, family = excluded.family, level = excluded.level, yoe = excluded.yoe,
+            setting = excluded.setting, location = excluded.location, locations = excluded.locations,
+            department = excluded.department, pay_min = excluded.pay_min, pay_max = excluded.pay_max,
+            skills_must = excluded.skills_must, skills_nice = excluded.skills_nice, skills = excluded.skills,
+            on_call = excluded.on_call, responsibilities = excluded.responsibilities, requirements = excluded.requirements,
+            description = excluded.description, apply_url = excluded.apply_url, dedupe_key = excluded.dedupe_key,
+            content_hash = excluded.content_hash, raw = excluded.raw, updated_at = now(), closed_at = null
+          where jobs.content_hash <> excluded.content_hash or jobs.closed_at is not null
+          returning (xmax = 0) as inserted`;
+        for (const r of out) r.inserted ? res.new++ : res.updated++;
+      }
+    }
+
+    // Anything we hold as open that wasn't in this feed is gone: close it now.
+    const ids = jobs.map((j) => j.atsJobId);
+    const closed = await tx`
+      update jobs set closed_at = now()
+      where company_id = ${c.id} and closed_at is null and not (ats_job_id = any(${ids}::text[]))
+      returning id`;
+    res.closed = closed.length;
+
+    // Reposts: among open jobs with the same title + location, keep the oldest.
+    await tx`
+      update jobs j set duplicate_of = d.keep
+      from (
+        select id, case when id = min(id) over (partition by dedupe_key) then null else min(id) over (partition by dedupe_key) end as keep
+        from jobs where company_id = ${c.id} and closed_at is null
+      ) d
+      where j.id = d.id and j.duplicate_of is distinct from d.keep`;
+
+    await tx`
+      update companies set last_checked_at = now(), last_ok_at = now(), consecutive_failures = 0, last_error = null,
+        feed_jobs = ${postings.length},
+        open_jobs = (select count(*) from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null)
+      where id = ${c.id}`;
+  });
+
+  res.ok = true;
+  res.ms = Date.now() - t0;
+  await logCheck(sql, runId, c.id, res);
+  return res;
+}
+
+async function logCheck(sql: postgres.Sql, runId: number | null, companyId: number, r: CompanyResult) {
+  await sql`
+    insert into company_checks (run_id, company_id, ok, http_status, ms, feed_jobs, tech_jobs, new_jobs, closed_jobs, error)
+    values (${runId}, ${companyId}, ${r.ok}, ${r.status}, ${r.ms}, ${r.feed}, ${r.tech}, ${r.new}, ${r.closed}, ${r.error ?? r.warning ?? null})`;
+}
+
+async function acquireLock(sql: postgres.Sql, holder: string, ttlSeconds: number): Promise<boolean> {
+  const rows = await sql`
+    insert into locks (name, holder, expires_at) values ('collector', ${holder}, now() + ${ttlSeconds} * interval '1 second')
+    on conflict (name) do update set holder = excluded.holder, expires_at = excluded.expires_at
+    where locks.expires_at < now()
+    returning holder`;
+  return rows.length > 0;
+}
+
+const releaseLock = (sql: postgres.Sql, holder: string) => sql`delete from locks where name = 'collector' and holder = ${holder}`;
+
+export interface RunSummary {
+  runId: number | null;
+  skipped?: string;
+  companies: number;
+  ok: number;
+  failed: number;
+  jobsNew: number;
+  jobsUpdated: number;
+  jobsClosed: number;
+  /** Companies still due after this run ran out of time. Call again if > 0. */
+  remaining: number;
+  ms: number;
+  failures: { slug: string; error: string }[];
+}
+
+/**
+ * Check every company that is due, until the time budget runs out.
+ * Safe to call often: a lease stops overlapping runs, and companies checked in
+ * the last RECHECK_MINUTES are skipped.
+ */
+export async function runCollector(opts: { trigger: string; budgetMs: number; only?: string[]; force?: boolean }): Promise<RunSummary> {
+  const sql = db();
+  const t0 = Date.now();
+  await ensureSetup(sql);
+  const holder = `${opts.trigger}-${t0}-${Math.random().toString(36).slice(2, 8)}`;
+  const summary: RunSummary = { runId: null, companies: 0, ok: 0, failed: 0, jobsNew: 0, jobsUpdated: 0, jobsClosed: 0, remaining: 0, ms: 0, failures: [] };
+  if (!(await acquireLock(sql, holder, Math.ceil(opts.budgetMs / 1000) + 120))) {
+    summary.skipped = "another run is in progress";
+    return summary;
+  }
+  const [run] = await sql`insert into collect_runs (trigger) values (${opts.trigger}) returning id`;
+  summary.runId = Number(run.id);
+  const seen = { feed: 0 };
+  const done = new Set<number>();
+
+  const due = (limit: number) => sql<CompanyRow[]>`
+    select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error from companies
+    where active
+      and ${opts.only?.length ? sql`slug = any(${opts.only})` : sql`true`}
+      and (${!!opts.force} or last_checked_at is null
+        -- back off on failing boards: 1.5 h, 3 h, 6 h ... up to a day
+        or last_checked_at < now() - least(${RECHECK_MINUTES} * power(2, consecutive_failures), 1440) * interval '1 minute')
+      and not (id = any(${[...done]}::int[]))
+    order by last_checked_at nulls first
+    limit ${limit}`;
+
+  try {
+    // Stop starting new companies with ~30 s left so in-flight ones can finish.
+    const deadline = t0 + opts.budgetMs - 30_000;
+    while (Date.now() < deadline) {
+      const batch = await due(CONCURRENCY * 2);
+      if (!batch.length) break;
+      let i = 0;
+      const worker = async () => {
+        while (i < batch.length && Date.now() < deadline) {
+          const c = batch[i++];
+          done.add(c.id);
+          const r = await collectCompany(c, summary.runId, sql).catch((e) => ({ ...emptyResult(c.slug), error: String(e?.message ?? e) }));
+          summary.companies++;
+          seen.feed += r.tech;
+          if (r.ok) summary.ok++;
+          else {
+            summary.failed++;
+            summary.failures.push({ slug: r.slug, error: r.error ?? "unknown" });
+          }
+          summary.jobsNew += r.new;
+          summary.jobsUpdated += r.updated;
+          summary.jobsClosed += r.closed;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, worker));
+    }
+    summary.remaining = (await due(1000)).length;
+  } finally {
+    summary.ms = Date.now() - t0;
+    await sql`
+      update collect_runs set finished_at = now(), companies_ok = ${summary.ok}, companies_failed = ${summary.failed},
+        jobs_seen = ${seen.feed}, jobs_new = ${summary.jobsNew}, jobs_updated = ${summary.jobsUpdated},
+        jobs_closed = ${summary.jobsClosed}, remaining = ${summary.remaining}
+      where id = ${summary.runId}`;
+    // Keep two weeks of per-company history.
+    await sql`delete from company_checks where checked_at < now() - interval '14 days'`;
+    await releaseLock(sql, holder);
+  }
+  return summary;
+}
+
+const emptyResult = (slug: string): CompanyResult => ({ slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 });

@@ -1,0 +1,243 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { COMPANIES, JOBS, LEVELS, SETTINGS } from "@/lib/data";
+import { describeFilters, emptyFilters, matches, payRange } from "@/lib/filters";
+import { FEATURES } from "@/lib/features";
+import { useStore } from "@/lib/store";
+import type { Filters, Level, WorkSetting } from "@/lib/types";
+import { FiltersPanel } from "./FiltersPanel";
+import { JobCard } from "./JobCard";
+import { JobDetail } from "./JobDetail";
+import { JobRow } from "./JobRow";
+import { MatchBadge } from "./MatchBadge";
+import { Sheet } from "./Sheet";
+
+type Open = { kind: "job"; id: number } | { kind: "filters" } | null;
+
+export function SearchView() {
+  const { query, setQuery, runQuery, filters: F, setFilters, hidden, addAlert, profile, matchById, sort, setSort, user, hydrated } = useStore();
+  const [text, setText] = useState(query);
+  const [open, setOpen] = useState<Open>(null);
+  const [view, setView] = useState<"cards" | "list">("cards");
+  // Remember Cards vs List between visits.
+  useEffect(() => {
+    if (localStorage.getItem("tjb-view") === "list") setView("list");
+  }, []);
+  const chooseView = (v: "cards" | "list") => {
+    setView(v);
+    try {
+      localStorage.setItem("tjb-view", v);
+    } catch {}
+  };
+  const close = useCallback(() => setOpen(null), []);
+
+  const results = useMemo(() => {
+    const r = JOBS.filter((j) => matches(j, F, hidden, profile));
+    const by = {
+      new: (a: (typeof r)[0], b: (typeof r)[0]) => a.postedHoursAgo - b.postedHoursAgo,
+      pay: (a: (typeof r)[0], b: (typeof r)[0]) => b.pay[1] - a.pay[1],
+      match: (a: (typeof r)[0], b: (typeof r)[0]) => (matchById[b.id]?.score ?? 0) - (matchById[a.id]?.score ?? 0) || a.postedHoursAgo - b.postedHoursAgo,
+    };
+    return r.sort(by[sort === "match" && !profile ? "new" : sort]);
+  }, [F, hidden, sort, profile, matchById]);
+  const companyCount = new Set(results.map((j) => j.companyId)).size;
+  // Highest matches across all jobs (not just this search), shown above the list.
+  const topMatches = useMemo(() => {
+    if (!profile) return [];
+    return JOBS.filter((j) => !hidden.includes(j.companyId) && (matchById[j.id]?.score ?? 0) >= 70)
+      .sort((a, b) => matchById[b.id].score - matchById[a.id].score || a.postedHoursAgo - b.postedHoursAgo)
+      .slice(0, 3);
+  }, [profile, hidden, matchById]);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    runQuery(text, F);
+  };
+
+  const update = (patch: Partial<Filters>) => setFilters({ ...F, ...patch });
+  const clear = () => {
+    setFilters(emptyFilters());
+    setQuery("");
+    setText("");
+  };
+
+  const chips: [string, boolean, () => void][] = [
+    ["Posted today", F.postedWithinHours === 24, () => update({ postedWithinHours: F.postedWithinHours === 24 ? 168 : 24 })],
+    ["This week", F.postedWithinHours === 168, () => update({ postedWithinHours: F.postedWithinHours === 168 ? 720 : 168 })],
+    ["Startups", F.stages.includes("Startup"), () => update({ stages: F.stages.includes("Startup") ? F.stages.filter((s) => s !== "Startup") : [...F.stages, "Startup"] })],
+    ["Public companies", F.stages.includes("Public"), () => update({ stages: F.stages.includes("Public") ? F.stages.filter((s) => s !== "Public") : [...F.stages, "Public"] })],
+    ["No on-call", F.noOnCall, () => update({ noOnCall: !F.noOnCall })],
+    ...(profile ? ([["70%+ match", F.minMatch === 70, () => update({ minMatch: F.minMatch === 70 ? 0 : 70 })]] as [string, boolean, () => void][]) : []),
+  ];
+  const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length;
+
+  // Removable tags that show how we read the search.
+  const tags: { label: string; remove: () => void }[] = [
+    ...F.families.map((v) => ({ label: v, remove: () => update({ families: F.families.filter((x) => x !== v) }) })),
+    ...(F.level ? [{ label: F.level, remove: () => update({ level: "" }) }] : []),
+    ...F.include.map((v) => ({ label: v, remove: () => update({ include: F.include.filter((x) => x !== v) }) })),
+    ...F.exclude.map((v) => ({ label: `No ${v}`, remove: () => update({ exclude: F.exclude.filter((x) => x !== v) }) })),
+    ...(F.setting ? [{ label: F.setting, remove: () => update({ setting: "" }) }] : []),
+    ...F.stages.map((v) => ({ label: v, remove: () => update({ stages: F.stages.filter((x) => x !== v) }) })),
+    ...(F.minPay ? [{ label: `$${F.minPay}k+`, remove: () => update({ minPay: 0 }) }] : []),
+    ...(F.minMatch && profile ? [{ label: `${F.minMatch}%+ match`, remove: () => update({ minMatch: 0 }) }] : []),
+  ];
+
+  return (
+    <section className="view">
+      <h1>Find your next tech job, straight from the company.</h1>
+
+      <form className="pillbar" role="search" onSubmit={submit}>
+        <div className="pf grow">
+          <label htmlFor="qi">Role or skill</label>
+          <input id="qi" placeholder="e.g. senior go backend" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+        </div>
+        <div className="pf">
+          <label htmlFor="ws">Where</label>
+          <select id="ws" value={F.setting} onChange={(e) => update({ setting: e.target.value as WorkSetting | "" })}>
+            <option value="">Anywhere</option>
+            {SETTINGS.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </div>
+        <div className="pf">
+          <label htmlFor="pp">Pay at least</label>
+          <select id="pp" value={[0, 100, 150, 200].includes(F.minPay) ? F.minPay : 0} onChange={(e) => update({ minPay: Number(e.target.value) })}>
+            <option value={0}>Any pay</option>
+            <option value={100}>$100k+</option>
+            <option value={150}>$150k+</option>
+            <option value={200}>$200k+</option>
+          </select>
+        </div>
+        <div className="pf">
+          <label htmlFor="lv">Level</label>
+          <select id="lv" value={F.level} onChange={(e) => update({ level: e.target.value as Level | "" })}>
+            <option value="">Any level</option>
+            {LEVELS.map((l) => <option key={l}>{l}</option>)}
+          </select>
+        </div>
+        <button className="go" type="submit">Search</button>
+      </form>
+
+      {FEATURES.resumeMatch && (
+        <>
+      {profile ? (
+        <div className="resume-strip">
+          <span className="rs-ic" aria-hidden="true">📄</span>
+          <span>
+            Matching against <b>{profile.fileName}</b> · {profile.skills.length} skills · {profile.level}
+          </span>
+          <Link href="/resume" className="lnk">Edit</Link>
+        </div>
+      ) : !hydrated ? null : user ? (
+        <div className="resume-banner">
+          <div>
+            <b>See your match % on every job</b>
+            <span className="c">Add your resume. It&apos;s read on your device and never uploaded.</span>
+          </div>
+          <Link href="/resume" className="btn sm p">Add resume</Link>
+        </div>
+      ) : (
+        <div className="resume-banner">
+          <div>
+            <b>🔒 Log in to see your match % on every job</b>
+            <span className="c">Free account. Add your resume and we&apos;ll score each job for you. Browsing stays open to everyone.</span>
+          </div>
+          <Link href="/login?next=/resume" className="btn sm p">Log in</Link>
+        </div>
+      )}
+        </>
+      )}
+
+      <div className="chips">
+        {chips.map(([label, on, fn]) => (
+          <button key={label} className={`chip ${on ? "on" : ""}`} aria-pressed={on} onClick={fn}>{label}</button>
+        ))}
+        <button className="chip" onClick={() => setOpen({ kind: "filters" })}>
+          More filters{moreCount ? ` · ${moreCount}` : ""}
+        </button>
+      </div>
+
+      <div className="und">
+        {tags.length > 0 && (
+          <>
+            <span>{query ? `We read "${query}" as` : "Showing"}</span>
+            {tags.map((t) => (
+              <span className="tag" key={t.label}>
+                {t.label}
+                <button onClick={t.remove} aria-label={`Remove ${t.label}`}>×</button>
+              </span>
+            ))}
+            <button className="lnk" onClick={() => addAlert(describeFilters(F), F)}>Save as alert</button>
+            <button className="lnk" onClick={clear}>Clear</button>
+          </>
+        )}
+      </div>
+
+      {topMatches.length > 0 && sort !== "match" && (
+        <section className="top-matches" aria-label="Top matches for you">
+          <div className="tm-head">
+            <b>⭐ Top matches for you</b>
+            <button className="lnk" onClick={() => setSort("match")}>Sort all by match →</button>
+          </div>
+          <div className="tm-row">
+            {topMatches.map((j) => {
+              const co = COMPANIES[j.companyId];
+              return (
+                <button key={j.id} className="tm-card" onClick={() => setOpen({ kind: "job", id: j.id })}>
+                  <MatchBadge score={matchById[j.id].score} />
+                  <span className="tm-text">
+                    <b>{j.title}</b>
+                    <span className="c">{co.name} · {payRange(j.pay)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <div className="rh">
+        <b>
+          {results.length} job{results.length === 1 ? "" : "s"} from {companyCount} compan{companyCount === 1 ? "y" : "ies"}
+        </b>
+        <div className="rh-tools">
+          <div className="seg" role="group" aria-label="View">
+            <button className={view === "cards" ? "on" : ""} aria-pressed={view === "cards"} onClick={() => chooseView("cards")}>▦ Cards</button>
+            <button className={view === "list" ? "on" : ""} aria-pressed={view === "list"} onClick={() => chooseView("list")}>☰ List</button>
+          </div>
+        <select aria-label="Sort" value={sort === "match" && !profile ? "new" : sort} onChange={(e) => setSort(e.target.value as "new" | "pay" | "match")}>
+          {profile && <option value="match">Best match</option>}
+          <option value="new">Newest first</option>
+          <option value="pay">Highest pay</option>
+        </select>
+        </div>
+      </div>
+
+      <div className={view === "list" && results.length ? "list" : "grid"}>
+        {results.length ? (
+          view === "list" ? (
+            <ul className="rows">
+              {results.map((j) => <JobRow key={j.id} job={j} onOpen={(id) => setOpen({ kind: "job", id })} />)}
+            </ul>
+          ) : (
+            results.map((j) => <JobCard key={j.id} job={j} onOpen={(id) => setOpen({ kind: "job", id })} />)
+          )
+        ) : (
+          <div className="empty">
+            <b style={{ fontSize: "1.125rem" }}>No jobs match yet</b>
+            <p className="c">Try removing a filter, or save this search and we&apos;ll tell you when one appears.</p>
+            <button className="btn sm" onClick={() => addAlert(describeFilters(F), F)}>Save as alert</button>
+          </div>
+        )}
+      </div>
+      <p className="sample">Sample data: made-up companies and jobs. Saved jobs and alerts are kept in this browser only.</p>
+
+      <Sheet open={!!open} onClose={close} label={open?.kind === "filters" ? "More filters" : open ? `Job at ${COMPANIES[JOBS.find((j) => j.id === open.id)!.companyId].name}` : "Details"}>
+        {open?.kind === "job" && <JobDetail id={open.id} onClose={close} />}
+        {open?.kind === "filters" && <FiltersPanel onClose={close} />}
+      </Sheet>
+    </section>
+  );
+}

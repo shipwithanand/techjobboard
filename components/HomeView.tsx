@@ -1,0 +1,141 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { COMPANIES, JOBS } from "@/lib/data";
+import { ago, payRange } from "@/lib/filters";
+import { useStore } from "@/lib/store";
+import { CompanyLogo } from "./CompanyLogo";
+
+const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
+const SOURCES = ["Greenhouse", "Lever", "Ashby", "Workable", "SmartRecruiters", "Workday"];
+
+const WHY = [
+  { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job comes from the employer's own hiring system. No agencies, no reposts, no “promoted” listings." },
+  { color: "var(--mint)", icon: "✓", title: "Fresh and checked", body: "We re-check each job every couple of hours and show when we last saw it live, so you don't apply to ghosts." },
+  { color: "var(--lil)", icon: "</>", title: "Made for tech", body: "Filter by stack (include and exclude), level, pay, company stage and even “no on-call”." },
+];
+
+const FEATURES = [
+  { title: "Search like you talk", body: "Type “senior go backend remote 150k” and we turn it into filters you can tweak." },
+  { title: "Track every application", body: "Saved, Applied, Interviewing, Offer, Ghosted. We nudge you after 21 days of silence." },
+  { title: "Alerts that are actually fast", body: "Get new matches within about an hour, or a daily digest at 7:30 AM." },
+];
+
+export function HomeView() {
+  const router = useRouter();
+  const { runQuery } = useStore();
+  const [text, setText] = useState("");
+  const latest = [...JOBS].sort((a, b) => a.postedHoursAgo - b.postedHoursAgo).slice(0, 3);
+  const companyCount = Object.keys(COMPANIES).length;
+
+  const go = (q: string) => {
+    runQuery(q);
+    router.push("/search");
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    go(text);
+  };
+
+  return (
+    <div className="home">
+      <section className="hero">
+        <p className="eyebrow">Free for job seekers. Always.</p>
+        <h1 className="hero-title">
+          Tech jobs straight from <mark>the company.</mark>
+        </h1>
+        <p className="hero-sub">
+          We pull open roles directly from employers&apos; hiring systems, check they&apos;re still live, and make them easy to search. No recruiters, no reposts, no sign-up to browse.
+        </p>
+
+        <form className="pillbar hero-pill" role="search" onSubmit={submit}>
+          <div className="pf grow">
+            <label htmlFor="hq">Role, skill or company</label>
+            <input id="hq" placeholder="e.g. senior go backend remote" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
+          <button className="go" type="submit">Find jobs</button>
+        </form>
+
+        <div className="popular">
+          <span className="c">Popular:</span>
+          {POPULAR.map((p) => (
+            <button key={p} className="chip" onClick={() => go(p)}>{p}</button>
+          ))}
+        </div>
+
+        <div className="stats" aria-label="Sample numbers">
+          <div><b>{JOBS.length}</b><span>open jobs</span></div>
+          <div><b>{companyCount}</b><span>companies</span></div>
+          <div><b>2 h</b><span>max time between checks</span></div>
+          <div><b>$0</b><span>forever</span></div>
+        </div>
+      </section>
+
+      <section className="why">
+        {WHY.map((w) => (
+          <article key={w.title} className="why-card">
+            <div className="why-icon" style={{ background: w.color }} aria-hidden="true">{w.icon}</div>
+            <h2>{w.title}</h2>
+            <p>{w.body}</p>
+          </article>
+        ))}
+      </section>
+
+      <section className="sources">
+        <h2>Pulled live from the systems companies hire with</h2>
+        <div className="opts center">
+          {SOURCES.map((s) => <span key={s} className="src">{s}</span>)}
+        </div>
+      </section>
+
+      <section>
+        <div className="rh">
+          <h2 style={{ margin: 0 }}>Just posted</h2>
+          <Link href="/search" className="lnk" onClick={() => runQuery("")}>See all jobs →</Link>
+        </div>
+        <div className="grid">
+          {latest.map((j) => {
+            const co = COMPANIES[j.companyId];
+            return (
+              <Link key={j.id} href="/search" className="card mini" onClick={() => runQuery("")}>
+                <CompanyLogo company={co} />
+                <div className="t">{j.title}</div>
+                <div className="c">{co.name} · {j.location}</div>
+                <div className="pay">{payRange(j.pay)}</div>
+                <div className="f"><span className="dot" />Posted {ago(j.postedHoursAgo)}</div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="features">
+        {FEATURES.map((f, i) => (
+          <div key={f.title} className="feature">
+            <span className="num">{i + 1}</span>
+            <div>
+              <h3>{f.title}</h3>
+              <p className="c">{f.body}</p>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="cta">
+        <h2>Start searching. No account needed.</h2>
+        <p>Make a free account only when you want to save jobs, track applications or get alerts.</p>
+        <div className="acts center">
+          <Link href="/search" className="btn p" onClick={() => runQuery("")}>Browse all jobs</Link>
+          <Link href="/login" className="btn">Create free account</Link>
+        </div>
+      </section>
+
+      <footer className="site-footer">
+        <span><b>techjobboard</b> · Sample data for now</span>
+        <span className="c">About · Privacy · Terms</span>
+      </footer>
+    </div>
+  );
+}

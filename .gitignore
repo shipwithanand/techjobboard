@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# env files (secrets live in Vercel project settings)
+.env*
+!.env.example
+
+# Vercel
+.vercel
+
+# OS / editor
+.DS_Store
+*.log

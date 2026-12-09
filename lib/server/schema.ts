@@ -108,4 +108,7 @@ create table if not exists locks (
   holder     text not null,
   expires_at timestamptz not null
 );
+
+-- Added after launch.
+alter table companies add column if not exists strict_titles boolean not null default false;
 `;

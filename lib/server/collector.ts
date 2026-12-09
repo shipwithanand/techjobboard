@@ -30,11 +30,12 @@ export function ensureSetup(sql: postgres.Sql = db()): Promise<void> {
       stage: c.stage ?? null,
       industry: c.industry ?? null,
       color: colorFor(c.slug),
+      strict_titles: !!c.strict,
     }));
     // New companies are added; existing rows keep their state but pick up name/stage edits.
     await sql`
-      insert into companies ${sql(rows, "slug", "name", "ats", "board", "stage", "industry", "color")}
-      on conflict (slug) do update set name = excluded.name, stage = excluded.stage, industry = excluded.industry,
+      insert into companies ${sql(rows, "slug", "name", "ats", "board", "stage", "industry", "color", "strict_titles")}
+      on conflict (slug) do update set name = excluded.name, stage = excluded.stage, industry = excluded.industry, strict_titles = excluded.strict_titles,
         ats = excluded.ats, board = excluded.board,
         active = case when companies.ats = excluded.ats and companies.board = excluded.board then companies.active else true end
     `;
@@ -54,6 +55,7 @@ interface CompanyRow {
   open_jobs: number;
   consecutive_failures: number;
   last_error: string | null;
+  strict_titles?: boolean;
 }
 
 export interface CompanyResult {
@@ -99,7 +101,7 @@ export async function collectCompany(c: CompanyRow, runId: number | null, sql: p
   for (const p of postings) {
     if (seenIds.has(p.atsJobId)) continue;
     seenIds.add(p.atsJobId);
-    const j = normalize(p, c.slug, now);
+    const j = normalize(p, c.slug, now, { strict: !!c.strict_titles });
     if (j) jobs.push(j);
   }
   res.tech = jobs.length;
@@ -245,7 +247,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
   const done = new Set<number>();
 
   const due = (limit: number) => sql<CompanyRow[]>`
-    select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error from companies
+    select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles from companies
     where active
       and ${opts.only?.length ? sql`slug = any(${opts.only})` : sql`true`}
       and (${!!opts.force} or last_checked_at is null

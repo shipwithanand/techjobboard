@@ -3,46 +3,104 @@
 // easy to tune: add a case to tests/classify.test.ts when you change one.
 import type { Level, WorkSetting } from "../types";
 
-// Roles we never list, even when the title says "engineer".
-const NOT_TECH =
-  /\b(sales engineer|pre-?sales|solutions? (engineer|architect|consultant)|customer (engineer|success)|support engineer|technical support|field (engineer|application)|implementation (engineer|consultant|specialist|manager)|partner engineer|forward deployed (sales|account)|mechanical|civil|structural|chemical|manufacturing|process engineer|facilities|electrical engineer|hvac|construction|recruit\w*|sourcer|technical writer|designer|product manager|program manager|project manager|account (executive|manager|director))\b/i;
+// We list software roles: people who build and run software, data and ML systems.
+// Gates, in order. Add a case to tests/classify.test.ts when you change one.
 
-// Roles we skip unless the title is clearly engineering ("Software Engineer, Sales Tools" stays).
+const rx = (terms: string[]) => new RegExp("\\b(" + terms.join("|") + ")\\b", "i");
+
+// 1a. Never tech, whatever else the title says.
+const NEVER = rx([
+  "chip",
+  "developer (marketing|engagement)", "physical design", "rtl", "soc engineer", "asic", "silicon", "technician", "recruit\\w*", "sourcer", "technical writer",
+  "docs (engineer|lead)", "documentation", "designer", "ux research\\w*", "product manager", "program manager", "project manager",
+  "program engineering manager", "sales engineer", "account executive", "chief of staff", "strategic sourcing", "sourcing manager",
+  "procurement manager", "solutions? engineering manager",
+]);
+
+// 1b. Not tech unless the title also names a clear software role
+//     ("Software Engineer, Radar" stays; "Radar Systems Engineer" doesn't).
+const NOT_TECH = rx([
+  // sales and customer-facing technical roles
+  "sales", "pre-?sales", "solutions? (engineer\\w*|architect\\w*|consult\\w*)", "customer (engineer\\w*|success|architect|value|reliability|service)",
+  "support engineer", "technical support", "technical success", "field (engineer\\w*|application|cto|service)", "implementation",
+  "partner engineer", "forward[- ]deployed", "deployment (lead|engineer|strategist)", "value engineer\\w*", "account (engineer\\w*|manager|director)",
+  "consulting (engineer|architect)", "professional services", "technical services", "escalations? engineer", "engagement (architect|manager)",
+  "outcomes? (architect|manager)", "success architect", "applied ai architect\\w*", "integrations? (engineer\\w*|architect)",
+  "technical account", "customer education", "enablement", "devrel", "developer (relations|advocate)", "evangelist", "demo (experience )?engineer",
+  "content engineer", "gtm", "go[- ]to[- ]market", "legal engineer", "certification architect", "learning specialist",
+  // corporate IT, business systems, compliance
+  "it engineer", "it (systems|operations)", "system administrator", "sysadmin", "help ?desk", "workday", "salesforce", "sap", "zendesk",
+  "atlassian", "servicenow", "netsuite", "plm", "enterprise (applications?|application development|architect)",
+  "business (systems|technology|applications)", "people systems", "financial systems", "grc", "compliance", "identity automation",
+  "iam engineer", "corporate network", "unified communications", "av engineer", "office technology", "network operations",
+  // operations roles
+  "data center", "rack integration", "structured cabling", "fleet operations", "technical operations", "mission (operations|planning)",
+  "production operations", "product operations", "data operations", "finops", "sourcing", "supplier", "procurement",
+  // hardware and physical engineering
+  "mechanical", "electrical", "electromechanical", "electronics", "mechanisms", "propulsion", "thermal", "fluids?", "fuel", "actuation",
+  "mass properties", "structures", "structural", "materials", "metrology", "welding", "battery", "industrial\\w*", "manufacturing",
+  "process engineer", "quality (engineer\\w*|inspector|manager)", "product quality", "equipment quality", "reliability and sustainment",
+  "hardware (reliability|quality|test|systems|design|engineer)", "flight test", "hardware test", "laser", "optical", "rf", "radar", "emc",
+  "harness", "pcb", "signal integrity", "power integrity", "power systems?", "avionics", "airworthiness", "aviation", "gnc", "utm engineer",
+  "loads and dynamics", "mrb", "npi", "repair", "geotechnical", "civil", "chemical", "facilities", "hvac", "construction", "ehs", "vehicle",
+  "steering", "body", "controls engineer", "power generation", "compute systems architect", "integration (and|&) test",
+  "test (and|&) evaluation", "systems integration", "integration engineer", "payloads?", "launcher", "chief engineer",
+  "physical security", "systems? safety", "safety engineer",
+]);
+
+// A title that names a software role outright. Lets it past list 1b.
+const SWE =
+  /software (engineer|developer|development)|\bswe\b|full[- ]?stack|back[- ]?end|front[- ]?end engineer|data scien|data engineer|machine learning|\bml engineer|security engineer|site reliability|\bsre\b|devops|firmware|embedded software|\bdeveloper\b(?! (relations|advocate|marketing|gtm|experience|documentation|evangel))/i;
+
+// 2. Skipped unless the title is clearly engineering ("Software Engineer, Finance Platform" stays).
 const NOT_TECH_UNLESS_ENG =
-  /\b(sales|business development|talent|marketing|support|legal|counsel|attorney|paralegal|finance|accountant|accounting|payroll|people|hr|human resources|nurse|clinical|physician|content|copywriter|operations|office|assistant|analyst|strategist|consultant)\b/i;
-const ENG_WORD = /software|developer|engineer\b|scientist|\bsre\b|devops|programmer|architect|\bsdet\b|technical staff/i;
+  /\b(business development|talent|marketing|support|legal|counsel|attorney|paralegal|finance|financial|accountant|accounting|payroll|people|hr|human resources|nurse|clinical|physician|content|copywriter|operations|office|assistant|analyst|strategist|consultant|specialist|manager)\b/i;
+const ENG_WORD = /software|developer|engineer(ing)?\b|scien(ce|tist)|machine learning|\bsre\b|devops|programmer|architect|\bsdet\b|technical staff/i;
+
+// 3. A software signal. Needed for every title at hardware-heavy companies
+//    ("strict" in the company list), where "Systems Engineer" means aerospace.
+const SOFTWARE_SIGNAL =
+  /software|developer|\bswe\b|programmer|back[- ]?end|front[- ]?end|full[- ]?stack|web|mobile|\bios\b|android|machine learning|\bml\b|\bai\b|data (engineer|scien|platform|infrastructure)|analytics engineer|devops|\bsre\b|site reliability|infrastructure|platform|cloud|security|firmware|embedded|autonomy|perception|simulation|robotics software|computer vision|research (engineer|scientist)|technical staff|\bsdet\b|test automation|distributed systems|kubernetes|linux|database/i;
 
 // First match wins, so more specific families come first.
 const FAMILY_RULES: [string, RegExp][] = [
-  ["Eng management", /\b(engineering manager|manager,? (software )?engineering|(head|director|vp|vice president),? (of )?(software )?engineering|(director|head),? (platform|infrastructure|ml|data)|\bcto\b|chief technology officer|tech lead manager)\b/i],
-  ["Security", /\b(security|appsec|application security|detection|threat|offensive|red team|penetration|pentest|cryptograph|infosec|vulnerability)\b/i],
-  ["ML / AI", /\b(machine learning|ml|ai|artificial intelligence|deep learning|computer vision|nlp|natural language|llm|applied scientist|research (scientist|engineer)|mlops|perception|inference|model (training|evaluation)|evals?)\b/i],
+  ["Eng management", /\b(engineering manager|manager,? [\w &/-]{0,40}engineering|manager,? (software )?engineering|manager [iv]+,? engineering|(head|director|vp|vice president),? (of )?(software )?engineering|engineering director|(director|head),? (platform|infrastructure|ml|data)|\bcto\b|chief technology officer|tech lead manager)\b/i],
+  ["Security", /\b(security|appsec|application security|detection|threat|offensive|red team|penetration|pentest|cryptograph|infosec|vulnerability|incident response|zero day|privacy engineer)\b/i],
+  ["ML / AI", /\b(machine learning|ml|ai|artificial intelligence|deep learning|computer vision|nlp|natural language|llm|applied scientist|research (scientist|engineer)|researcher|mlops|perception|inference|model (training|evaluation)|evals?)\b/i],
   ["Data", /\b(data (engineer\w*|scien\w*|platform|infrastructure|architect|analyst)|analytics engineer|business intelligence|bi engineer|data warehouse|etl)\b/i],
-  ["QA / Test", /\b(qa|quality assurance|quality engineer|test engineer|sdet|test automation|engineer in test|software (development )?engineer,? test)\b/i],
+  ["QA / Test", /\b(qa|quality assurance|test engineer|sdet|test automation|engineer in test|software (development )?engineer,? test)\b/i],
   ["Mobile", /\b(ios|android|mobile|react native|flutter|swift)\b/i],
-  ["Embedded", /\b(embedded|firmware|fpga|asic|hardware engineer|silicon|kernel|robotics|autonomy|controls software|gpu|compiler|rtl|verification engineer)\b/i],
-  ["Infra / SRE", /\b(site reliability|sre|devops|dev ops|infrastructure|platform engineer|cloud (engineer|architect)|production engineer|systems engineer|network engineer|release engineer|build engineer|developer productivity|devex|database (administrator|reliability|engineer)|dba|kubernetes|observability|storage engineer)\b/i],
-  ["Frontend", /\b(front[- ]?end|ui engineer|web engineer|design engineer|javascript engineer|web developer)\b/i],
+  ["Embedded", /\b(embedded|firmware|kernel|robotics|autonomy|controls software|gpu|compiler|operating systems)\b/i],
+  ["Infra / SRE", /\b(site reliability|sre|devops|dev ops|infrastructure|platform engineer|cloud (engineer|architect)|production engineer|systems engineer|network engineer|release engineer|build engineer|developer productivity|engineering productivity|devex|database (administrator|reliability|engineer)|dba|kubernetes|observability|storage engineer|linux engineer)\b/i],
+  ["Frontend", /\b(front[- ]?end|ui engineer|web engineer|design engineer|design systems engineer|javascript engineer|web developer)\b/i],
   ["Full-stack", /\bfull[- ]?stack\b/i],
-  ["Backend", /\b(back[- ]?end|server[- ]side|api engineer|distributed systems|payments engineer)\b/i],
-  ["Software", /\b(software|developer|programmer|swe|member of technical staff|mts|engineer|engineering|architect|coder)\b/i],
+  ["Backend", /\b(back[- ]?end|server[- ]side|api engineer|distributed systems|payments engineer|java engineer)\b/i],
+  ["Software", /\b(software|developer|programmer|swe|member of technical staff|mts|engineer|engineering lead|coder)\b/i],
 ];
 
-/** The role family for a tech job, or null if it isn't a tech role. */
-export function classifyFamily(title: string, department?: string | null): string | null {
-  const t = title.replace(/[()[\]]/g, " ");
-  if (NOT_TECH.test(t)) return null;
+// Titles that need a word like "engineer" next to the family's keyword.
+const ROLE_WORD = /engineer|developer|scien|architect|sre|devops|programmer|researcher|technical staff|swe|sdet|dba|analyst|qa|tester/i;
+
+/**
+ * The role family for a tech job, or null if it isn't a tech role.
+ * `strict`: the company hires lots of hardware engineers, so only titles with a clear software signal count.
+ */
+export function classifyFamily(title: string, department?: string | null, opts: { strict?: boolean } = {}): string | null {
+  const t = title.replace(/[()[\]|]/g, " ").replace(/\s+/g, " ");
+  if (NEVER.test(t)) return null;
+  if (NOT_TECH.test(t) && !SWE.test(t)) return null;
   if (NOT_TECH_UNLESS_ENG.test(t) && !ENG_WORD.test(t)) {
     // Data analysts are the one analyst role we keep.
     if (!/\bdata analyst\b/i.test(t)) return null;
   }
+  if (opts.strict && !SOFTWARE_SIGNAL.test(t)) return null;
   for (const [family, re] of FAMILY_RULES) if (re.test(t)) {
     // "AI" or "Security" alone in a non-engineering title (e.g. "AI Product Lead") isn't enough.
-    if (family !== "Software" && family !== "Eng management" && !/engineer|developer|scien|architect|sre|devops|programmer|researcher|technical staff|swe|sdet|dba|analyst|qa|tester/i.test(t)) continue;
+    if (family !== "Software" && family !== "Eng management" && !ROLE_WORD.test(t)) continue;
     return family;
   }
   // Generic titles in an engineering department, e.g. "Tech Lead, Payments".
-  if (department && /engineering|r&d|research and development|technology/i.test(department) && /\b(lead|staff|principal|tech)\b/i.test(t)) return "Software";
+  if (!opts.strict && department && /engineering|r&d|research and development|technology/i.test(department) && /\b(tech lead|staff|principal)\b/i.test(t)) return "Software";
   return null;
 }
 

@@ -31,8 +31,31 @@ test("tech vs not tech", () => {
     ["Financial Analyst", null],
     ["Support Engineer", null],
     ["Office Manager", null],
+    ["Propulsion Engineer", null],
+    ["Field CTO", null],
+    ["Chip Physical Design Engineer", null],
+    ["IT Systems Engineer", null],
+    ["Forward Deployed Engineer", null],
+    ["Developer Relations Engineer", null],
+    ["Senior Developer Marketing Specialist", null],
+    ["Legal Engineer", null],
+    ["Senior RF Design Engineer", null],
+    ["Data Center Engineer", null],
+    ["Forward Deployed Software Engineer", "Software"],
+    ["Software Engineer, GNC", "Software"],
+    ["Engineering Manager, Site Reliability Engineering", "Eng management"],
+    ["Manager, Client Platform Engineering", "Eng management"],
+    ["Data Scientist, Growth Marketing", "Data"],
+    ["Senior Engineer, Backend, Procurement", "Backend"],
   ];
   for (const [title, want] of cases) assert.equal(classifyFamily(title), want, title);
+});
+
+test("strict companies need a software signal", () => {
+  assert.equal(classifyFamily("Senior Systems Engineer, Space Imaging", null, { strict: true }), null);
+  assert.equal(classifyFamily("Staff Engineer", null, { strict: true }), null);
+  assert.equal(classifyFamily("Senior Software Engineer, Autonomy", null, { strict: true }), "Embedded");
+  assert.equal(classifyFamily("Perception Engineer", null, { strict: true }), "ML / AI");
 });
 
 test("levels", () => {

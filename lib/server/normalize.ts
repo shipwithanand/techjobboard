@@ -47,8 +47,8 @@ function displayLocation(locations: string[], setting: WorkSetting): string {
   return locations.length > 1 ? `${first} +${locations.length - 1}` : first;
 }
 
-export function normalize(p: Posting, companySlug: string, now = new Date()): NormalizedJob | null {
-  const family = classifyFamily(p.title, p.department);
+export function normalize(p: Posting, companySlug: string, now = new Date(), opts: { strict?: boolean } = {}): NormalizedJob | null {
+  const family = classifyFamily(p.title, p.department, opts);
   if (!family) return null;
 
   const sec = splitSections(p.html);

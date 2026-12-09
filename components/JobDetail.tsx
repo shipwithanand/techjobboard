@@ -1,19 +1,19 @@
 "use client";
 
-import { COMPANIES, JOBS } from "@/lib/data";
 import { ago, checkedAgo, payRange } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useStore } from "@/lib/store";
+import type { Job } from "@/lib/types";
 import { MatchBadge } from "./MatchBadge";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
 
-export function JobDetail({ id, onClose }: { id: number; onClose: () => void }) {
-  const { saved, toggleSave, markApplied, hideCompany, showToast, matchById, profile, user } = useStore();
-  const job = JOBS.find((j) => j.id === id);
-  if (!job) return null;
-  const co = COMPANIES[job.companyId];
+export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
+  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user } = useStore();
+  const id = job.id;
+  const co = job.company;
   const st = saved[id];
-  const m = matchById[id];
+  const m = matchFor(job);
+  const about = [co.stage, co.size && `${co.size} people`, co.industry].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -22,7 +22,7 @@ export function JobDetail({ id, onClose }: { id: number; onClose: () => void }) 
         <div className="lg big" style={{ background: co.color }} aria-hidden="true">{co.name[0]}</div>
         <div>
           <b>{co.name}</b>
-          <div className="c">{co.stage} · {co.size} people · {co.industry}</div>
+          {about && <div className="c">{about}</div>}
         </div>
       </div>
       <div className="dt-row">
@@ -31,7 +31,7 @@ export function JobDetail({ id, onClose }: { id: number; onClose: () => void }) 
       </div>
       <div className="f">
         <span className="dot" />
-        Checked live on {co.ats} {checkedAgo(job.checkedMinutesAgo)} · posted {ago(job.postedHoursAgo)}
+        {job.closed ? `Closed: gone from ${co.ats} ${checkedAgo(job.checkedMinutesAgo)}` : `Verified live on ${co.ats} ${checkedAgo(job.checkedMinutesAgo)}`} · posted {ago(job.postedHoursAgo)}
       </div>
 
       <div className="acts">
@@ -54,30 +54,30 @@ export function JobDetail({ id, onClose }: { id: number; onClose: () => void }) 
 
       <div className="facts">
         <div><small>Pay</small><b>{payRange(job.pay)}</b></div>
-        <div><small>Level</small><b>{job.level} · {job.yoe}</b></div>
+        <div><small>Level</small><b>{job.level}{job.yoe ? ` · ${job.yoe}` : ""}</b></div>
         <div><small>Where</small><b>{job.location}{job.setting === "Remote" ? "" : ` · ${job.setting}`}</b></div>
         <div><small>On-call</small><b>{job.onCall ? "Yes" : "No"}</b></div>
       </div>
 
-      <section className="box">
+      {job.mustHave.length + job.niceToHave.length > 0 && <section className="box">
         <h3>Skills</h3>
         <div className="sk">
           {job.mustHave.map((s) => <span key={s} className="req">{s} · must</span>)}
           {job.niceToHave.map((s) => <span key={s}>{s} · nice</span>)}
         </div>
-      </section>
+      </section>}
 
       {FEATURES.resumeMatch && (m && profile ? <MatchBreakdown m={m} fileName={profile.fileName} /> : <MatchPrompt signedIn={!!user} />)}
 
-      <section className="box">
+      {job.summary.length > 0 && <section className="box">
         <h3>What you&apos;d do</h3>
         <ul>{job.summary.map((x) => <li key={x}>{x}</li>)}</ul>
-        <p className="hint" style={{ margin: "8px 0 0" }}>Our summary. The full posting is on the company&apos;s site.</p>
-      </section>
+        <p className="hint" style={{ margin: "8px 0 0" }}>From the posting. The full description is on the company&apos;s site.</p>
+      </section>}
 
       <section className="box">
         <h3>About {co.name}</h3>
-        <div className="c">{co.stage} · {co.size} people · {co.office} · {co.openRoles} open tech roles</div>
+        <div className="c">{[about, `${co.openRoles} open tech role${co.openRoles === 1 ? "" : "s"} here`].filter(Boolean).join(" · ")}</div>
       </section>
 
       <div className="acts">
@@ -91,7 +91,7 @@ export function JobDetail({ id, onClose }: { id: number; onClose: () => void }) 
         >
           Hide {co.name}
         </button>
-        <button className="btn sm" onClick={() => showToast("Thanks. We'll re-check this job within the hour.")}>
+        <button className="btn sm" onClick={() => showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours.")}>
           Report closed or fake
         </button>
       </div>

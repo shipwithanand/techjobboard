@@ -1,0 +1,54 @@
+// Filters <-> URL query string for /api/jobs. Shared by the browser and the route.
+import { emptyFilters } from "./filters";
+import type { Filters, Level, Stage, WorkSetting } from "./types";
+
+export type ApiSort = "new" | "pay";
+
+export function toSearchParams(f: Filters, hidden: string[], sort: ApiSort, limit: number, offset = 0): URLSearchParams {
+  const p = new URLSearchParams();
+  const list = (k: string, v: string[]) => v.length && p.set(k, v.join(","));
+  if (f.q) p.set("q", f.q);
+  list("family", f.families);
+  if (f.level) p.set("level", f.level);
+  if (f.setting) p.set("setting", f.setting);
+  list("stage", f.stages);
+  list("include", f.include);
+  list("exclude", f.exclude);
+  if (f.minPay) p.set("minPay", String(f.minPay));
+  if (f.postedWithinHours) p.set("within", String(f.postedWithinHours));
+  if (f.noOnCall) p.set("noOnCall", "1");
+  list("hidden", hidden);
+  if (sort !== "new") p.set("sort", sort);
+  p.set("limit", String(limit));
+  if (offset) p.set("offset", String(offset));
+  return p;
+}
+
+export function fromSearchParams(p: URLSearchParams) {
+  const list = (k: string) => (p.get(k) ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30);
+  const num = (k: string, d: number, max: number) => {
+    const n = Number(p.get(k));
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : d;
+  };
+  const filters: Filters = {
+    ...emptyFilters(),
+    q: (p.get("q") ?? "").slice(0, 200),
+    families: list("family"),
+    level: (p.get("level") ?? "") as Level | "",
+    setting: (p.get("setting") ?? "") as WorkSetting | "",
+    stages: list("stage") as Stage[],
+    include: list("include"),
+    exclude: list("exclude"),
+    minPay: num("minPay", 0, 2000),
+    postedWithinHours: num("within", 0, 24 * 365),
+    noOnCall: p.get("noOnCall") === "1",
+  };
+  return {
+    filters,
+    hidden: list("hidden"),
+    sort: (p.get("sort") === "pay" ? "pay" : "new") as ApiSort,
+    limit: Math.floor(num("limit", 30, 100)),
+    offset: Math.floor(num("offset", 0, 10_000)),
+    ids: list("ids").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 200),
+  };
+}

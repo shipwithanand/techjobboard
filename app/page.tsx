@@ -1,5 +1,10 @@
 import { HomeView } from "@/components/HomeView";
+import { getStats, latestJobs } from "@/lib/server/jobs";
 
-export default function Home() {
-  return <HomeView />;
+// Re-render at most every 5 minutes; the collector runs every 2 hours.
+export const revalidate = 300;
+
+export default async function Home() {
+  const [stats, latest] = await Promise.all([getStats(), latestJobs(3)]);
+  return <HomeView stats={stats} latest={latest} />;
 }

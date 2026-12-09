@@ -11,7 +11,7 @@ export interface Matcher {
   score(job: Job, profile: Profile): MatchResult;
 }
 
-const LEVEL_ORDER: Level[] = ["New grad", "Mid", "Senior", "Staff+"];
+const LEVEL_ORDER: Level[] = ["Intern", "New grad", "Mid", "Senior", "Staff+"];
 
 // Weights add up to 100.
 const W = { skills: 50, nice: 10, level: 20, location: 10, pay: 10 };
@@ -42,8 +42,10 @@ export const ruleMatcher: Matcher = {
     } else if (p.setting && p.setting === job.setting) locDetail += ", as you prefer";
 
     let payPts = W.pay;
-    let payDetail = `$${job.pay[0]}k–$${job.pay[1]}k`;
-    if (p.minPay) {
+    let payDetail = job.pay ? `$${job.pay[0]}k–$${job.pay[1]}k` : "Pay not listed";
+    if (!job.pay) {
+      payPts = W.pay * 0.5;
+    } else if (p.minPay) {
       if (job.pay[1] < p.minPay) {
         payPts = 0;
         payDetail += `, under your $${p.minPay}k minimum`;

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { COMPANIES, JOBS } from "@/lib/data";
 import { ago, payRange } from "@/lib/filters";
 import { useStore } from "@/lib/store";
+import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 
 const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
@@ -23,12 +23,16 @@ const FEATURES = [
   { title: "Alerts that are actually fast", body: "Get new matches within about an hour, or a daily digest at 7:30 AM." },
 ];
 
-export function HomeView() {
+export interface HomeStats {
+  openJobs: number;
+  companies: number;
+  source: "db" | "sample";
+}
+
+export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] }) {
   const router = useRouter();
   const { runQuery } = useStore();
   const [text, setText] = useState("");
-  const latest = [...JOBS].sort((a, b) => a.postedHoursAgo - b.postedHoursAgo).slice(0, 3);
-  const companyCount = Object.keys(COMPANIES).length;
 
   const go = (q: string) => {
     runQuery(q);
@@ -65,9 +69,9 @@ export function HomeView() {
           ))}
         </div>
 
-        <div className="stats" aria-label="Sample numbers">
-          <div><b>{JOBS.length}</b><span>open jobs</span></div>
-          <div><b>{companyCount}</b><span>companies</span></div>
+        <div className="stats" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
+          <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
+          <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
           <div><b>2 h</b><span>max time between checks</span></div>
           <div><b>$0</b><span>forever</span></div>
         </div>
@@ -97,13 +101,13 @@ export function HomeView() {
         </div>
         <div className="grid">
           {latest.map((j) => {
-            const co = COMPANIES[j.companyId];
+            const co = j.company;
             return (
               <Link key={j.id} href="/search" className="card mini" onClick={() => runQuery("")}>
                 <CompanyLogo company={co} />
                 <div className="t">{j.title}</div>
                 <div className="c">{co.name} · {j.location}</div>
-                <div className="pay">{payRange(j.pay)}</div>
+                <div className={`pay ${j.pay ? "" : "none"}`}>{payRange(j.pay)}</div>
                 <div className="f"><span className="dot" />Posted {ago(j.postedHoursAgo)}</div>
               </Link>
             );
@@ -133,7 +137,7 @@ export function HomeView() {
       </section>
 
       <footer className="site-footer">
-        <span><b>techjobboard</b> · Sample data for now</span>
+        <span><b>techjobboard</b>{stats.source === "sample" ? " · Sample data for now" : ""}</span>
         <span className="c">About · Privacy · Terms</span>
       </footer>
     </div>

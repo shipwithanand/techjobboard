@@ -45,7 +45,8 @@ const NOT_TECH = rx([
   "loads and dynamics", "mrb", "npi", "repair", "geotechnical", "civil", "chemical", "facilities", "hvac", "construction", "ehs", "vehicle",
   "steering", "body", "controls engineer", "power generation", "compute systems architect", "integration (and|&) test",
   "test (and|&) evaluation", "systems integration", "integration engineer", "payloads?", "launcher", "chief engineer",
-  "physical security", "systems? safety", "safety engineer",
+  "physical security", "systems? safety", "safety engineer", "cad", "cae", "closures?", "chassis", "powertrain", "drivetrain",
+  "interiors?", "exteriors?", "seating", "glazing", "bom",
 ]);
 
 // A title that names a software role outright. Lets it past list 1b.

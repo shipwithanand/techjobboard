@@ -22,7 +22,7 @@ GitHub Actions "Collect jobs" (every 2 h) ── npm run collect  (falls back to
                                    │  lease in Postgres: never two runs at once
                                    │  picks companies whose next_check_at is due, 6 at a time, 35 min budget
                                    ▼
-              Greenhouse / Lever / Ashby public board APIs  (lib/server/ats/*)
+              Greenhouse / Lever / Ashby / Workable / SmartRecruiters public APIs(lib/server/ats/*)
                                    ▼
    normalize (lib/server/normalize.ts, classify.ts, text.ts, location.ts)
      title, family, level, years, Remote/Hybrid/Onsite, location, USD pay, must/nice skills,
@@ -114,8 +114,8 @@ similarity into the score, and swap the matcher used in `lib/store.tsx`. The UI 
 
 ## Next steps
 
-- More ATSs (Workable, SmartRecruiters, Workday) as new files in `lib/server/ats/`.
-- Grow the company list, e.g. from public lists of Greenhouse/Lever/Ashby boards.
+- Workday as a new file in `lib/server/ats/` (POST API, 20 per page, per-company site paths).
+- Lever blocks Common Crawl's crawler (robots.txt), so new Lever boards only come from open-jobs-data or a CSV import.
 - Move search to Meilisearch or Typesense past ~100k jobs; add pgvector when matching comes back.
 - Accounts so saved jobs and alerts follow the user across devices.
 - Deploy to Vercel: `npx vercel`.

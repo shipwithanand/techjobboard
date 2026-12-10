@@ -7,7 +7,7 @@ create table if not exists companies (
   id                   serial primary key,
   slug                 text not null unique,          -- our id, e.g. "stripe"
   name                 text not null,
-  ats                  text not null check (ats in ('greenhouse', 'lever', 'ashby')),
+  ats                  text not null check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters')),
   board                text not null,                 -- the ATS board token / site name
   stage                text check (stage in ('Startup', 'Growth', 'Public')),
   industry             text,
@@ -127,6 +127,9 @@ alter table jobs drop column if exists raw;
 alter table jobs add column if not exists visa_sponsorship text check (visa_sponsorship in ('yes', 'no')); -- null = posting doesn't say
 alter table jobs add column if not exists employment_type text;                 -- full_time | part_time | contract | internship | temporary
 alter table jobs add column if not exists clearance_required boolean not null default false;
+-- More ATSs (Dec 2026): widen the ats check on existing databases.
+alter table companies drop constraint if exists companies_ats_check;
+alter table companies add constraint companies_ats_check check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters'));
 create index if not exists jobs_closed on jobs (closed_at) where closed_at is not null;
 
 -- Every job board we have heard of, from open data and (later) suggestions. The verifier

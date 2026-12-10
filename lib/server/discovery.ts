@@ -4,6 +4,7 @@
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
 import { getJson } from "./ats/types";
+import { workableName } from "./ats/workable";
 import { MIN_TECH_JOBS, colorFor, collectCompany, ensureSetup } from "./collector";
 import { db } from "./db";
 import { normalize } from "./normalize";
@@ -14,7 +15,9 @@ export interface Candidate {
   name?: string | null;
 }
 
-const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby"];
+const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters"];
+// Boards whose names are case-sensitive in their API; the rest are stored lowercase.
+const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters"]);
 const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,6 +26,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Path segments on the ATS hosts that are not company boards.
 const RESERVED = new Set(["embed", "v1", "jobs", "api", "images", "assets", "static", "favicon.ico", "robots.txt", "sitemap.xml", "_next", "careers", "apply", "job", "search", "login", "privacy", "terms"]);
+// workable.com hosts that are not company boards.
+const WORKABLE_HOSTS = new Set(["www.workable.com", "apply.workable.com", "jobs.workable.com", "resources.workable.com", "help.workable.com", "engineering.workable.com", "careers.workable.com"]);
 const BOARD_RX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 
 /** "https://boards.greenhouse.io/stripe/jobs/123" -> { ats: "greenhouse", board: "stripe" }. */
@@ -54,6 +59,16 @@ export function boardFromUrl(raw: string): Candidate | null {
   } else if (host === "jobs.ashbyhq.com") {
     ats = "ashby";
     board = segs[0];
+  } else if (host === "apply.workable.com") {
+    ats = "workable";
+    board = segs[0] === "api" ? null : segs[0]?.toLowerCase();
+  } else if (host.endsWith(".workable.com") && !WORKABLE_HOSTS.has(host)) {
+    // Older boards: {account}.workable.com
+    ats = "workable";
+    board = host.slice(0, -".workable.com".length);
+  } else if (host === "jobs.smartrecruiters.com" || host === "careers.smartrecruiters.com") {
+    ats = "smartrecruiters";
+    board = segs[0] === "oneclick-ui" || segs[0] === "ni" ? null : segs[0];
   } else return null;
   if (!board || !BOARD_RX.test(board) || RESERVED.has(board.toLowerCase())) return null;
   return { ats, board };
@@ -66,7 +81,7 @@ export function boardFromUrl(raw: string): Candidate | null {
  * Common Crawl's URL index (free, monthly): every crawled page on the ATS hosts.
  * https://index.commoncrawl.org — one request at a time, with pauses, as they ask.
  */
-const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*"];
+const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*"];
 
 async function ccFetch(url: string, tries = 5): Promise<string> {
   for (let i = 0; ; i++) {
@@ -129,7 +144,7 @@ export async function fromOpenJobsData(): Promise<Candidate[]> {
   const list = (await getJson("https://raw.githubusercontent.com/ConorsCode/open-jobs-data/main/companies.json")) as { name?: string; platform?: string; slug?: string }[];
   return list
     .filter((c) => ATS_NAMES.includes(c.platform as AtsName) && typeof c.slug === "string" && BOARD_RX.test(c.slug.replace(/^eu:/, "")))
-    .map((c) => ({ ats: c.platform as AtsName, board: c.platform === "ashby" ? c.slug! : c.slug!.toLowerCase(), name: c.name ?? null }));
+    .map((c) => ({ ats: c.platform as AtsName, board: KEEP_CASE.has(c.platform as AtsName) ? c.slug! : c.slug!.toLowerCase(), name: c.name ?? null }));
 }
 
 /** A CSV with a header row: an ATS column (ats | platform | vendor) and a board column (board | slug | token), name optional. */
@@ -146,7 +161,7 @@ export function fromCsv(text: string): Candidate[] {
     const ats = r[ai]?.trim().toLowerCase() as AtsName;
     let board = r[bi]?.trim();
     if (!ATS_NAMES.includes(ats) || !board) continue;
-    if (ats !== "ashby") board = board.toLowerCase();
+    if (!KEEP_CASE.has(ats)) board = board.toLowerCase();
     if (!BOARD_RX.test(board.replace(/^eu:/, ""))) continue;
     out.push({ ats, board, name: ni >= 0 ? r[ni]?.trim() || null : null });
   }
@@ -236,6 +251,19 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
     try {
       const b = (await getJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(c.board)}`, 15_000)) as { name?: string };
       if (b.name?.trim()) return b.name.trim();
+    } catch {
+      /* fall through */
+    }
+  }
+  if (!c.name?.trim() && c.ats === "workable") {
+    const n = await workableName(c.board).catch(() => null);
+    if (n) return n;
+  }
+  if (!c.name?.trim() && c.ats === "smartrecruiters") {
+    try {
+      const l = (await getJson(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(c.board)}/postings?limit=1`, 15_000)) as { content?: { company?: { name?: string } }[] };
+      const n = l.content?.[0]?.company?.name?.trim();
+      if (n) return n;
     } catch {
       /* fall through */
     }

@@ -336,4 +336,9 @@ test("company pages: list, page and daily snapshot", async () => {
   assert.equal(await getCompanyPage("no-such-company"), null);
   assert.equal(await getCompanyPage("Bad Slug!"), null);
   assert.ok((await sitemapCompanies()).some((c) => c.slug === "acme-test"));
+  assert.equal((await search({ companies: ["acme-test"] })).total, acme.open);
+  assert.equal((await search({ companies: ["not-a-company"] })).total, 0);
+  // Alerts saved before the company filter existed have no companies key.
+  const { companies: _c, ...old } = emptyFilters();
+  assert.equal((await searchJobs({ filters: old as ReturnType<typeof emptyFilters>, hidden: [], sort: "new", limit: 5, offset: 0 })).total, (await search()).total);
 });

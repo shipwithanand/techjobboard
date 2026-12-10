@@ -148,6 +148,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.postedWithinHours) conds.push(sql`j.posted_at > now() - ${f.postedWithinHours} * interval '1 hour'`);
   if (companyIds) conds.push(sql`j.company_id = any(${companyIds}::int[])`);
   else if (q) conds.push(sql`j.search @@ websearch_to_tsquery('english', ${q})`);
+  if (Array.isArray(f.companies) && f.companies.length) conds.push(sql`c.slug = any(${f.companies.map(String)}::text[])`);
   if (f.families.length) conds.push(sql`j.family = any(${f.families}::text[])`);
   if (f.level) conds.push(sql`j.level = ${f.level}`);
   if (f.setting) conds.push(sql`j.setting = ${f.setting}`);

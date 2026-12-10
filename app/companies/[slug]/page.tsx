@@ -46,7 +46,7 @@ export default async function CompanyPage({ params }: Props) {
   const { company: co, jobs, stats: s, trend } = page;
   const site = co.domain ? `https://${co.domain}` : null;
   const about = [co.industry, co.size && `${co.size} people`].filter(Boolean).join(" · ");
-  const alertHref = searchHref({ ...emptyFilters(), q: co.name });
+  const jobsHref = searchHref({ ...emptyFilters(), companies: [co.id] });
   const ld = {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -101,9 +101,10 @@ export default async function CompanyPage({ params }: Props) {
       </div>
 
       <div className="acts">
-        <Link href={alertHref} className="btn p">Search and set an alert</Link>
+        <Link href={jobsHref} className="btn p">See all {s.open} {co.name} jobs</Link>
         {site && <a href={site} target="_blank" rel="noopener noreferrer" className="btn">Company website ↗</a>}
       </div>
+      <p className="hint co-alert-hint">Filter by level, pay or remote there, and save it as an alert to get an email when {co.name} posts a new job.</p>
 
       <section className="box">
         <h2 className="bh">Pay ranges</h2>
@@ -163,7 +164,7 @@ export default async function CompanyPage({ params }: Props) {
           ))}
         </ul>
         {jobs.length > SHOWN && (
-          <p className="c">Showing the newest {SHOWN}. <Link className="lnk" style={{ padding: 0 }} href={alertHref}>See all {jobs.length} in search</Link></p>
+          <p className="c">Showing the newest {SHOWN}. <Link className="lnk" style={{ padding: 0 }} href={jobsHref}>See all {jobs.length} in search</Link></p>
         )}
       </section>
     </section>

@@ -63,7 +63,7 @@ export default async function JobPage({ params }: Props) {
     <section className="view job-page">
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       <div className="crumbs">
-        <Link href="/search">All jobs</Link> <span aria-hidden="true">/</span> <Link href={`/companies/${job.companyId}`}>{job.company.name}</Link>
+        <Link href="/search">All jobs</Link> <span aria-hidden="true">/</span> <Link href={`/search?company=${encodeURIComponent(job.companyId)}`}>{job.company.name}</Link>
       </div>
 
       {!open && (

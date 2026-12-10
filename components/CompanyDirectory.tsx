@@ -63,8 +63,9 @@ export function CompanyDirectory({ companies }: { companies: CompanyListItem[] }
       {shown.length ? (
         <ul className="co-grid">
           {shown.map((c) => (
-            <li key={c.slug}>
-              <Link href={`/companies/${c.slug}`} className="co-card">
+            <li key={c.slug} className="co-dir">
+              {/* People on the site go straight to the jobs; the profile page is mostly for search engines. */}
+              <Link href={`/search?company=${encodeURIComponent(c.slug)}`} className="co-card">
                 <CompanyLogo company={{ id: c.slug, name: c.name, color: c.color, domain: c.domain, stage: null, size: null, industry: c.industry, ats: "Greenhouse", openRoles: c.open }} />
                 <span className="co-main">
                   <b>{c.name}</b>
@@ -76,6 +77,7 @@ export function CompanyDirectory({ companies }: { companies: CompanyListItem[] }
                   <span className="c co-age">Newest {ago(c.newestHoursAgo)}</span>
                 </span>
               </Link>
+              <Link href={`/companies/${c.slug}`} className="lnk co-prof">Pay and locations</Link>
             </li>
           ))}
         </ul>

@@ -3,7 +3,7 @@
 import { emptyFilters, matches } from "../filters";
 import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
-import { db, hasDb } from "./db";
+import { hasDb, readyDb } from "./db";
 
 export type SortKey = "new" | "pay";
 
@@ -112,7 +112,7 @@ const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location,
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };
   if (!hasDb()) return searchSample(f, p);
-  const sql = db();
+  const sql = await readyDb();
 
   // A query that is exactly a company name means "jobs at that company".
   let companyIds: number[] | null = null;
@@ -165,7 +165,7 @@ function searchSample(f: Filters, p: SearchParams): SearchResult {
 export async function getJobsByIds(ids: number[]): Promise<Job[]> {
   if (!ids.length) return [];
   if (!hasDb()) return SAMPLE.filter((j) => ids.includes(j.id));
-  const sql = db();
+  const sql = await readyDb();
   const rows = await sql<Row[]>`select ${sql.unsafe(COLUMNS)} from jobs j join companies c on c.id = j.company_id where j.id = any(${ids}::bigint[])`;
   return rows.map((r) => toJob(r));
 }
@@ -179,7 +179,7 @@ export interface Stats {
 
 export async function getStats(): Promise<Stats> {
   if (!hasDb()) return { openJobs: SAMPLE.length, companies: new Set(SAMPLE.map((j) => j.companyId)).size, lastRunAt: null, source: "sample" };
-  const sql = db();
+  const sql = await readyDb();
   try {
     const [s] = await sql<{ open_jobs: number; companies: number; last_run: Date | null }[]>`
       select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active) as open_jobs,

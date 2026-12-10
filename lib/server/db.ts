@@ -25,3 +25,23 @@ export function db(): postgres.Sql {
   }
   return globalThis.__tjbSql;
 }
+
+let schemaReady: Promise<void> | null = null;
+
+/**
+ * The client, after making sure the schema is current (once per server instance).
+ * The site can deploy before the collector's next run migrates the database, so
+ * reads must not assume new columns already exist.
+ */
+export async function readyDb(): Promise<postgres.Sql> {
+  const sql = db();
+  schemaReady ??= import("./schema")
+    .then(({ SCHEMA_SQL }) => sql.unsafe(SCHEMA_SQL))
+    .then(() => undefined)
+    .catch((e) => {
+      schemaReady = null;
+      console.error("schema check failed", e);
+    });
+  await schemaReady;
+  return sql;
+}

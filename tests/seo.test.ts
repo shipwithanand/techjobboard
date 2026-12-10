@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { jobIdFromSlug, jobSlug } from "../lib/job-url";
+import { jobPostingJsonLd, parsePlace } from "../lib/server/job-posting";
+import { SAMPLE } from "../lib/sample-data";
+
+test("job slugs", () => {
+  assert.equal(jobSlug(48213, "Stripe", "Senior Backend Engineer (Payments)"), "48213-stripe-senior-backend-engineer-payments");
+  assert.equal(jobSlug(7, "Ünïcode Co.", "C++ / Rust Dev"), "7-unicode-co-c-rust-dev");
+  assert.ok(jobSlug(1, "A".repeat(50), "B".repeat(60)).length <= 82);
+  assert.equal(jobIdFromSlug("48213-stripe-senior"), 48213);
+  assert.equal(jobIdFromSlug("48213"), 48213);
+  assert.equal(jobIdFromSlug("stripe-48213"), null);
+});
+
+test("US places from ATS location strings", () => {
+  assert.deepEqual(parsePlace("Austin, TX"), { city: "Austin", state: "TX" });
+  assert.deepEqual(parsePlace("New York, New York, United States"), { city: "New York", state: "NY" });
+  assert.deepEqual(parsePlace("Seattle, Washington"), { city: "Seattle", state: "WA" });
+  assert.deepEqual(parsePlace("Washington, DC"), { city: "Washington", state: "DC" });
+  assert.deepEqual(parsePlace("San Francisco"), { city: "San Francisco", state: "CA" });
+  assert.deepEqual(parsePlace("NYC"), { city: "New York", state: "NY" });
+  assert.deepEqual(parsePlace("California"), { city: null, state: "CA" });
+  assert.deepEqual(parsePlace("Hybrid - Boston, MA"), { city: "Boston", state: "MA" });
+  assert.equal(parsePlace("Remote"), null);
+  assert.equal(parsePlace("Remote - US"), null);
+  assert.equal(parsePlace("London, UK"), null);
+});
+
+test("JobPosting markup", () => {
+  const job = { ...SAMPLE[0], setting: "Hybrid" as const, pay: [150, 200] as [number, number], employmentType: null };
+  const ld = jobPostingJsonLd(job, {
+    description: "We build payments.\n<script>alert(1)</script>",
+    responsibilities: [], requirements: [], locations: ["Seattle, WA", "Seattle, WA", "Remote - US"],
+    postedAt: new Date("2026-12-01T00:00:00Z"), domain: "stripe.com",
+  }, "https://example.com/jobs/1-x");
+  assert.equal(ld["@type"], "JobPosting");
+  assert.equal(ld.datePosted, "2026-12-01T00:00:00.000Z");
+  assert.equal(ld.employmentType, "FULL_TIME");
+  assert.deepEqual(ld.jobLocation, [{ "@type": "Place", address: { "@type": "PostalAddress", addressLocality: "Seattle", addressRegion: "WA", addressCountry: "US" } }]);
+  assert.equal(ld.jobLocationType, undefined);
+  assert.deepEqual((ld.baseSalary as { value: unknown }).value, { "@type": "QuantitativeValue", minValue: 150000, maxValue: 200000, unitText: "YEAR" });
+  assert.ok(!String(ld.description).includes("<script>"));
+  assert.deepEqual((ld.hiringOrganization as { sameAs: string }).sameAs, "https://stripe.com");
+
+  const remote = jobPostingJsonLd({ ...job, setting: "Remote", pay: null }, { description: "", responsibilities: ["Ship"], requirements: [], locations: ["Remote"], postedAt: new Date(), domain: null }, "u");
+  assert.equal(remote.jobLocationType, "TELECOMMUTE");
+  assert.deepEqual(remote.applicantLocationRequirements, { "@type": "Country", name: "USA" });
+  assert.equal(remote.jobLocation, undefined);
+  assert.equal(remote.baseSalary, undefined);
+  assert.match(String(remote.description), /<li>Ship<\/li>/);
+});

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ago, payRange } from "@/lib/filters";
+import { jobPath } from "@/lib/job-url";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
@@ -103,7 +104,7 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
           {latest.map((j) => {
             const co = j.company;
             return (
-              <Link key={j.id} href="/search" className="card mini" onClick={() => runQuery("")}>
+              <Link key={j.id} href={jobPath(j)} className="card mini">
                 <CompanyLogo company={co} />
                 <div className="t">{j.title}</div>
                 <div className="c">{co.name} · {j.location}</div>

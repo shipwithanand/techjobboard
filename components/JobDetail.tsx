@@ -1,14 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { ago, checkedAgo, payRange, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
+import { jobPath } from "@/lib/job-url";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
 
-export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
+/** A job's details: in the search page's side sheet (with onClose), or on its own page at /jobs/[slug]. */
+export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) {
   const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user } = useStore();
   const id = job.id;
   const co = job.company;
@@ -18,7 +21,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
 
   return (
     <>
-      <button className="x" onClick={onClose} aria-label="Close">×</button>
+      {onClose && <button className="x" onClick={onClose} aria-label="Close">×</button>}
       <div className="sh">
         <CompanyLogo company={co} big />
         <div>
@@ -27,7 +30,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
         </div>
       </div>
       <div className="dt-row">
-        <h2 className="dt">{job.title}</h2>
+        {onClose ? <h2 className="dt">{job.title}</h2> : <h1 className="dt">{job.title}</h1>}
         {m && <MatchBadge score={m.score} size="lg" />}
       </div>
       <div className="f">
@@ -37,16 +40,16 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
 
       <div className="acts">
         <a
-          href={job.applyUrl}
+          href={job.closed ? job.postingUrl ?? job.applyUrl : job.applyUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="btn p"
+          className={job.closed ? "btn" : "btn p"}
           onClick={(e) => {
             if (job.applyUrl === "#") e.preventDefault();
-            markApplied(id);
+            if (!job.closed) markApplied(id);
           }}
         >
-          Apply on {co.name}&apos;s site ↗
+          {job.closed ? "See the original posting ↗" : <>Apply on {co.name}&apos;s site ↗</>}
         </a>
         <button className={`btn ${st ? "on" : ""}`} onClick={() => toggleSave(id)} aria-pressed={!!st}>
           {st ? `♥ ${st.stage}` : "♡ Save"}
@@ -76,7 +79,9 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
         <ul>{job.summary.map((x) => <li key={x}>{x}</li>)}</ul>
         <p className="hint" style={{ margin: "8px 0 0" }}>
           From the posting.{" "}
-          {job.postingUrl ? (
+          {!onClose ? (
+            <>The full description is below.</>
+          ) : job.postingUrl ? (
             <a className="lnk" style={{ padding: 0 }} href={job.postingUrl} target="_blank" rel="noopener noreferrer">Read the full posting ↗</a>
           ) : (
             <>The full description is on the company&apos;s site.</>
@@ -90,16 +95,20 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
       </section>
 
       <div className="acts">
-        <button
-          className="btn sm"
-          onClick={() => {
-            hideCompany(co.id);
-            onClose();
-            showToast(`Hidden ${co.name}. Undo in Alerts.`);
-          }}
-        >
-          Hide {co.name}
-        </button>
+        {/* Hiding filters search results, so it only belongs in the search page's side sheet. */}
+        {onClose && (
+          <button
+            className="btn sm"
+            onClick={() => {
+              hideCompany(co.id);
+              onClose();
+              showToast(`Hidden ${co.name}. Undo in Alerts.`);
+            }}
+          >
+            Hide {co.name}
+          </button>
+        )}
+        {onClose && job.id > 0 && <Link href={jobPath(job)} className="btn sm">Open job page</Link>}
         <button className="btn sm" onClick={() => showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours.")}>
           Report closed or fake
         </button>

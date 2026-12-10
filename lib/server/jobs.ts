@@ -218,3 +218,75 @@ export async function latestJobs(n: number): Promise<Job[]> {
     throw e;
   }
 }
+
+export interface JobPage {
+  job: Job;
+  /** Open on the company's board right now (and the company is still collected). */
+  open: boolean;
+  description: string;
+  responsibilities: string[];
+  requirements: string[];
+  locations: string[];
+  postedAt: Date;
+  updatedAt: Date;
+  domain: string | null;
+}
+
+/** One job for its public page, open or recently closed. null = never existed or already deleted. */
+export async function getJobPage(id: number): Promise<JobPage | null> {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  if (!hasDb()) {
+    const job = SAMPLE.find((j) => j.id === id);
+    if (!job) return null;
+    const now = new Date();
+    return { job, open: !job.closed, description: job.summary.join("\n"), responsibilities: job.summary, requirements: [], locations: [job.location], postedAt: new Date(now.getTime() - job.postedHoursAgo * H), updatedAt: now, domain: job.company.domain ?? null };
+  }
+  const sql = await readyDb();
+  const rows = await sql<(Row & { full_description: string; locations: string[]; updated_at: Date; company_active: boolean })[]>`
+    select ${sql.unsafe(COLUMNS)}, j.description as full_description, j.locations, j.updated_at, c.active as company_active
+    from jobs j join companies c on c.id = j.company_id where j.id = ${id}`;
+  const r = rows[0];
+  if (!r) return null;
+  const job = toJob(r);
+  const open = !r.closed_at && r.company_active;
+  if (!open) job.closed = true;
+  return {
+    job,
+    open,
+    description: r.full_description,
+    responsibilities: r.responsibilities,
+    requirements: r.requirements,
+    locations: r.locations,
+    postedAt: r.posted_at,
+    updatedAt: r.updated_at,
+    domain: job.company.domain ?? null,
+  };
+}
+
+/** Other open jobs to link from a job page: same company first, then the same kind of role. */
+export async function relatedJobs(job: Job, n = 6): Promise<Job[]> {
+  if (!hasDb()) return SAMPLE.filter((j) => j.id !== job.id && !j.closed && (j.companyId === job.companyId || j.family === job.family)).slice(0, n);
+  const sql = await readyDb();
+  const rows = await sql<Row[]>`
+    select ${sql.unsafe(COLUMNS)} from jobs j join companies c on c.id = j.company_id
+    where j.closed_at is null and j.duplicate_of is null and c.active and j.id <> ${job.id}
+      and (c.slug = ${job.companyId} or j.family = ${job.family})
+    order by (c.slug = ${job.companyId}) desc, j.posted_at desc limit ${n}`;
+  const now = Date.now();
+  return rows.map((r) => toJob(r, now));
+}
+
+/** Every open job, for sitemap.xml. */
+export async function sitemapJobs(): Promise<{ id: number; title: string; company: string; updatedAt: Date }[]> {
+  if (!hasDb()) return SAMPLE.filter((j) => !j.closed).map((j) => ({ id: j.id, title: j.title, company: j.company.name, updatedAt: new Date() }));
+  const sql = await readyDb();
+  try {
+    const rows = await sql<{ id: string; title: string; company: string; updated_at: Date }[]>`
+      select j.id, j.title, c.name as company, j.updated_at from jobs j join companies c on c.id = j.company_id
+      where j.closed_at is null and j.duplicate_of is null and c.active order by j.posted_at desc limit 45000`;
+    return rows.map((r) => ({ id: Number(r.id), title: r.title, company: r.company, updatedAt: r.updated_at }));
+  } catch (e) {
+    if ((e as { code?: string }).code === "42P01") return [];
+    throw e;
+  }
+}

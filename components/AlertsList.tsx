@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { companyName, useJobCount } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
@@ -9,15 +10,32 @@ const FREQS: AlertFrequency[] = ["Instant", "Daily digest", "Weekly", "Off"];
 
 export function AlertsList() {
   const router = useRouter();
-  const { alerts, hidden, hydrated, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery } = useStore();
+  const { alerts, hidden, hydrated, user, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery } = useStore();
 
   return (
     <section className="view">
       <h2>Alerts</h2>
       <p className="sub">Instant alerts arrive within about an hour of a job going live. Daily digests land at 7:30 AM.</p>
 
-      {hydrated && alerts.length === 0 && <p className="c">No alerts yet. Search, then tap &quot;Save as alert&quot;.</p>}
-      {alerts.map((a) => (
+      {hydrated && !user && (
+        <div className="locked">
+          <div className="modal-ic" aria-hidden="true">🔔</div>
+          <div>
+            <b style={{ fontSize: "1.125rem" }}>Log in to get job alerts</b>
+            <p className="c">
+              Save any search as an alert and we&apos;ll tell you when new jobs match it: instantly, once a day, or once a week.
+              Alerts need a free account so we know where to send them.
+            </p>
+            <div className="modal-acts left">
+              <Link href="/login?mode=signup&next=%2Falerts" className="btn p">Sign up free</Link>
+              <Link href="/login?mode=login&next=%2Falerts" className="btn">Log in</Link>
+              <Link href="/search" className="lnk">Keep browsing →</Link>
+            </div>
+          </div>
+        </div>
+      )}
+      {hydrated && user && alerts.length === 0 && <p className="c">No alerts yet. Search, then tap &quot;Save as alert&quot;.</p>}
+      {user && alerts.map((a) => (
         <div className="al" key={a.id}>
           <div>
             <b style={{ fontSize: "1rem" }}>{a.name}</b>

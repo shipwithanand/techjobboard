@@ -12,6 +12,7 @@ import { FiltersPanel } from "./FiltersPanel";
 import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
 import { JobRow } from "./JobRow";
+import { AlertGate } from "./AlertGate";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
 
@@ -33,6 +34,10 @@ export function SearchView() {
     } catch {}
   };
   const close = useCallback(() => setOpen(null), []);
+  // Alerts are for logged-in users. Signed out, "Save as alert" explains that instead.
+  const [gate, setGate] = useState<{ name: string; filters: Filters } | null>(null);
+  const closeGate = useCallback(() => setGate(null), []);
+  const saveAlert = () => (user ? addAlert(describeFilters(F), F) : setGate({ name: describeFilters(F), filters: F }));
 
   // Search runs on the server (Postgres). Match % sorting and the 70%+ filter run here, over the loaded page.
   const search = useJobSearch(F, hidden, sort === "pay" ? "pay" : "new", hydrated);
@@ -172,7 +177,7 @@ export function SearchView() {
                 <button onClick={t.remove} aria-label={`Remove ${t.label}`}>×</button>
               </span>
             ))}
-            <button className="lnk" onClick={() => addAlert(describeFilters(F), F)}>Save as alert</button>
+            <button className="lnk" onClick={saveAlert}>Save as alert</button>
             <button className="lnk" onClick={clear}>Clear</button>
           </>
         )}
@@ -238,7 +243,7 @@ export function SearchView() {
           <div className="empty">
             <b style={{ fontSize: "1.125rem" }}>No jobs match yet</b>
             <p className="c">Try removing a filter, or save this search and we&apos;ll tell you when one appears.</p>
-            <button className="btn sm" onClick={() => addAlert(describeFilters(F), F)}>Save as alert</button>
+            <button className="btn sm" onClick={saveAlert}>Save as alert</button>
           </div>
         )}
       </div>
@@ -255,6 +260,8 @@ export function SearchView() {
           : "Every job comes straight from the company's own hiring system and is re-checked about every 2 hours. "}
         Saved jobs and alerts are kept in this browser only.
       </p>
+
+      <AlertGate pending={gate} onClose={closeGate} />
 
       <Sheet open={!!open} onClose={close} label={open?.kind === "filters" ? "More filters" : open ? `Job at ${open.job.company.name}` : "Details"}>
         {open?.kind === "job" && <JobDetail job={open.job} onClose={close} />}

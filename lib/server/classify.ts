@@ -14,7 +14,7 @@ const NEVER = rx([
   "developer (marketing|engagement)", "physical design", "rtl", "soc engineer", "asic", "silicon", "technician", "recruit\\w*", "sourcer", "technical writer",
   "docs (engineer|lead)", "documentation", "designer", "ux research\\w*", "product manager", "program manager", "project manager",
   "program engineering manager", "sales engineer", "account executive", "chief of staff", "strategic sourcing", "sourcing manager",
-  "procurement manager", "solutions? engineering manager",
+  "procurement manager", "solutions? engineering manager", "pre-?sales", "presale",
 ]);
 
 // 1b. Not tech unless the title also names a clear software role
@@ -33,6 +33,8 @@ const NOT_TECH = rx([
   "atlassian", "servicenow", "netsuite", "plm", "enterprise (applications?|application development|architect)",
   "business (systems|technology|applications)", "people systems", "financial systems", "grc", "compliance", "identity automation",
   "iam engineer", "corporate network", "unified communications", "av engineer", "office technology", "network operations",
+  "it associate", "it (client|endpoint|infrastructure|support|field)", "endpoint management", "sharepoint",
+  "collaboration (platforms?|engineer)", "microsoft 365", "m365", "office 365", "intune", "jamf", "resident engineer",
   // operations roles
   "data center", "rack integration", "structured cabling", "fleet operations", "technical operations", "mission (operations|planning)",
   "production operations", "product operations", "data operations", "finops", "sourcing", "supplier", "procurement",
@@ -46,7 +48,7 @@ const NOT_TECH = rx([
   "steering", "body", "controls engineer", "power generation", "compute systems architect", "integration (and|&) test",
   "test (and|&) evaluation", "systems integration", "integration engineer", "payloads?", "launcher", "chief engineer",
   "physical security", "systems? safety", "safety engineer", "cad", "cae", "closures?", "chassis", "powertrain", "drivetrain",
-  "interiors?", "exteriors?", "seating", "glazing", "bom",
+  "interiors?", "exteriors?", "seating", "glazing", "bom", "project controls?", "applications? engineer\\w*", "chillers?", "refrigeration",
 ]);
 
 // A title that names a software role outright. Lets it past list 1b.

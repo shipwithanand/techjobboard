@@ -110,3 +110,22 @@ test("company website from job descriptions", async () => {
   assert.equal(domainFromText(['<a href="https://careers.lucidmotors.com/x">x</a>'], "Lucid Motors", "lucidmotors"), "lucidmotors.com");
   assert.equal(domainFromText(['<a href="https://www.eeoc.gov/x">EEOC</a> <a href="https://boards.greenhouse.io/acme">x</a>'], "Acme", "acme"), null);
 });
+
+test("locations: placeholders dropped, US first", async () => {
+  const { cleanLocations } = await import("../lib/server/location");
+  assert.deepEqual(cleanLocations(["N/A", "San Francisco, CA"]), ["San Francisco, CA"]);
+  assert.deepEqual(cleanLocations(["PERM - N/A", "Location Place Holder", "Remote - US"]), ["Remote - US"]);
+  assert.deepEqual(cleanLocations(["Remote - Canada: Select locations", "London, UK", "Remote - US"]), ["Remote - US", "Remote - Canada: Select locations", "London, UK"]);
+  assert.deepEqual(cleanLocations(["Any location, Canada", "Any location, United States"]), ["Any location, United States", "Any location, Canada"]);
+  assert.deepEqual(cleanLocations(["Remote - Canada", "Remote - US"], false), ["Remote - Canada", "Remote - US"]);
+});
+
+test("company blurbs are not role summaries", async () => {
+  const { isCompanyBlurb } = await import("../lib/server/jobs");
+  assert.ok(isCompanyBlurb("About Anthropic Anthropic’s mission is to create reliable, interpretable, and steerable AI systems.", "Anthropic"));
+  assert.ok(isCompanyBlurb("Anduril Industries is a defense technology company with a mission to transform U.", "Anduril"));
+  assert.ok(isCompanyBlurb("Who We Are Lightning AI is the company behind PyTorch Lightning.", "Lightning AI"));
+  assert.ok(isCompanyBlurb("Attentive® is the AI marketing platform for 1:1 personalization.", "Attentive"));
+  assert.ok(!isCompanyBlurb("Build and operate backend services and APIs for the cloud platform.", "Lambda"));
+  assert.ok(!isCompanyBlurb("Design evaluation frameworks for generative model outputs.", "Hearst"));
+});

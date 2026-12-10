@@ -4,7 +4,7 @@ import { findSkills } from "../skills";
 import type { Level, WorkSetting } from "../types";
 import type { Posting } from "./ats/types";
 import { classifyFamily, classifyLevel, classifySetting, readClearance, readEmploymentType, readOnCall, readPay, readVisa, readYoe, type EmploymentType } from "./classify";
-import { isOpenToUs, US_ONLY } from "./location";
+import { cleanLocations, isOpenToUs, US_ONLY } from "./location";
 import { splitSections } from "./text";
 
 export interface NormalizedJob {
@@ -40,7 +40,7 @@ const MAX_DESCRIPTION = 20_000;
  * Part of every job's content hash. Bump it after changing what normalize() reads,
  * and the next collector run rewrites every open job with the new fields.
  */
-export const NORMALIZE_VERSION = 2;
+export const NORMALIZE_VERSION = 3;
 
 export const normTitle = (t: string) =>
   t
@@ -56,7 +56,8 @@ function displayLocation(locations: string[], setting: WorkSetting): string {
   return locations.length > 1 ? `${first} +${locations.length - 1}` : first;
 }
 
-export function normalize(p: Posting, companySlug: string, now = new Date(), opts: { strict?: boolean; usOnly?: boolean } = {}): NormalizedJob | null {
+export function normalize(raw: Posting, companySlug: string, now = new Date(), opts: { strict?: boolean; usOnly?: boolean } = {}): NormalizedJob | null {
+  const p: Posting = { ...raw, locations: cleanLocations(raw.locations, opts.usOnly ?? US_ONLY) };
   const family = classifyFamily(p.title, p.department, opts);
   if (!family) return null;
   // US only for now: skip jobs with no US location (remote jobs open to the US stay).

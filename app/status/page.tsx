@@ -40,6 +40,14 @@ export default async function StatusPage() {
           Candidate boards:{" "}
           {h.candidates.length ? h.candidates.map((c) => `${c.n.toLocaleString()} ${c.status.replace("_", " ")}`).join(" · ") : "none yet (run Discover companies)"}
         </p>
+        {h.candidateErrors.length > 0 && (
+          <table>
+            <thead><tr><th>ATS</th><th>Why candidate boards failed (retried daily)</th><th>Boards</th></tr></thead>
+            <tbody>
+              {h.candidateErrors.map((e) => <tr key={e.ats + e.err}><td>{e.ats}</td><td>{e.err}</td><td>{e.n}</td></tr>)}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <div className="box">

@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { REPORT_REASONS } from "@/lib/report-reasons";
 import { getHealth } from "@/lib/server/health";
+import { HIDE_AFTER } from "@/lib/server/reports";
 
 export const metadata: Metadata = { title: "Collector status · TechJobBoard", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const fmt = (d: Date | null) => (d ? new Date(d).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "never");
+const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
+const OUTCOME: Record<string, string> = { closed: "gone from ATS, closed", still_listed: "still listed on ATS", not_checked: "not re-checked" };
 const mins = (a: Date, b: Date | null) => (b ? `${Math.max(1, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000))} s` : "running");
 
 export default async function StatusPage() {
@@ -45,6 +49,33 @@ export default async function StatusPage() {
             <thead><tr><th>ATS</th><th>Why candidate boards failed (retried daily)</th><th>Boards</th></tr></thead>
             <tbody>
               {h.candidateErrors.map((e) => <tr key={e.ats + e.err}><td>{e.ats}</td><td>{e.err}</td><td>{e.n}</td></tr>)}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="box">
+        <h3>Job reports</h3>
+        <p className="c">
+          {h.reports.byReason.length
+            ? h.reports.byReason.map((r) => `${reasonLabel(r.reason)}: ${r.week} this week (${r.total} total)`).join(" · ")
+            : "No reports yet."}
+        </p>
+        <p className="c">
+          {h.reports.closedByReports} job{h.reports.closedByReports === 1 ? "" : "s"} closed after a report and an instant ATS re-check.{" "}
+          {h.reports.hidden} open job{h.reports.hidden === 1 ? "" : "s"} hidden after {HIDE_AFTER}+ people reported {h.reports.hidden === 1 ? "it" : "them"}.
+        </p>
+        {h.reports.recent.length > 0 && (
+          <table>
+            <thead><tr><th>Last report</th><th>Job</th><th>Reason</th><th>Re-check</th><th>Reports</th><th>State</th></tr></thead>
+            <tbody>
+              {h.reports.recent.map((r) => (
+                <tr key={r.job_id}>
+                  <td>{fmt(r.created_at)}</td><td>{r.company}: {r.title} (#{r.job_id})</td><td>{reasonLabel(r.reason)}</td>
+                  <td>{r.outcome ? OUTCOME[r.outcome] ?? r.outcome : ""}</td><td>{r.reports}</td>
+                  <td className={r.hidden ? "bad" : ""}>{r.closed ? "closed" : r.hidden ? "hidden" : "live"}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

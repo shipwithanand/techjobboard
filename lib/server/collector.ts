@@ -70,7 +70,7 @@ export function ensureSetup(sql: postgres.Sql = db()): Promise<void> {
   return setupDone;
 }
 
-interface CompanyRow {
+export interface CompanyRow {
   id: number;
   slug: string;
   name: string;

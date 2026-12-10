@@ -151,4 +151,19 @@ create table if not exists board_candidates (
 );
 create unique index if not exists board_candidates_key on board_candidates (ats, lower(board));
 create index if not exists board_candidates_due on board_candidates (status, next_check_at);
+-- "Report this job" (Dec 2026). Anyone can report; reporter is a salted hash of the IP, never the IP.
+create table if not exists job_reports (
+  id          bigserial primary key,
+  job_id      bigint not null references jobs(id) on delete cascade,
+  reason      text not null check (reason in ('expired', 'fake', 'not_tech', 'wrong_details', 'other')),
+  note        text,
+  reporter    text not null,
+  created_at  timestamptz not null default now(),
+  outcome     text                                   -- expired reports: closed | still_listed | not_checked
+);
+create unique index if not exists job_reports_once on job_reports (job_id, reporter);
+create index if not exists job_reports_reporter on job_reports (reporter, created_at desc);
+create index if not exists job_reports_created on job_reports (created_at desc);
+-- Set when enough different people report a job; the site stops showing it. Clear it to bring the job back.
+alter table jobs add column if not exists hidden_at timestamptz;
 `;

@@ -139,6 +139,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const conds = [
     sql`j.closed_at is null`,
     sql`j.duplicate_of is null`,
+    sql`j.hidden_at is null`,
     sql`c.active`,
   ];
   if (f.postedWithinHours) conds.push(sql`j.posted_at > now() - ${f.postedWithinHours} * interval '1 hour'`);
@@ -196,7 +197,7 @@ export async function getStats(): Promise<Stats> {
   const sql = await readyDb();
   try {
     const [s] = await sql<{ open_jobs: number; companies: number; last_run: Date | null }[]>`
-      select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active) as open_jobs,
+      select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and j.hidden_at is null and c.active) as open_jobs,
              (select count(*)::int from companies where active and open_jobs > 0) as companies,
              (select max(finished_at) from collect_runs) as last_run`;
     return { openJobs: s.open_jobs, companies: s.companies, lastRunAt: s.last_run?.toISOString() ?? null, source: "db" };

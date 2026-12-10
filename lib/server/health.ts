@@ -1,5 +1,6 @@
 // Run-health numbers for the /status page.
 import { hasDb, readyDb } from "./db";
+import { getReportStats, type ReportStats } from "./reports";
 
 export interface Health {
   runs: { id: number; trigger: string; started_at: Date; finished_at: Date | null; companies_ok: number; companies_failed: number; jobs_seen: number; jobs_new: number; jobs_closed: number; remaining: number }[];
@@ -11,13 +12,14 @@ export interface Health {
   candidates: { status: string; n: number }[];
   candidateErrors: { ats: string; err: string; n: number }[];
   dbMb: number;
+  reports: ReportStats;
 }
 
 export async function getHealth(): Promise<Health | null> {
   if (!hasDb()) return null;
   const sql = await readyDb();
   try {
-    const [runs, failing, drops, [stale], [totals], tiers, candidates, candidateErrors, [size]] = await Promise.all([
+    const [runs, failing, drops, [stale], [totals], tiers, candidates, candidateErrors, [size], reports] = await Promise.all([
       sql`select id, trigger, started_at, finished_at, companies_ok, companies_failed, jobs_seen, jobs_new, jobs_closed, remaining
           from collect_runs order by id desc limit 15`,
       sql`select slug, name, ats, board, active, consecutive_failures, last_error, last_ok_at from companies
@@ -38,10 +40,11 @@ export async function getHealth(): Promise<Health | null> {
       sql`select ats, regexp_replace(left(coalesce(last_error, '?'), 80), '[0-9]{5,}', '#', 'g') as err, count(*)::int as n
           from board_candidates where status = 'error' group by 1, 2 order by 3 desc limit 10`,
       sql`select round(pg_database_size(current_database()) / 1048576.0)::int as mb`,
+      getReportStats(sql),
     ]);
-    return { runs, failing, drops, stale: stale.n, totals, tiers, candidates, candidateErrors, dbMb: size.mb } as unknown as Health;
+    return { runs, failing, drops, stale: stale.n, totals, tiers, candidates, candidateErrors, dbMb: size.mb, reports } as unknown as Health;
   } catch (e) {
-    if ((e as { code?: string }).code === "42P01") return { runs: [], failing: [], drops: [], stale: 0, totals: { companies: 0, active: 0, open_jobs: 0 }, tiers: [], candidates: [], candidateErrors: [], dbMb: 0 };
+    if ((e as { code?: string }).code === "42P01") return { runs: [], failing: [], drops: [], stale: 0, totals: { companies: 0, active: 0, open_jobs: 0 }, tiers: [], candidates: [], candidateErrors: [], dbMb: 0, reports: { byReason: [], hidden: 0, closedByReports: 0, recent: [] } };
     throw e;
   }
 }

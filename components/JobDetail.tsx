@@ -7,6 +7,7 @@ import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
+import { ReportJob } from "./ReportJob";
 
 export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
   const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user } = useStore();
@@ -93,9 +94,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
         >
           Hide {co.name}
         </button>
-        <button className="btn sm" onClick={() => showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours.")}>
-          Report closed or fake
-        </button>
+        {!job.closed && <ReportJob job={job} />}
       </div>
     </>
   );

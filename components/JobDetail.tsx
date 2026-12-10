@@ -25,7 +25,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
       <div className="sh">
         <CompanyLogo company={co} big />
         <div>
-          <b>{co.name}</b>
+          <b>{co.openRoles > 0 ? <Link href={`/companies/${co.id}`} className="co-link">{co.name}</Link> : co.name}</b>
           {about && <div className="c">{about}</div>}
         </div>
       </div>
@@ -92,6 +92,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
       <section className="box">
         <h3>About {co.name}</h3>
         <div className="c">{[about, `${co.openRoles} open tech role${co.openRoles === 1 ? "" : "s"} here`].filter(Boolean).join(" · ")}</div>
+        {co.openRoles > 0 && <Link href={`/companies/${co.id}`} className="lnk" style={{ padding: 0 }}>See all {co.name} jobs, pay and locations →</Link>}
       </section>
 
       <div className="acts">

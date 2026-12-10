@@ -3,6 +3,7 @@
 import { emptyFilters, matches } from "../filters";
 import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
+import { SEED_COMPANIES, seedDomain } from "./companies";
 import { hasDb, readyDb } from "./db";
 
 export type SortKey = "new" | "pay";
@@ -24,6 +25,7 @@ export interface SearchResult {
 
 const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby" };
 const H = 3_600_000;
+const SEED_SLUGS = new Set(SEED_COMPANIES.map((c) => c.slug));
 
 interface Row {
   id: string;
@@ -77,7 +79,8 @@ function toJob(r: Row, now = Date.now()): Job {
     industry: r.industry,
     ats: ATS_LABEL[r.ats] ?? "Greenhouse",
     openRoles: r.open_jobs,
-    domain: r.domain,
+    // Starter companies have a known website even before the collector has saved it.
+    domain: r.domain ?? (SEED_SLUGS.has(r.slug) ? seedDomain(r.slug) : null),
   };
   const verified = r.closed_at ?? r.last_ok_at;
   return {

@@ -14,6 +14,12 @@ test("board names from ATS URLs", () => {
   assert.equal(boardFromUrl("https://boards.greenhouse.io/robots.txt"), null);
   assert.equal(boardFromUrl("https://jobs.ashbyhq.com/api/x"), null);
   assert.equal(boardFromUrl("https://example.com/stripe"), null);
+  assert.deepEqual(boardFromUrl("https://apply.workable.com/Huggingface/j/ABC123/"), { ats: "workable", board: "huggingface" });
+  assert.deepEqual(boardFromUrl("https://acme.workable.com/jobs/1"), { ats: "workable", board: "acme" });
+  assert.equal(boardFromUrl("https://www.workable.com/pricing"), null);
+  assert.equal(boardFromUrl("https://apply.workable.com/api/v1/x"), null);
+  assert.deepEqual(boardFromUrl("https://jobs.smartrecruiters.com/Visa/7444-software-engineer"), { ats: "smartrecruiters", board: "Visa" });
+  assert.deepEqual(boardFromUrl("https://careers.smartrecruiters.com/ServiceNow"), { ats: "smartrecruiters", board: "ServiceNow" });
 });
 
 test("CSV import", () => {
@@ -59,4 +65,39 @@ test("company website from apply links", async () => {
   assert.equal(domainFromLinks(["https://stripe.com/jobs/search?gh_jid=1", "https://www.stripe.com/jobs/2"]), "stripe.com");
   assert.equal(domainFromLinks(["https://careers.acme.io/x", "https://boards.greenhouse.io/acme/jobs/2", "https://careers.acme.io/y"]), "acme.io");
   assert.equal(domainFromLinks(["https://boards.greenhouse.io/acme/jobs/1", "https://jobs.lever.co/acme/2"]), null);
+});
+
+test("Workable postings", async () => {
+  const { mapWorkable } = await import("../lib/server/ats/workable");
+  const flat = mapWorkable({ title: " Backend Engineer ", shortcode: "AB12", employment_type: "Full-time", telecommuting: true, city: "Austin", state: "Texas", country: "United States", published_on: "2026-12-01", description: "<p>Go</p>", url: "https://apply.workable.com/acme/j/AB12/" }, "acme");
+  assert.equal(flat.title, "Backend Engineer");
+  assert.deepEqual(flat.locations, ["Remote - Austin, Texas, United States"]);
+  assert.equal(flat.workplace, "Remote");
+  assert.equal(flat.employmentType, "Full-time");
+  assert.ok(isUsLocation(flat.locations[0]));
+  const nested = mapWorkable({ title: "SRE", shortcode: "X", location: { location_str: "Belgrade, Serbia", workplace_type: "on_site" }, locations: [{ city: "Belgrade", country_name: "Serbia" }] }, "acme");
+  assert.equal(nested.workplace, "Onsite");
+  assert.equal(nested.applyUrl, "https://apply.workable.com/acme/j/X/");
+  assert.ok(nested.locations.includes("Belgrade, Serbia"));
+});
+
+test("SmartRecruiters postings", async () => {
+  const { mapSmartRecruiters } = await import("../lib/server/ats/smartrecruiters");
+  const p = mapSmartRecruiters(
+    {
+      id: "744",
+      name: "Software Engineer",
+      releasedDate: "2026-12-01T10:00:00.000Z",
+      location: { city: "Austin", region: "TX", country: "us", hybrid: true },
+      typeOfEmployment: { id: "permanent", label: "Full-time" },
+      jobAd: { sections: { jobDescription: { title: "Job Description", text: "<p>Build APIs</p>" }, qualifications: { title: "Qualifications", text: "<ul><li>Go</li></ul>" } } },
+      postingUrl: "https://jobs.smartrecruiters.com/Acme/744-software-engineer",
+    },
+    "Acme",
+  );
+  assert.deepEqual(p.locations, ["Austin, TX, USA"]);
+  assert.equal(p.workplace, "Hybrid");
+  assert.match(p.html, /Build APIs[\s\S]*Go/);
+  assert.equal(p.applyUrl, "https://jobs.smartrecruiters.com/Acme/744-software-engineer");
+  assert.equal(p.employmentType, "Full-time");
 });

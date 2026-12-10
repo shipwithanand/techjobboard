@@ -47,6 +47,11 @@ test("tech vs not tech", () => {
     ["Manager, Client Platform Engineering", "Eng management"],
     ["Data Scientist, Growth Marketing", "Data"],
     ["Senior Engineer, Backend, Procurement", "Backend"],
+    ["Sr. CAD Engineer, Closures", null],
+    ["Sr. Engineer, Closures Systems", null],
+    ["Staff Network Engineer, BOM & Design Automation (Contract)", null],
+    ["Senior Network Engineer, Network Architecture (Contract)", "Infra / SRE"],
+    ["Software Engineer, Powertrain Controls", "Software"],
   ];
   for (const [title, want] of cases) assert.equal(classifyFamily(title), want, title);
 });

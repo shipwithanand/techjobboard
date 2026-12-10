@@ -379,3 +379,15 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 @keyframes pop { from { opacity: 0; transform: translateY(0.75rem) scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .modal-wrap, .modal { animation: none; } }
 @media (max-width: 40rem) { .locked { flex-direction: column; } }
+
+/* Job page (/jobs/[slug]) */
+.job-page { max-width: 46rem; }
+.crumbs { font-size: 0.875rem; color: var(--mute); margin: 0.5rem 0 0.25rem; }
+.crumbs a { font-weight: 800; color: var(--ink); }
+.job-page h1.dt { max-width: none; letter-spacing: 0; }
+.closed-note { background: #fff3bf; margin-top: 0.75rem; }
+.full-desc summary { font-weight: 900; cursor: pointer; }
+.full-desc p { margin: 0.625rem 0 0; white-space: pre-line; }
+.related ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.related a { display: flex; flex-direction: column; text-decoration: none; background: var(--card); border: 0.125rem solid var(--ink); border-radius: 0.875rem; padding: 0.625rem 0.875rem; }
+.related a:hover { box-shadow: 0 0.25rem 0 var(--sh); }

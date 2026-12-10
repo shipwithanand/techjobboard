@@ -1,0 +1,106 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
+import { cache } from "react";
+import { JobDetail } from "@/components/JobDetail";
+import { checkedAgo, payRange } from "@/lib/filters";
+import { jobIdFromSlug, jobPath } from "@/lib/job-url";
+import { jobPostingJsonLd } from "@/lib/server/job-posting";
+import { getJobPage, relatedJobs } from "@/lib/server/jobs";
+import { siteUrl } from "@/lib/server/site";
+
+// Pages are built on first visit and refreshed at most every 30 minutes, so a job that
+// closes drops its Google markup within about 2.5 hours (2 h collector + 30 min).
+export const revalidate = 1800;
+
+type Props = { params: Promise<{ slug: string }> };
+
+// No pages at build time: each job page is built on its first visit, then cached (ISR).
+export async function generateStaticParams() {
+  return [];
+}
+
+const load = cache(async (slug: string) => {
+  const id = jobIdFromSlug(slug);
+  return id ? getJobPage(id) : null;
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const page = await load(slug);
+  if (!page) return { title: "Job not found · TechJobBoard", robots: { index: false } };
+  const { job, open } = page;
+  const co = job.company.name;
+  const title = `${job.title} at ${co}`;
+  const description = open
+    ? `${co} is hiring a ${job.title} (${job.location}). ${job.pay ? `Pay ${payRange(job.pay)}. ` : ""}Verified live on ${co}'s hiring site. Apply directly with the company.`
+    : `This ${job.title} job at ${co} has closed. See similar open tech jobs on TechJobBoard.`;
+  const url = siteUrl() + jobPath(job);
+  return {
+    title: `${title} · TechJobBoard`,
+    description,
+    alternates: { canonical: url },
+    // Closed jobs leave Google's index; their page stays for people with a saved link.
+    robots: open ? { index: true, follow: true } : { index: false, follow: true },
+    openGraph: { title, description, url, type: "website", siteName: "TechJobBoard" },
+  };
+}
+
+export default async function JobPage({ params }: Props) {
+  const { slug } = await params;
+  const page = await load(slug);
+  if (!page) notFound();
+  const { job, open } = page;
+  const path = jobPath(job);
+  // Old or hand-typed words after the id: send people (and Google) to the current address.
+  if (`/jobs/${slug}` !== path) permanentRedirect(path);
+
+  const related = await relatedJobs(job);
+  const paras = page.description.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const ld = open ? jobPostingJsonLd(job, page, siteUrl() + path) : null;
+
+  return (
+    <section className="view job-page">
+      {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
+      <div className="crumbs">
+        <Link href="/search">All jobs</Link> <span aria-hidden="true">/</span> <span>{job.company.name}</span>
+      </div>
+
+      {!open && (
+        <div className="box closed-note" role="status">
+          <h3>This job has closed</h3>
+          <p className="c">
+            It was taken down from {job.company.name}&apos;s hiring site {checkedAgo(job.checkedMinutesAgo)}. {related.length > 0 ? "Here are similar jobs that are still open." : ""}
+          </p>
+        </div>
+      )}
+
+      <div className="job-main">
+        <JobDetail job={job} />
+      </div>
+
+      {paras.length > 0 && (
+        <details className="box full-desc">
+          <summary>Full job description</summary>
+          {paras.map((p, i) => <p key={i}>{p}</p>)}
+        </details>
+      )}
+
+      {related.length > 0 && (
+        <section className="related">
+          <h2>{open ? "More jobs like this" : "Similar open jobs"}</h2>
+          <ul>
+            {related.map((r) => (
+              <li key={r.id}>
+                <Link href={jobPath(r)}>
+                  <b>{r.title}</b>
+                  <span className="c">{r.company.name} · {r.location} · {payRange(r.pay)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}

@@ -48,7 +48,10 @@ export interface Job {
   employmentType?: EmploymentType | null;
   clearance?: boolean;
   summary: string[];
+  /** Straight to the application form where the ATS allows it. */
   applyUrl: string;
+  /** The original posting page, when it differs from applyUrl. */
+  postingUrl?: string;
 }
 
 export interface Filters {

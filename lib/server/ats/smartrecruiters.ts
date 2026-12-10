@@ -100,7 +100,8 @@ export function mapSmartRecruiters(j: SrDetail, board: string): Posting {
     department: j.department?.label ?? j.function?.label ?? null,
     workplace,
     postedAt: toDate(j.releasedDate),
-    applyUrl: j.postingUrl ?? j.applyUrl ?? `https://jobs.smartrecruiters.com/${board}/${j.id}`,
+    applyUrl: j.applyUrl ?? j.postingUrl ?? `https://jobs.smartrecruiters.com/${board}/${j.id}`,
+    postingUrl: j.postingUrl ?? `https://jobs.smartrecruiters.com/${board}/${j.id}`,
     pay: null,
     employmentType: j.typeOfEmployment?.label ?? null,
   };

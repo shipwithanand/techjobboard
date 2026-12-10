@@ -26,6 +26,7 @@ export interface NormalizedJob {
   requirements: string[];
   description: string;
   applyUrl: string;
+  postingUrl: string;
   postedAt: Date;
   dedupeKey: string;
   visaSponsorship: "yes" | "no" | null;
@@ -40,7 +41,7 @@ const MAX_DESCRIPTION = 20_000;
  * Part of every job's content hash. Bump it after changing what normalize() reads,
  * and the next collector run rewrites every open job with the new fields.
  */
-export const NORMALIZE_VERSION = 3;
+export const NORMALIZE_VERSION = 4;
 
 export const normTitle = (t: string) =>
   t
@@ -102,6 +103,7 @@ export function normalize(raw: Posting, companySlug: string, now = new Date(), o
     requirements: [...sec.requirements, ...sec.preferred].slice(0, 16),
     description: text.slice(0, MAX_DESCRIPTION),
     applyUrl: p.applyUrl,
+    postingUrl: p.postingUrl,
     postedAt: posted,
     dedupeKey: `${companySlug}|${normTitle(p.title)}|${(p.locations[0] ?? setting).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`,
     visaSponsorship: readVisa(text),

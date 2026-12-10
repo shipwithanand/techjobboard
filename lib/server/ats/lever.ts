@@ -45,7 +45,8 @@ export function mapLever(j: LeverJob): Posting {
     department: j.categories?.team ?? j.categories?.department ?? null,
     workplace: WORKPLACE[(j.workplaceType ?? "").toLowerCase()] ?? null,
     postedAt: toDate(j.createdAt),
-    applyUrl: j.hostedUrl,
+    applyUrl: j.applyUrl ?? `${j.hostedUrl.replace(/\/$/, "")}/apply`,
+    postingUrl: j.hostedUrl,
     pay: yearly ? [Math.round(s!.min! / 1000), Math.round(s!.max! / 1000)] : null,
     employmentType: j.categories?.commitment ?? null,
   };

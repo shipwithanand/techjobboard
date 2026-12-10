@@ -72,7 +72,8 @@ export function mapWorkable(j: WorkableJob, board: string): Posting {
     department: j.department?.trim() || null,
     workplace: WORKPLACE[wt] ?? (remote ? "Remote" : null),
     postedAt: toDate(j.published_on ?? j.created_at),
-    applyUrl: j.url ?? j.shortlink ?? `https://apply.workable.com/${board}/j/${j.shortcode}/`,
+    applyUrl: j.application_url ?? `https://apply.workable.com/${board}/j/${j.shortcode}/apply/`,
+    postingUrl: j.url ?? j.shortlink ?? `https://apply.workable.com/${board}/j/${j.shortcode}/`,
     pay: null,
     employmentType: j.employment_type ?? null,
   };

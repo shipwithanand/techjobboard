@@ -47,6 +47,7 @@ interface Row {
   requirements: string[];
   description: string;
   apply_url: string;
+  posting_url: string | null;
   posted_at: Date;
   closed_at: Date | null;
   slug: string;
@@ -116,11 +117,12 @@ function toJob(r: Row, now = Date.now()): Job {
     clearance: r.clearance_required,
     summary: summaryOf(r),
     applyUrl: r.apply_url,
+    postingUrl: r.posting_url && r.posting_url !== r.apply_url ? r.posting_url : undefined,
   };
 }
 
 const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
-  j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posted_at, j.closed_at,
+  j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
   c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {

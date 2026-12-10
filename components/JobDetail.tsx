@@ -40,13 +40,13 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
 
       <div className="acts">
         <a
-          href={job.applyUrl}
+          href={job.closed ? job.postingUrl ?? job.applyUrl : job.applyUrl}
           target="_blank"
           rel="noopener noreferrer"
           className={job.closed ? "btn" : "btn p"}
           onClick={(e) => {
             if (job.applyUrl === "#") e.preventDefault();
-            markApplied(id);
+            if (!job.closed) markApplied(id);
           }}
         >
           {job.closed ? "See the original posting ↗" : <>Apply on {co.name}&apos;s site ↗</>}
@@ -77,7 +77,16 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
       {job.summary.length > 0 && <section className="box">
         <h3>What you&apos;d do</h3>
         <ul>{job.summary.map((x) => <li key={x}>{x}</li>)}</ul>
-        <p className="hint" style={{ margin: "8px 0 0" }}>{onClose ? <>From the posting. The full description is on the company&apos;s site.</> : "From the posting. The full description is below."}</p>
+        <p className="hint" style={{ margin: "8px 0 0" }}>
+          From the posting.{" "}
+          {!onClose ? (
+            <>The full description is below.</>
+          ) : job.postingUrl ? (
+            <a className="lnk" style={{ padding: 0 }} href={job.postingUrl} target="_blank" rel="noopener noreferrer">Read the full posting ↗</a>
+          ) : (
+            <>The full description is on the company&apos;s site.</>
+          )}
+        </p>
       </section>}
 
       <section className="box">

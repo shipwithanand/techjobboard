@@ -86,16 +86,19 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
       </section>
 
       <div className="acts">
-        <button
-          className="btn sm"
-          onClick={() => {
-            hideCompany(co.id);
-            onClose?.();
-            showToast(`Hidden ${co.name}. Undo in Alerts.`);
-          }}
-        >
-          Hide {co.name}
-        </button>
+        {/* Hiding filters search results, so it only belongs in the search page's side sheet. */}
+        {onClose && (
+          <button
+            className="btn sm"
+            onClick={() => {
+              hideCompany(co.id);
+              onClose();
+              showToast(`Hidden ${co.name}. Undo in Alerts.`);
+            }}
+          >
+            Hide {co.name}
+          </button>
+        )}
         {onClose && job.id > 0 && <Link href={jobPath(job)} className="btn sm">Open job page</Link>}
         <button className="btn sm" onClick={() => showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours.")}>
           Report closed or fake

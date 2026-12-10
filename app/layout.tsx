@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito } from "next/font/google";
+import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { Header } from "@/components/Header";
 import { Toast } from "@/components/Toast";
 import { StoreProvider } from "@/lib/store";
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={nunito.variable}>
       <body>
         <StoreProvider>
+          <AnnouncementBar />
           <Header />
           <main className="wrap">{children}</main>
           <Toast />

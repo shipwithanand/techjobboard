@@ -20,7 +20,7 @@ import { Sheet } from "./Sheet";
 type Open = { kind: "job"; job: Job } | { kind: "filters" } | null;
 
 export function SearchView() {
-  const { query, setQuery, runQuery, filters: F, setFilters, hidden, addAlert, profile, matchFor, sort, setSort, user, hydrated } = useStore();
+  const { query, setQuery, runQuery, filters: F, setFilters, hidden, addAlert, profile, matchFor, sort, setSort, user, hydrated, authReady } = useStore();
   const [text, setText] = useState(query);
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useState<"cards" | "list">("cards");
@@ -153,7 +153,7 @@ export function SearchView() {
           </span>
           <Link href="/resume" className="lnk">Edit</Link>
         </div>
-      ) : !hydrated ? null : user ? (
+      ) : !hydrated || !authReady ? null : user ? (
         <div className="resume-banner">
           <div>
             <b>See your match % on every job</b>
@@ -276,7 +276,7 @@ export function SearchView() {
         {search.source === "sample"
           ? "Sample data: made-up companies and jobs (no database connected). "
           : "Every job comes straight from the company's own hiring system and is re-checked about every 2 hours. "}
-        Saved jobs and alerts are kept in this browser only.
+        {user ? "Your saved jobs and alerts sync to your account." : "Saved jobs stay in this browser until you log in."}
       </p>
 
       <AlertGate pending={gate} onClose={closeGate} />

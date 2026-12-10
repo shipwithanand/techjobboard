@@ -2,7 +2,7 @@
 
 Free tech job search. Every job comes straight from the employer's hiring system (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday) and is checked live.
 
-Next.js app (UI + jobs API + job collector) for Vercel, with Postgres (Neon). Without a database it runs on **sample data**. Saved jobs, the tracker and alerts are kept in the browser (localStorage).
+Next.js app (UI + jobs API + job collector) for Vercel, with Postgres (Neon). Without a database it runs on **sample data**. Signed-out visitors keep saved jobs in the browser (localStorage); signing in (email link or Google, via Better Auth) copies them into Postgres and syncs them across devices.
 
 ## Run it
 
@@ -71,6 +71,15 @@ Discover companies workflow
 4. Check `/status` after the first run.
 
 No Redis is needed: the run lease and the per-company schedule live in Postgres.
+
+## Accounts
+
+Sign-in uses [Better Auth](https://better-auth.com) inside this app (no per-user fees): passwordless email links sent with Resend, plus "Continue with Google" when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set. Tables: `auth_*` (users, sessions, sign-in tokens, rate limits) and `user_saved_jobs`, `user_hidden_companies`, `user_alerts`, created on first use (`lib/server/users.ts`).
+
+- `lib/server/auth.ts` config, `app/api/auth/[...all]` its routes, `app/api/me` the signed-in person's data.
+- The email links to `/login/verify`, which has a button, so mail scanners that open links don't use up the one-time token.
+- On the first sign-in in a browser, what was saved there while signed out is copied into the account (the account wins on conflicts). Signing out clears this browser's copy.
+- Env vars: see `.env.example`. Locally without `RESEND_API_KEY`, the link is printed in the dev server's terminal.
 
 ## Tests
 

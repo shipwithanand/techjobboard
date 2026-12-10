@@ -13,8 +13,10 @@
     "discover": "node --import tsx scripts/discover.ts"
   },
   "dependencies": {
+    "better-auth": "^1.7.30",
     "fflate": "^0.8.4",
     "next": "^16.5.1",
+    "pg": "^8.23.1",
     "postgres": "^3.4.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@types/node": "^22",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "tsx": "^4.23.15",

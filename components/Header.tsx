@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { FEATURES } from "@/lib/features";
 import { useStore } from "@/lib/store";
 
@@ -14,7 +15,7 @@ const NAV = [
 
 export function Header() {
   const path = usePathname();
-  const { saved, hydrated, user, signOut } = useStore();
+  const { saved, hydrated, authReady, user, signOut } = useStore();
   const count = Object.keys(saved).length;
   if (path === "/login") {
     return (
@@ -40,16 +41,46 @@ export function Header() {
               </Link>
             ))}
           </nav>
-          {hydrated &&
+          {hydrated && authReady &&
             (user ? (
-              <button className="avatar" onClick={signOut} title={`Signed in as ${user.email}. Click to sign out.`} aria-label={`Signed in as ${user.email}. Sign out`}>
-                {user.name[0]?.toUpperCase() ?? "?"}
-              </button>
+              <AccountMenu email={user.email} name={user.name} onSignOut={signOut} />
             ) : (
-              <Link href="/login" className="btn sm login-btn">Log in</Link>
+              <Link href={`/login?next=${encodeURIComponent(path || "/search")}`} className="btn sm login-btn">Log in</Link>
             ))}
         </div>
       </div>
     </header>
+  );
+}
+
+function AccountMenu({ email, name, onSignOut }: { email: string; name: string; onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div className="acct" ref={ref}>
+      <button className="avatar" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${email}`} title={email}>
+        {(name || email)[0]?.toUpperCase() ?? "?"}
+      </button>
+      {open && (
+        <div className="acct-menu" role="menu">
+          <p className="acct-email">Signed in as <b>{email}</b></p>
+          <Link href="/tracker" role="menuitem" onClick={() => setOpen(false)}>Your tracker</Link>
+          <Link href="/alerts" role="menuitem" onClick={() => setOpen(false)}>Your alerts</Link>
+          <button role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}>Sign out</button>
+        </div>
+      )}
+    </div>
   );
 }

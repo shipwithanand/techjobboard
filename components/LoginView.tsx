@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { authClient } from "@/lib/auth-client";
 import { useStore } from "@/lib/store";
 
 type Mode = "login" | "signup";
@@ -27,34 +27,79 @@ function GoogleG() {
   );
 }
 
-export function LoginView() {
-  const router = useRouter();
-  const { signIn, user, hydrated, showToast } = useStore();
+/** Where to go after signing in: ?next=/path on this site, else search. */
+function nextPath() {
+  const next = new URLSearchParams(window.location.search).get("next") ?? "";
+  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/search";
+}
+
+const ERRORS: Record<string, string> = {
+  INVALID_TOKEN: "That sign-in link has already been used or is not valid. Ask for a new one below.",
+  EXPIRED_TOKEN: "That sign-in link has expired (links last 15 minutes). Ask for a new one below.",
+  ATTEMPTS_EXCEEDED: "That sign-in link has already been used. Ask for a new one below.",
+  access_denied: "Google sign-in was cancelled.",
+};
+
+export function LoginView({ googleEnabled }: { googleEnabled: boolean }) {
+  const { user, hydrated, authReady, signOut } = useStore();
   const [mode, setMode] = useState<Mode>("signup");
-  // ?mode=login opens the Log in tab (e.g. from the alerts prompt).
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("mode") === "login") setMode("login");
-  }, []);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sentTo, setSentTo] = useState("");
+  const [busy, setBusy] = useState<"" | "email" | "google">("");
 
-  const finish = (u: Parameters<typeof signIn>[0]) => {
-    signIn(u);
-    const next = new URLSearchParams(window.location.search).get("next") ?? "";
-    router.push(next.startsWith("/") && !next.startsWith("//") ? next : "/search");
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    // ?mode=login opens the Log in tab (e.g. from the alerts prompt).
+    if (p.get("mode") === "login") setMode("login");
+    const err = p.get("error");
+    if (err) setError(ERRORS[err] ?? "Sign-in didn't work. Please try again.");
+  }, []);
+
+  /** Back to this page with the same ?next, to show an error. */
+  const errorURL = () => {
+    const u = new URL(window.location.href);
+    u.searchParams.delete("error");
+    return u.pathname + u.search;
   };
 
-  const sendLink = (e: FormEvent) => {
+  const google = async () => {
+    setError("");
+    setBusy("google");
+    const { error } = await authClient.signIn.social({ provider: "google", callbackURL: nextPath(), errorCallbackURL: errorURL() });
+    if (error) {
+      setBusy("");
+      setError(error.message || "Google sign-in isn't working right now. Try the email link instead.");
+    }
+  };
+
+  const sendLink = async (e: FormEvent) => {
     e.preventDefault();
-    const v = email.trim();
+    const v = email.trim().toLowerCase();
     if (!EMAIL_RE.test(v)) {
       setError("That email doesn't look right. Check for typos.");
       return;
     }
     setError("");
-    // Mock: a real app would call the auth API here to email a one-time link.
+    setBusy("email");
+    const { error } = await authClient.signIn.magicLink({ email: v, callbackURL: nextPath(), errorCallbackURL: errorURL() });
+    setBusy("");
+    if (error) {
+      setError(
+        error.status === 429
+          ? "Too many tries. Wait a minute, then ask again."
+          : "We couldn't send the email just now. Please try again in a minute.",
+      );
+      return;
+    }
     setSentTo(v);
+  };
+
+  const resend = async () => {
+    setBusy("email");
+    const { error } = await authClient.signIn.magicLink({ email: sentTo, callbackURL: nextPath(), errorCallbackURL: errorURL() });
+    setBusy("");
+    setError(error ? (error.status === 429 ? "Too many tries. Wait a minute, then resend." : "We couldn't send the email. Try again in a minute.") : "");
   };
 
   return (
@@ -76,7 +121,9 @@ export function LoginView() {
       </div>
 
       <div className="auth-card">
-        {hydrated && user ? (
+        {!hydrated || !authReady ? (
+          <div className="sent" aria-busy="true"><p className="c">Loading…</p></div>
+        ) : user ? (
           <div className="sent">
             <div className="mail" aria-hidden="true">👋</div>
             <h2>You&apos;re signed in</h2>
@@ -85,41 +132,48 @@ export function LoginView() {
               <Link href="/tracker" className="btn p">Go to your tracker</Link>
               <Link href="/search" className="btn">Search jobs</Link>
             </div>
+            <p className="fine">
+              Not you? <button className="lnk" style={{ padding: 0 }} onClick={signOut}>Sign out</button>
+            </p>
           </div>
         ) : sentTo ? (
           <div className="sent">
             <div className="mail" aria-hidden="true">✉️</div>
             <h2>Check your inbox</h2>
             <p className="c">
-              We sent a sign-in link to <b style={{ color: "var(--ink)" }}>{sentTo}</b>. It works for 15 minutes. No password needed.
+              We sent a sign-in link to <b style={{ color: "var(--ink)" }}>{sentTo}</b>. It works once, for 15 minutes. No password needed.
             </p>
-            <button className="btn p wide" onClick={() => finish({ email: sentTo, name: sentTo, provider: "email" })}>
-              Open the magic link (demo)
-            </button>
+            <p className="c" style={{ fontSize: ".875rem" }}>Can&apos;t find it? Check spam or promotions. It comes from TechJobBoard.</p>
+            {error && <p className="err" role="alert">{error}</p>}
             <p className="fine">
               Wrong email?{" "}
-              <button className="lnk" style={{ padding: 0 }} onClick={() => setSentTo("")}>Use a different one</button>
+              <button className="lnk" style={{ padding: 0 }} onClick={() => { setSentTo(""); setError(""); }}>Use a different one</button>
               {" · "}
-              <button className="lnk" style={{ padding: 0 }} onClick={() => showToast(`Sent another link to ${sentTo}`)}>Resend</button>
+              <button className="lnk" style={{ padding: 0 }} disabled={busy === "email"} onClick={resend}>
+                {busy === "email" ? "Sending…" : "Resend"}
+              </button>
             </p>
           </div>
         ) : (
           <>
             <h2>{mode === "signup" ? "Create your free account" : "Welcome back"}</h2>
             <p className="c" style={{ margin: 0 }}>
-              {mode === "signup" ? "Takes 10 seconds. We never post or share anything." : "Log in to see your saved jobs and alerts."}
+              {mode === "signup" ? "Takes 10 seconds. No password. We never post or share anything." : "Log in to see your saved jobs and alerts."}
             </p>
             <div className="tabs" role="tablist">
               <button role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "on" : ""} onClick={() => setMode("signup")}>Sign up</button>
               <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => setMode("login")}>Log in</button>
             </div>
 
-            <button className="btn wide" onClick={() => finish({ email: "you@gmail.com", name: "You", provider: "google" })}>
-              <GoogleG />
-              Continue with Google
-            </button>
-
-            <div className="or">or with email</div>
+            {googleEnabled && (
+              <>
+                <button className="btn wide" onClick={google} disabled={!!busy}>
+                  <GoogleG />
+                  {busy === "google" ? "Opening Google…" : "Continue with Google"}
+                </button>
+                <div className="or">or with email</div>
+              </>
+            )}
 
             <form onSubmit={sendLink} noValidate>
               <label className="field-label" htmlFor="em">Email</label>
@@ -135,14 +189,14 @@ export function LoginView() {
                 aria-invalid={!!error}
                 aria-describedby={error ? "em-err" : undefined}
               />
-              {error && <p className="err" id="em-err">{error}</p>}
-              <button type="submit" className="btn p wide">
-                {mode === "signup" ? "Email me a sign-up link" : "Email me a log-in link"}
+              {error && <p className="err" id="em-err" role="alert">{error}</p>}
+              <button type="submit" className="btn p wide" disabled={!!busy}>
+                {busy === "email" ? "Sending…" : mode === "signup" ? "Email me a sign-up link" : "Email me a log-in link"}
               </button>
             </form>
 
             <p className="fine">
-              By continuing you agree to our Terms and Privacy Policy. Sign-in is a demo for now: no emails are sent.
+              {mode === "signup" ? "Already have an account? The same link logs you in." : "New here? The same link creates your free account."}
             </p>
           </>
         )}

@@ -1,9 +1,10 @@
 "use client";
 
-import { ago, checkedAgo, payRange } from "@/lib/filters";
+import { ago, checkedAgo, payRange, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
+import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
 
@@ -19,7 +20,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
     <>
       <button className="x" onClick={onClose} aria-label="Close">×</button>
       <div className="sh">
-        <div className="lg big" style={{ background: co.color }} aria-hidden="true">{co.name[0]}</div>
+        <CompanyLogo company={co} big />
         <div>
           <b>{co.name}</b>
           {about && <div className="c">{about}</div>}
@@ -56,7 +57,8 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
         <div><small>Pay</small><b>{payRange(job.pay)}</b></div>
         <div><small>Level</small><b>{job.level}{job.yoe ? ` · ${job.yoe}` : ""}</b></div>
         <div><small>Where</small><b>{job.location}{job.setting === "Remote" ? "" : ` · ${job.setting}`}</b></div>
-        <div><small>On-call</small><b>{job.onCall ? "Yes" : "No"}</b></div>
+        <div><small>Visa sponsorship</small><b>{job.visa === "yes" ? "Sponsors" : job.visa === "no" ? "No sponsorship" : "Not stated"}</b></div>
+        <div><small>Job type</small><b>{job.employmentType ? typeLabel(job.employmentType) : "Not stated"}{job.clearance ? " · Clearance required" : ""}</b></div>
       </div>
 
       {job.mustHave.length + job.niceToHave.length > 0 && <section className="box">

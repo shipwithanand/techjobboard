@@ -117,6 +117,8 @@ alter table companies add column if not exists tier text;
 alter table companies add column if not exists next_check_at timestamptz;
 -- seed = lib/server/companies.ts, discovered = promoted from board_candidates.
 alter table companies add column if not exists source text not null default 'seed';
+-- The company's website, for its logo. From the seed list, or read from the job apply links.
+alter table companies add column if not exists domain text;
 create index if not exists companies_due on companies (next_check_at nulls first) where active;
 
 -- The raw ATS posting doubled each row's size and nothing read it. Every open job is

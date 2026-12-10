@@ -1,6 +1,9 @@
 export type Level = "Intern" | "New grad" | "Mid" | "Senior" | "Staff+";
 export type WorkSetting = "Remote" | "Hybrid" | "Onsite";
 export type Stage = "Startup" | "Growth" | "Public";
+export type EmploymentType = "full_time" | "part_time" | "contract" | "internship" | "temporary";
+/** "open" = hide jobs that say they can't sponsor; "yes" = only jobs that say they sponsor. */
+export type VisaFilter = "" | "open" | "yes";
 export type Ats = "Greenhouse" | "Lever" | "Ashby" | "Workable" | "SmartRecruiters" | "Workday";
 
 export interface Company {
@@ -14,6 +17,8 @@ export interface Company {
   ats: Ats;
   /** Open tech roles we currently list for this company. */
   openRoles: number;
+  /** Company website, used for the logo; null = show the first letter. */
+  domain?: string | null;
 }
 
 export interface Job {
@@ -37,6 +42,11 @@ export interface Job {
   mustHave: string[];
   niceToHave: string[];
   onCall: boolean;
+  /** What the posting says about visa sponsorship; null = doesn't say. */
+  visa?: "yes" | "no" | null;
+  /** null = the posting doesn't say (usually full-time). */
+  employmentType?: EmploymentType | null;
+  clearance?: boolean;
   summary: string[];
   applyUrl: string;
 }
@@ -52,7 +62,10 @@ export interface Filters {
   exclude: string[];
   minPay: number;
   postedWithinHours: number;
-  noOnCall: boolean;
+  visa: VisaFilter;
+  /** Empty = any. "full_time" also matches jobs that don't say. */
+  types: EmploymentType[];
+  noClearance: boolean;
   /** Only show jobs at or above this match %, when a resume is loaded. 0 = off. */
   minMatch: number;
 }

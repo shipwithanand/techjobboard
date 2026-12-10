@@ -2,7 +2,7 @@
 // gone, mark reposts, and log how it went. Called by /api/cron/collect.
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
-import { SEED_COMPANIES } from "./companies";
+import { SEED_COMPANIES, seedDomain } from "./companies";
 import { db } from "./db";
 import { normalize, type NormalizedJob } from "./normalize";
 import { SCHEMA_SQL } from "./schema";
@@ -41,11 +41,13 @@ export function ensureSetup(sql: postgres.Sql = db()): Promise<void> {
       industry: c.industry ?? null,
       color: colorFor(c.slug),
       strict_titles: !!c.strict,
+      domain: seedDomain(c.slug),
     }));
     // New companies are added; existing rows keep their state but pick up name/stage edits.
     await sql`
-      insert into companies ${sql(rows, "slug", "name", "ats", "board", "stage", "industry", "color", "strict_titles")}
+      insert into companies ${sql(rows, "slug", "name", "ats", "board", "stage", "industry", "color", "strict_titles", "domain")}
       on conflict (slug) do update set name = excluded.name, stage = excluded.stage, industry = excluded.industry, strict_titles = excluded.strict_titles,
+        domain = excluded.domain,
         ats = excluded.ats, board = excluded.board,
         active = case when companies.ats = excluded.ats and companies.board = excluded.board then companies.active else true end
     `;
@@ -66,6 +68,28 @@ interface CompanyRow {
   consecutive_failures: number;
   last_error: string | null;
   strict_titles?: boolean;
+  domain?: string | null;
+}
+
+const ATS_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|workable\.com|smartrecruiters\.com|bamboohr\.com|icims\.com|jobvite\.com|linkedin\.com)$/i;
+
+/** The company's own site, when its apply links point there (e.g. stripe.com/jobs/...). */
+export function domainFromLinks(urls: string[]): string | null {
+  const count = new Map<string, number>();
+  for (const u of urls) {
+    let host: string;
+    try {
+      host = new URL(u).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (ATS_HOSTS.test(host)) continue;
+    host = host.replace(/^(www|careers|jobs|job|boards|apply|work|join)\./, "");
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) continue;
+    count.set(host, (count.get(host) ?? 0) + 1);
+  }
+  const best = [...count].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= Math.max(1, urls.length / 2) ? best[0] : null;
 }
 
 export interface CompanyResult {
@@ -214,6 +238,11 @@ export async function collectCompany(
       ) d
       where j.id = d.id and j.duplicate_of is distinct from d.keep`;
 
+    if (!c.domain) {
+      const domain = domainFromLinks(postings.map((p) => p.applyUrl));
+      if (domain) await tx`update companies set domain = ${domain} where id = ${c.id} and domain is null`;
+    }
+
     // Tier sets when we look again: big boards every run, small ones less often.
     await tx`
       update companies set last_checked_at = now(), last_ok_at = now(), consecutive_failures = 0, last_error = null,
@@ -283,7 +312,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
   const done = new Set<number>();
 
   const due = (limit: number) => sql<CompanyRow[]>`
-    select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles from companies
+    select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain from companies
     where active
       and ${opts.only?.length ? sql`slug = any(${opts.only})` : sql`true`}
       and (${!!opts.force} or next_check_at is null or next_check_at <= now())

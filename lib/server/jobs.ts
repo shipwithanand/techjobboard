@@ -2,8 +2,9 @@
 // Falls back to the sample data when DATABASE_URL is not set.
 import { emptyFilters, matches } from "../filters";
 import { SAMPLE } from "../sample-data";
-import type { Ats, Company, Filters, Job, Level, Stage, WorkSetting } from "../types";
-import { db, hasDb } from "./db";
+import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
+import { SEED_COMPANIES, seedDomain } from "./companies";
+import { hasDb, readyDb } from "./db";
 
 export type SortKey = "new" | "pay";
 
@@ -24,6 +25,7 @@ export interface SearchResult {
 
 const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby" };
 const H = 3_600_000;
+const SEED_SLUGS = new Set(SEED_COMPANIES.map((c) => c.slug));
 
 interface Row {
   id: string;
@@ -38,6 +40,9 @@ interface Row {
   skills_must: string[];
   skills_nice: string[];
   on_call: boolean;
+  visa_sponsorship: "yes" | "no" | null;
+  employment_type: EmploymentType | null;
+  clearance_required: boolean;
   responsibilities: string[];
   requirements: string[];
   description: string;
@@ -51,6 +56,7 @@ interface Row {
   industry: string | null;
   size: string | null;
   ats: string;
+  domain: string | null;
   open_jobs: number;
   last_ok_at: Date | null;
 }
@@ -73,6 +79,8 @@ function toJob(r: Row, now = Date.now()): Job {
     industry: r.industry,
     ats: ATS_LABEL[r.ats] ?? "Greenhouse",
     openRoles: r.open_jobs,
+    // Starter companies have a known website even before the collector has saved it.
+    domain: r.domain ?? (SEED_SLUGS.has(r.slug) ? seedDomain(r.slug) : null),
   };
   const verified = r.closed_at ?? r.last_ok_at;
   return {
@@ -92,19 +100,22 @@ function toJob(r: Row, now = Date.now()): Job {
     mustHave: r.skills_must,
     niceToHave: r.skills_nice,
     onCall: r.on_call,
+    visa: r.visa_sponsorship,
+    employmentType: r.employment_type,
+    clearance: r.clearance_required,
     summary: summaryOf(r),
     applyUrl: r.apply_url,
   };
 }
 
 const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
-  j.on_call, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posted_at, j.closed_at,
-  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.open_jobs, c.last_ok_at`;
+  j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posted_at, j.closed_at,
+  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };
   if (!hasDb()) return searchSample(f, p);
-  const sql = db();
+  const sql = await readyDb();
 
   // A query that is exactly a company name means "jobs at that company".
   let companyIds: number[] | null = null;
@@ -129,7 +140,10 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.include.length) conds.push(sql`j.skills @> ${f.include}::text[]`);
   if (f.exclude.length) conds.push(sql`not (j.skills && ${f.exclude}::text[])`);
   if (f.minPay) conds.push(sql`j.pay_max >= ${f.minPay}`);
-  if (f.noOnCall) conds.push(sql`not j.on_call`);
+  if (f.visa === "yes") conds.push(sql`j.visa_sponsorship = 'yes'`);
+  if (f.visa === "open") conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
+  if (f.types.length) conds.push(sql`coalesce(j.employment_type, 'full_time') = any(${f.types}::text[])`);
+  if (f.noClearance) conds.push(sql`not j.clearance_required`);
   if (p.hidden.length) conds.push(sql`not (c.slug = any(${p.hidden}::text[]))`);
   const where = conds.reduce((a, b) => sql`${a} and ${b}`);
   const order = p.sort === "pay" ? sql`j.pay_max desc nulls last, j.posted_at desc, j.id desc` : sql`j.posted_at desc, j.id desc`;
@@ -154,7 +168,7 @@ function searchSample(f: Filters, p: SearchParams): SearchResult {
 export async function getJobsByIds(ids: number[]): Promise<Job[]> {
   if (!ids.length) return [];
   if (!hasDb()) return SAMPLE.filter((j) => ids.includes(j.id));
-  const sql = db();
+  const sql = await readyDb();
   const rows = await sql<Row[]>`select ${sql.unsafe(COLUMNS)} from jobs j join companies c on c.id = j.company_id where j.id = any(${ids}::bigint[])`;
   return rows.map((r) => toJob(r));
 }
@@ -168,7 +182,7 @@ export interface Stats {
 
 export async function getStats(): Promise<Stats> {
   if (!hasDb()) return { openJobs: SAMPLE.length, companies: new Set(SAMPLE.map((j) => j.companyId)).size, lastRunAt: null, source: "sample" };
-  const sql = db();
+  const sql = await readyDb();
   try {
     const [s] = await sql<{ open_jobs: number; companies: number; last_run: Date | null }[]>`
       select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active) as open_jobs,

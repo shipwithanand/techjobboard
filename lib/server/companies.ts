@@ -21,6 +21,16 @@ export interface SeedCompany {
   strict?: boolean;
 }
 
+/** Website for the logo. Default is "{slug}.com"; these are the exceptions. */
+const DOMAINS: Record<string, string> = {
+  scaleai: "scale.com", twitch: "twitch.tv", elastic: "elastic.co", grafanalabs: "grafana.com", ro: "ro.co", notion: "notion.so",
+  linear: "linear.app", perplexity: "perplexity.ai", runway: "runwayml.com", elevenlabs: "elevenlabs.io", harvey: "harvey.ai",
+  hex: "hex.tech", sierra: "sierra.ai", decagon: "decagon.ai", lambda: "lambda.ai", together: "together.ai", character: "character.ai",
+  neon: "neon.com", warp: "warp.dev", temporal: "temporal.io", kong: "konghq.com", sentry: "sentry.io", snyk: "snyk.io",
+  pinecone: "pinecone.io", baseten: "baseten.co", toast: "toasttab.com", nuro: "nuro.ai", shieldai: "shield.ai",
+};
+export const seedDomain = (slug: string) => DOMAINS[slug] ?? `${slug}.com`;
+
 const gh = (slug: string, name: string, stage?: Stage, industry?: string, board = slug): SeedCompany => ({ slug, name, ats: "greenhouse", board, stage, industry });
 const lv = (slug: string, name: string, stage?: Stage, industry?: string, board = slug): SeedCompany => ({ slug, name, ats: "lever", board, stage, industry });
 const ab = (slug: string, name: string, stage?: Stage, industry?: string, board = slug): SeedCompany => ({ slug, name, ats: "ashby", board, stage, industry });

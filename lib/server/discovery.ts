@@ -327,7 +327,7 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
       insert into companies (slug, name, ats, board, color, source, next_check_at)
       values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', now() + interval '1 hour')
       on conflict (ats, board) do nothing
-      returning id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles`;
+      returning id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain`;
     await sql`
       update board_candidates set status = 'live', feed_jobs = ${postings.length}, tech_jobs = ${tech}, attempts = 0,
         checked_at = now(), last_error = null, next_check_at = null

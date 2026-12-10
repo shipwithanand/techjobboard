@@ -3,7 +3,8 @@ import { fromSearchParams } from "@/lib/search-params";
 import { getJobsByIds, searchJobs } from "@/lib/server/jobs";
 
 // GET /api/jobs?q=&family=Backend,Data&level=Senior&setting=Remote&stage=&include=Go&exclude=Java
-//              &minPay=150&within=168&noOnCall=1&hidden=acme&sort=new|pay&limit=30&offset=0
+//              &minPay=150&within=168&visa=open|yes&type=internship,contract&noClearance=1
+//              &hidden=acme&sort=new|pay&limit=30&offset=0
 // GET /api/jobs?ids=1,2,3   -> those jobs, open or closed (tracker)
 export async function GET(req: NextRequest) {
   const p = fromSearchParams(req.nextUrl.searchParams);

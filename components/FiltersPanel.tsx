@@ -4,7 +4,8 @@ import { useState } from "react";
 import { FAMILIES, STACK, STAGES } from "@/lib/constants";
 import { useJobCount } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
-import type { Stage } from "@/lib/types";
+import { EMPLOYMENT_TYPES } from "@/lib/filters";
+import type { EmploymentType, Stage, VisaFilter } from "@/lib/types";
 
 const POSTED = [
   [0, "Any time"],
@@ -13,6 +14,12 @@ const POSTED = [
   [168, "7 days"],
   [720, "30 days"],
 ] as const;
+
+const VISA: [VisaFilter, string][] = [
+  ["", "Any"],
+  ["open", "Hide “no sponsorship”"],
+  ["yes", "Says it sponsors"],
+];
 
 const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
@@ -99,10 +106,34 @@ export function FiltersPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="grp">
-          <h3>Coming soon</h3>
+          <h3>Visa sponsorship</h3>
           <div className="opts">
-            <span className="opt soon">Sponsors visas</span>
-            <span className="opt soon">Open to India</span>
+            {VISA.map(([v, l]) => (
+              <button key={l} className={`opt ${F.visa === v ? "on" : ""}`} aria-pressed={F.visa === v} onClick={() => setFilters({ ...F, visa: v })}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <p className="hint">Read from the job posting. Most postings don&apos;t say either way.</p>
+        </div>
+
+        <div className="grp">
+          <h3>Job type</h3>
+          <div className="opts">
+            {EMPLOYMENT_TYPES.map(([v, l]) => (
+              <button key={v} className={`opt ${F.types.includes(v) ? "on" : ""}`} aria-pressed={F.types.includes(v)} onClick={() => setFilters({ ...F, types: toggle<EmploymentType>(F.types, v) })}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grp">
+          <h3>Security clearance</h3>
+          <div className="opts">
+            <button className={`opt ${F.noClearance ? "on" : ""}`} aria-pressed={F.noClearance} onClick={() => setFilters({ ...F, noClearance: !F.noClearance })}>
+              Hide jobs that need a clearance
+            </button>
           </div>
         </div>
 

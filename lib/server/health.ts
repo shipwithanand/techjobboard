@@ -1,5 +1,5 @@
 // Run-health numbers for the /status page.
-import { db, hasDb } from "./db";
+import { hasDb, readyDb } from "./db";
 
 export interface Health {
   runs: { id: number; trigger: string; started_at: Date; finished_at: Date | null; companies_ok: number; companies_failed: number; jobs_seen: number; jobs_new: number; jobs_closed: number; remaining: number }[];
@@ -14,7 +14,7 @@ export interface Health {
 
 export async function getHealth(): Promise<Health | null> {
   if (!hasDb()) return null;
-  const sql = db();
+  const sql = await readyDb();
   try {
     const [runs, failing, drops, [stale], [totals], tiers, candidates, [size]] = await Promise.all([
       sql`select id, trigger, started_at, finished_at, companies_ok, companies_failed, jobs_seen, jobs_new, jobs_closed, remaining

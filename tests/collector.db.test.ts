@@ -17,7 +17,7 @@ const reload = async () => {
   const [c] = await sql`select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error from companies where slug = 'acme-test'`;
   company = c as typeof company;
 };
-const gh = greenhouseJobs.jobs.map(mapGreenhouse);
+const gh = greenhouseJobs.jobs.map((j) => mapGreenhouse(j));
 const search = (f: Partial<ReturnType<typeof emptyFilters>> = {}, sort: "new" | "pay" = "new") =>
   searchJobs({ filters: { ...emptyFilters(), ...f }, hidden: [], sort, limit: 50, offset: 0 });
 

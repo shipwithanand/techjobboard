@@ -18,10 +18,10 @@ interface GhJob {
 
 export async function fetchGreenhouse(board: string): Promise<Posting[]> {
   const data = (await getJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs?content=true`)) as { jobs?: GhJob[] };
-  return (data.jobs ?? []).map(mapGreenhouse);
+  return (data.jobs ?? []).map((j) => mapGreenhouse(j, board));
 }
 
-export function mapGreenhouse(j: GhJob): Posting {
+export function mapGreenhouse(j: GhJob, board?: string): Posting {
   const loc = j.location?.name?.trim();
   const offices = (j.offices ?? []).map((o) => o.location || o.name).filter(Boolean) as string[];
   return {
@@ -33,7 +33,9 @@ export function mapGreenhouse(j: GhJob): Posting {
     department: j.departments?.[0]?.name ?? null,
     workplace: null,
     postedAt: toDate(j.first_published) ?? toDate(j.updated_at),
-    applyUrl: j.absolute_url,
+    // Greenhouse's hosted form works for every board, even ones whose posting page lives on a custom careers site.
+    applyUrl: board ? `https://job-boards.greenhouse.io/embed/job_app?for=${encodeURIComponent(board)}&token=${j.id}` : j.absolute_url,
+    postingUrl: j.absolute_url,
     pay: null,
     employmentType: null,
   };

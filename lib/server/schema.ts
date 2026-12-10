@@ -127,6 +127,7 @@ alter table jobs drop column if exists raw;
 alter table jobs add column if not exists visa_sponsorship text check (visa_sponsorship in ('yes', 'no')); -- null = posting doesn't say
 alter table jobs add column if not exists employment_type text;                 -- full_time | part_time | contract | internship | temporary
 alter table jobs add column if not exists clearance_required boolean not null default false;
+alter table jobs add column if not exists posting_url text;                     -- the job's own page; apply_url goes straight to the form
 -- More ATSs (Dec 2026): widen the ats check on existing databases.
 alter table companies drop constraint if exists companies_ats_check;
 alter table companies add constraint companies_ats_check check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters'));

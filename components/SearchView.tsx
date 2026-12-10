@@ -6,6 +6,7 @@ import { LEVELS, SETTINGS } from "@/lib/constants";
 import { describeFilters, emptyFilters, payRange, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
+import { searchQueryString } from "@/lib/search-url";
 import { useStore } from "@/lib/store";
 import type { Filters, Job, Level, WorkSetting } from "@/lib/types";
 import { FiltersPanel } from "./FiltersPanel";
@@ -23,6 +24,14 @@ export function SearchView() {
   const [text, setText] = useState(query);
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useState<"cards" | "list">("cards");
+  // The box shows the current search, also when it was restored from a link or the last visit.
+  useEffect(() => setText(query), [query]);
+  // Keep the address in step with the search, so it can be bookmarked or shared.
+  useEffect(() => {
+    if (!hydrated) return;
+    const qs = searchQueryString(F, sort);
+    if (qs !== location.search.replace(/^\?/, "")) history.replaceState(history.state, "", qs ? `/search?${qs}` : "/search");
+  }, [F, sort, hydrated]);
   // Remember Cards vs List between visits.
   useEffect(() => {
     if (localStorage.getItem("tjb-view") === "list") setView("list");
@@ -182,7 +191,7 @@ export function SearchView() {
               </span>
             ))}
             <button className="lnk" onClick={saveAlert}>Save as alert</button>
-            <button className="lnk" onClick={clear}>Clear</button>
+            <button className="lnk" onClick={clear}>Clear filters</button>
           </>
         )}
       </div>
@@ -247,7 +256,10 @@ export function SearchView() {
           <div className="empty">
             <b style={{ fontSize: "1.125rem" }}>No jobs match yet</b>
             <p className="c">Try removing a filter, or save this search and we&apos;ll tell you when one appears.</p>
-            <button className="btn sm" onClick={saveAlert}>Save as alert</button>
+            <div className="acts" style={{ justifyContent: "center" }}>
+              {tags.length > 0 && <button className="btn sm p" onClick={clear}>Clear filters</button>}
+              <button className="btn sm" onClick={saveAlert}>Save as alert</button>
+            </div>
           </div>
         )}
       </div>

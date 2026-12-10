@@ -24,6 +24,10 @@ test("greenhouse posting -> job", () => {
   assert.equal(a.postedAt.toISOString(), "2026-12-07T14:00:00.000Z");
   assert.equal(a.applyUrl, "https://boards.greenhouse.io/acme/jobs/7001");
   assert.equal(b, null, "sales role is dropped");
+  // With the board known, Apply goes straight to Greenhouse's hosted form; the posting page is kept.
+  const direct = mapGreenhouse(greenhouseJobs.jobs[0], "acme");
+  assert.equal(direct.applyUrl, "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=7001");
+  assert.equal(direct.postingUrl, "https://boards.greenhouse.io/acme/jobs/7001");
   assert.ok(c);
   assert.equal(c.level, "New grad");
   assert.equal(c.setting, "Hybrid");
@@ -40,6 +44,8 @@ test("lever posting -> job", () => {
   assert.deepEqual(a.responsibilities, ["Train ranking models with PyTorch", "Run online experiments"]);
   assert.ok(a.skillsMust.includes("PyTorch") && a.skillsMust.includes("Python"));
   assert.equal(a.department, "ML");
+  assert.match(a.applyUrl, /\/apply$/);
+  assert.doesNotMatch(a.postingUrl, /\/apply$/);
   assert.equal(b, null);
 });
 
@@ -52,6 +58,7 @@ test("ashby posting -> job", () => {
   assert.equal(a.location, "Seattle +1");
   assert.deepEqual([a.payMin, a.payMax], [230, 280]);
   assert.deepEqual(a.skillsMust, ["Kubernetes", "Terraform"]);
+  assert.match(a.applyUrl, /\/application$/);
 });
 
 test("unchanged posting keeps its hash", () => {

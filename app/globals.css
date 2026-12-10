@@ -379,3 +379,14 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 @keyframes pop { from { opacity: 0; transform: translateY(0.75rem) scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .modal-wrap, .modal { animation: none; } }
 @media (max-width: 40rem) { .locked { flex-direction: column; } }
+
+/* Announcement bar (copy in lib/announcement.ts) */
+.announce { background: var(--sun); border-bottom: 0.1562rem solid var(--ink); animation: announce-in 0.25s ease-out; }
+.announce-in { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding-top: 0.375rem; padding-bottom: 0.375rem; }
+.announce-tag { flex: none; background: var(--pink); color: #fff; border: 0.125rem solid var(--ink); border-radius: 62.4375rem; padding: 0.125rem 0.625rem; font-size: 0.8125rem; font-weight: 900; transform: rotate(-2deg); white-space: nowrap; }
+.announce p { margin: 0; flex: 1; font-weight: 800; font-size: 0.9375rem; color: var(--ink); line-height: 1.35; }
+.announce-x { flex: none; width: 2rem; height: 2rem; border-radius: 50%; border: 0.125rem solid var(--ink); background: var(--card); color: var(--ink); font-size: 1.125rem; font-weight: 900; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.announce-x:hover { background: var(--ink); color: var(--sun); }
+@keyframes announce-in { from { transform: translateY(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .announce { animation: none; } }
+@media (max-width: 680px) { .announce p { font-size: 0.875rem; } .announce-in { align-items: flex-start; } }

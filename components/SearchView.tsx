@@ -75,7 +75,6 @@ export function SearchView() {
     ["This week", F.postedWithinHours === 168, () => update({ postedWithinHours: F.postedWithinHours === 168 ? 0 : 168 })],
     ["Startups", F.stages.includes("Startup"), () => update({ stages: F.stages.includes("Startup") ? F.stages.filter((s) => s !== "Startup") : [...F.stages, "Startup"] })],
     ["Public companies", F.stages.includes("Public"), () => update({ stages: F.stages.includes("Public") ? F.stages.filter((s) => s !== "Public") : [...F.stages, "Public"] })],
-    ["No on-call", F.noOnCall, () => update({ noOnCall: !F.noOnCall })],
     ["Sponsors visas", F.visa === "yes", () => update({ visa: F.visa === "yes" ? "" : "yes" })],
     ["Internships", F.types.includes("internship"), () => update({ types: F.types.includes("internship") ? F.types.filter((t) => t !== "internship") : [...F.types, "internship"] })],
     ...(profile ? ([["70%+ match", F.minMatch === 70, () => update({ minMatch: F.minMatch === 70 ? 0 : 70 })]] as [string, boolean, () => void][]) : []),

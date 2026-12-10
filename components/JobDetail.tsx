@@ -56,7 +56,6 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
         <div><small>Pay</small><b>{payRange(job.pay)}</b></div>
         <div><small>Level</small><b>{job.level}{job.yoe ? ` · ${job.yoe}` : ""}</b></div>
         <div><small>Where</small><b>{job.location}{job.setting === "Remote" ? "" : ` · ${job.setting}`}</b></div>
-        <div><small>On-call</small><b>{job.onCall ? "Yes" : "No"}</b></div>
         <div><small>Visa sponsorship</small><b>{job.visa === "yes" ? "Sponsors" : job.visa === "no" ? "No sponsorship" : "Not stated"}</b></div>
         <div><small>Job type</small><b>{job.employmentType ? typeLabel(job.employmentType) : "Not stated"}{job.clearance ? " · Clearance required" : ""}</b></div>
       </div>

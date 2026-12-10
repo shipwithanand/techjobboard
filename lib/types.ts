@@ -60,7 +60,6 @@ export interface Filters {
   exclude: string[];
   minPay: number;
   postedWithinHours: number;
-  noOnCall: boolean;
   visa: VisaFilter;
   /** Empty = any. "full_time" also matches jobs that don't say. */
   types: EmploymentType[];

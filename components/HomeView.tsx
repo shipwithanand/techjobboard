@@ -14,7 +14,7 @@ const SOURCES = ["Greenhouse", "Lever", "Ashby", "Workable", "SmartRecruiters", 
 const WHY = [
   { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job comes from the employer's own hiring system. No agencies, no reposts, no “promoted” listings." },
   { color: "var(--mint)", icon: "✓", title: "Fresh and checked", body: "We re-check each job every couple of hours and show when we last saw it live, so you don't apply to ghosts." },
-  { color: "var(--lil)", icon: "</>", title: "Made for tech", body: "Filter by stack (include and exclude), level, pay, company stage and even “no on-call”." },
+  { color: "var(--lil)", icon: "</>", title: "Made for tech", body: "Filter by stack (include and exclude), level, pay, company stage, visa sponsorship and job type." },
 ];
 
 const FEATURES = [

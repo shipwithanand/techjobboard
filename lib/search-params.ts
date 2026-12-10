@@ -16,7 +16,6 @@ export function toSearchParams(f: Filters, hidden: string[], sort: ApiSort, limi
   list("exclude", f.exclude);
   if (f.minPay) p.set("minPay", String(f.minPay));
   if (f.postedWithinHours) p.set("within", String(f.postedWithinHours));
-  if (f.noOnCall) p.set("noOnCall", "1");
   if (f.visa) p.set("visa", f.visa);
   list("type", f.types);
   if (f.noClearance) p.set("noClearance", "1");
@@ -44,7 +43,6 @@ export function fromSearchParams(p: URLSearchParams) {
     exclude: list("exclude"),
     minPay: num("minPay", 0, 2000),
     postedWithinHours: num("within", 0, 24 * 365),
-    noOnCall: p.get("noOnCall") === "1",
     visa: (["open", "yes"].includes(p.get("visa") ?? "") ? p.get("visa") : "") as VisaFilter,
     types: list("type").filter((t) => ["full_time", "part_time", "contract", "internship", "temporary"].includes(t)) as EmploymentType[],
     noClearance: p.get("noClearance") === "1",

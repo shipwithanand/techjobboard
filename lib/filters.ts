@@ -12,7 +12,6 @@ export const emptyFilters = (): Filters => ({
   minPay: 0,
   /** 0 = any time. */
   postedWithinHours: 0,
-  noOnCall: false,
   visa: "",
   types: [],
   noClearance: false,
@@ -44,7 +43,6 @@ export function matches(job: Job, f: Filters, hiddenCompanies: string[] = []): b
   if (f.exclude.some((s) => skills.includes(s))) return false;
   if (f.minPay && (!job.pay || job.pay[1] < f.minPay)) return false;
   if (f.postedWithinHours && job.postedHoursAgo > f.postedWithinHours) return false;
-  if (f.noOnCall && job.onCall) return false;
   if (f.visa === "yes" && job.visa !== "yes") return false;
   if (f.visa === "open" && job.visa === "no") return false;
   if (f.types.length && !f.types.includes(job.employmentType ?? "full_time")) return false;

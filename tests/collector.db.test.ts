@@ -85,7 +85,6 @@ test("filters and full-text search", async () => {
   assert.equal((await search({ level: "New grad" })).total, 1);
   assert.equal((await search({ minPay: 200 })).total, 1);
   assert.equal((await search({ minPay: 250 })).total, 0);
-  assert.equal((await search({ noOnCall: true })).total, 1);
   assert.equal((await search({ families: ["Backend", "Software"] })).total, 2);
   assert.equal((await search({ stages: ["Public"] })).total, 0);
   assert.equal((await search({ q: "payments" })).total, 1);

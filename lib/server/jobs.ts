@@ -135,7 +135,6 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.include.length) conds.push(sql`j.skills @> ${f.include}::text[]`);
   if (f.exclude.length) conds.push(sql`not (j.skills && ${f.exclude}::text[])`);
   if (f.minPay) conds.push(sql`j.pay_max >= ${f.minPay}`);
-  if (f.noOnCall) conds.push(sql`not j.on_call`);
   if (f.visa === "yes") conds.push(sql`j.visa_sponsorship = 'yes'`);
   if (f.visa === "open") conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
   if (f.types.length) conds.push(sql`coalesce(j.employment_type, 'full_time') = any(${f.types}::text[])`);

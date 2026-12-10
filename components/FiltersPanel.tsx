@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { FAMILIES, STACK, STAGES } from "@/lib/constants";
+import { FAMILIES, STACK } from "@/lib/constants";
 import { useJobCount } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
 import { EMPLOYMENT_TYPES } from "@/lib/filters";
-import type { EmploymentType, Stage, VisaFilter } from "@/lib/types";
+import type { EmploymentType, VisaFilter } from "@/lib/types";
 
 const POSTED = [
   [0, "Any time"],
@@ -83,16 +83,8 @@ export function FiltersPanel({ onClose }: { onClose: () => void }) {
           <p className="hint">Tap a skill once to exclude it, twice to remove it.</p>
         </div>
 
-        <div className="grp">
-          <h3>Company stage</h3>
-          <div className="opts">
-            {STAGES.map((v) => (
-              <button key={v} className={`opt ${F.stages.includes(v) ? "on" : ""}`} aria-pressed={F.stages.includes(v)} onClick={() => setFilters({ ...F, stages: toggle<Stage>(F.stages, v) })}>
-                {v}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Company stage is hidden for now: only the starter companies have it, so the filter
+            would silently drop most jobs. The stage URL param and saved alerts still work. */}
 
         <div className="grp">
           <h3>Posted within</h3>

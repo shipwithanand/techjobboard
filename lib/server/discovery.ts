@@ -5,6 +5,7 @@ import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
 import { getJson } from "./ats/types";
 import { workableName } from "./ats/workable";
+import { listWorkdayPostings, parseWorkdayBoard } from "./ats/workday";
 import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles } from "./collector";
 import { db } from "./db";
 import { normalize } from "./normalize";
@@ -15,9 +16,9 @@ export interface Candidate {
   name?: string | null;
 }
 
-const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters"];
+const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday"];
 // Boards whose names are case-sensitive in their API; the rest are stored lowercase.
-const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters"]);
+const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters", "workday"]);
 const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,6 +29,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const RESERVED = new Set(["embed", "v1", "jobs", "api", "images", "assets", "static", "favicon.ico", "robots.txt", "sitemap.xml", "_next", "careers", "apply", "job", "search", "login", "privacy", "terms"]);
 // workable.com hosts that are not company boards.
 const WORKABLE_HOSTS = new Set(["www.workable.com", "apply.workable.com", "jobs.workable.com", "resources.workable.com", "help.workable.com", "engineering.workable.com", "careers.workable.com"]);
+// Workday paths that are not career sites.
+const WORKDAY_RESERVED = new Set(["wday", "refreshfacet", "robots.txt", "favicon.ico", "sitemap.xml", "assets", "static"]);
 const BOARD_RX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 
 /** "https://boards.greenhouse.io/stripe/jobs/123" -> { ats: "greenhouse", board: "stripe" }. */
@@ -48,6 +51,15 @@ export function boardFromUrl(raw: string): Candidate | null {
   });
   let ats: AtsName;
   let board: string | null | undefined;
+  const wd = /^([a-z0-9][a-z0-9-]*)\.(wd\d{1,3})\.myworkdayjobs\.com$/.exec(host);
+  if (wd) {
+    // {tenant}.{shard}.myworkdayjobs.com/[en-US/]{site}/job/...  ->  "{tenant}.{shard}/{site}"
+    const rest = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(segs[0] ?? "") ? segs.slice(1) : segs;
+    const site = rest[0];
+    if (!site || WORKDAY_RESERVED.has(site.toLowerCase())) return null;
+    const b = parseWorkdayBoard(`${wd[1]}.${wd[2]}/${site}`);
+    return b ? { ats: "workday", board: `${b.tenant}.${b.shard}/${b.site}` } : null;
+  }
   if (host === "boards.greenhouse.io" || host === "job-boards.greenhouse.io" || host === "boards.eu.greenhouse.io" || host === "job-boards.eu.greenhouse.io") {
     ats = "greenhouse";
     board = segs[0] === "embed" ? u.searchParams.get("for") : segs[0];
@@ -81,7 +93,7 @@ export function boardFromUrl(raw: string): Candidate | null {
  * Common Crawl's URL index (free, monthly): every crawled page on the ATS hosts.
  * https://index.commoncrawl.org — one request at a time, with pauses, as they ask.
  */
-const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*"];
+const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*", "*.myworkdayjobs.com"];
 
 async function ccFetch(url: string, tries = 5): Promise<string> {
   for (let i = 0; ; i++) {
@@ -141,10 +153,17 @@ export async function fromCommonCrawl(opts: { crawls?: number; maxPages?: number
 
 /** Curated list from github.com/ConorsCode/open-jobs-data (MIT). */
 export async function fromOpenJobsData(): Promise<Candidate[]> {
-  const list = (await getJson("https://raw.githubusercontent.com/ConorsCode/open-jobs-data/main/companies.json")) as { name?: string; platform?: string; slug?: string }[];
+  const list = (await getJson("https://raw.githubusercontent.com/ConorsCode/open-jobs-data/main/companies.json")) as { name?: string; platform?: string; slug?: string; workday?: { tenant?: string; site?: string; shard?: string } }[];
+  const workday = list.flatMap((c) => {
+    const w = c.workday;
+    const b = c.platform === "workday" && w ? parseWorkdayBoard(`${w.tenant}.${w.shard}/${w.site}`) : null;
+    return b ? [{ ats: "workday" as const, board: `${b.tenant}.${b.shard}/${b.site}`, name: c.name ?? null }] : [];
+  });
   return list
+    .filter((c) => c.platform !== "workday")
     .filter((c) => ATS_NAMES.includes(c.platform as AtsName) && typeof c.slug === "string" && BOARD_RX.test(c.slug.replace(/^eu:/, "")))
-    .map((c) => ({ ats: c.platform as AtsName, board: KEEP_CASE.has(c.platform as AtsName) ? c.slug! : c.slug!.toLowerCase(), name: c.name ?? null }));
+    .map((c): Candidate => ({ ats: c.platform as AtsName, board: KEEP_CASE.has(c.platform as AtsName) ? c.slug! : c.slug!.toLowerCase(), name: c.name ?? null }))
+    .concat(workday);
 }
 
 /** A CSV with a header row: an ATS column (ats | platform | vendor) and a board column (board | slug | token), name optional. */
@@ -161,8 +180,14 @@ export function fromCsv(text: string): Candidate[] {
     const ats = r[ai]?.trim().toLowerCase() as AtsName;
     let board = r[bi]?.trim();
     if (!ATS_NAMES.includes(ats) || !board) continue;
-    if (!KEEP_CASE.has(ats)) board = board.toLowerCase();
-    if (!BOARD_RX.test(board.replace(/^eu:/, ""))) continue;
+    if (ats === "workday") {
+      const b = parseWorkdayBoard(board);
+      if (!b) continue;
+      board = `${b.tenant}.${b.shard}/${b.site}`;
+    } else {
+      if (!KEEP_CASE.has(ats)) board = board.toLowerCase();
+      if (!BOARD_RX.test(board.replace(/^eu:/, ""))) continue;
+    }
     out.push({ ats, board, name: ni >= 0 ? r[ni]?.trim() || null : null });
   }
   return out;
@@ -237,6 +262,7 @@ export interface VerifySummary {
 const titleCase = (s: string) =>
   s
     .replace(/^eu:/, "")
+    .replace(/\.wd\d+\/.*$/, "") // Workday: the tenant
     .split(/[-_.]+/)
     .filter(Boolean)
     .map((w) => w[0].toUpperCase() + w.slice(1))
@@ -307,7 +333,8 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
   const t0 = Date.now();
   await ensureSetup(sql);
   const s: VerifySummary = { checked: 0, promoted: [], fewJobs: 0, dead: 0, errors: 0, remaining: 0, dbMb: await dbSizeMb(sql), ms: 0 };
-  const fetchBoard = opts.fetcher ?? ((ats: AtsName, board: string) => FETCHERS[ats](board));
+  // Workday reads one page per description, so boards are judged from the list alone.
+  const fetchBoard = opts.fetcher ?? ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : FETCHERS[ats](board)));
   const deadline = t0 + opts.budgetMs - 30_000;
   let pauseUntil = 0;
   let budgetLeft = opts.limit ?? 3000;
@@ -315,7 +342,7 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
   const due = (n: number) => sql<CandidateRow[]>`
     select id, ats, board, name, attempts from board_candidates
     where ats in ${sql(ATS_NAMES)}
-      and (status = 'new' or (status in ('few_jobs', 'dead', 'error') and next_check_at <= now()))
+      and (status = 'new' or (status in ('few_jobs', 'dead', 'error', 'blocked') and next_check_at <= now()))
     order by (status = 'new') desc, first_seen_at, id
     limit ${n}`;
 
@@ -331,6 +358,12 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
         s.rateLimited = (s.rateLimited ?? 0) + 1;
         pauseUntil = Math.max(pauseUntil, Date.now() + 30_000);
         await sql`update board_candidates set status = 'error', checked_at = now(), last_error = 'HTTP 429 (rate limited)', next_check_at = now() + interval '2 hours' where id = ${c.id}`;
+        return;
+      }
+      if (/robots\.txt disallows/.test((e as Error).message)) {
+        // The site asks bots not to read it: respect that, look again in 90 days.
+        s.dead++;
+        await sql`update board_candidates set status = 'blocked', checked_at = now(), last_error = ${(e as Error).message.slice(0, 200)}, next_check_at = now() + interval '90 days' where id = ${c.id}`;
         return;
       }
       const gone = status === 404 || status === 410 || c.attempts + 1 >= MAX_ERROR_ATTEMPTS;
@@ -377,7 +410,8 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
     if (!co) return; // already a company
     s.promoted.push(co.slug as string);
     // First collection with the postings we already have: the company is live now, not in 2 hours.
-    await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => postings);
+    // (Workday postings here have no descriptions yet: collect it for real.)
+    await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, c.ats === "workday" ? undefined : async () => postings);
   };
 
   while (Date.now() < deadline && budgetLeft > 0 && !s.stopped) {
@@ -400,7 +434,7 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
     // Re-measure now and then: each promotion adds jobs.
     s.dbMb = await dbSizeMb(sql);
   }
-  const [{ n }] = await sql`select count(*)::int as n from board_candidates where status = 'new' or (status in ('few_jobs', 'dead', 'error') and next_check_at <= now())`;
+  const [{ n }] = await sql`select count(*)::int as n from board_candidates where status = 'new' or (status in ('few_jobs', 'dead', 'error', 'blocked') and next_check_at <= now())`;
   s.remaining = n;
   s.ms = Date.now() - t0;
   return s;

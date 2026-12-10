@@ -26,6 +26,7 @@ before(async () => {
   await ensureSetup(sql);
   // Only our test company should be collected in this test.
   await sql`update companies set active = false`;
+  await sql`delete from board_candidates where source = 'seed-list'`;
   await sql`insert into companies (slug, name, ats, board, stage, color) values ('acme-test', 'Acme Test', 'greenhouse', 'acme', 'Startup', '#fff')`;
   await reload();
 });
@@ -285,4 +286,23 @@ test("rate-limited candidates are retried later without a strike", async () => {
   assert.equal(s.rateLimited, 1);
   const [c] = await sql`select status, attempts, next_check_at > now() + interval '1 hour' as later from board_candidates where board = 'busyco'`;
   assert.deepEqual({ ...c }, { status: "error", attempts: 0, later: true });
+});
+
+test("Workday: jobs we hold are kept without re-reading, unseen ones close", async () => {
+  await sql`insert into companies (slug, name, ats, board, color) values ('wd-test', 'WD Test', 'workday', 'wdtest.wd1/External', '#fff')`;
+  const [co] = await sql`select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies where slug = 'wd-test'`;
+  const job = (id: string, title = `Software Engineer ${id}`): Posting => ({ ...gh[0], atsJobId: id, title, locations: ["Austin, TX"], html: "<p>Python and Go.</p>" });
+  const first = await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => [job("R1"), job("R2"), job("R3")]);
+  assert.equal(first.new, 3);
+  let seen: Set<string> | undefined;
+  const r = await collectCompany({ ...co, open_jobs: 3 } as Parameters<typeof collectCompany>[0], null, sql, async (_b, ctx) => {
+    seen = ctx?.known;
+    // R1 still listed (not re-read), R2 gone, R4 new; the feed had 50 postings in all.
+    return Object.assign([{ ...job("R1"), html: "", unchanged: true }, job("R4")], { feedSize: 50 });
+  });
+  assert.deepEqual([...(seen ?? [])].sort(), ["R1", "R2", "R3"]);
+  assert.deepEqual({ feed: r.feed, tech: r.tech, new: r.new, updated: r.updated, closed: r.closed }, { feed: 50, tech: 2, new: 1, updated: 0, closed: 2 });
+  const rows = await sql`select ats_job_id, closed_at is null as open, description from jobs where company_id = ${co.id} order by ats_job_id`;
+  assert.deepEqual(rows.map((x) => [x.ats_job_id, x.open]), [["R1", true], ["R2", false], ["R3", false], ["R4", true]]);
+  assert.match(rows[0].description, /Python/, "R1 kept its stored description");
 });

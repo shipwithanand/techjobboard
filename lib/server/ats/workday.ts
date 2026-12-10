@@ -66,13 +66,47 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function wdFetch(url: string, init: { method?: string; body?: unknown } = {}, tries = 4): Promise<unknown> {
+/**
+ * Rate-limit breaker. When Workday keeps answering 429 even after waiting, every later
+ * Workday request in this run fails at once instead of waiting again: the run moves on and
+ * the companies are tried on a later run. Workday's limit seems to cover all its sites at
+ * once (run 14: every Workday company got 429), so one tenant's 429 pauses them all.
+ */
+const retryBaseMs = () => Number(process.env.WD_RETRY_BASE_MS ?? 10_000);
+const PAUSE_MS = Number(process.env.WD_PAUSE_MINUTES ?? 60) * 60_000;
+let pausedUntil = 0;
+let pauseReason = "";
+export const workdayPaused = () => (Date.now() < pausedUntil ? pauseReason : null);
+/** For tests. */
+export function resetWorkdayPause() {
+  pausedUntil = 0;
+  pauseReason = "";
+}
+
+function headersFor(url: string, json: boolean): Record<string, string> {
+  // The same headers the site's own search page sends, plus our honest user agent.
+  const u = new URL(url);
+  const site = /\/wday\/cxs\/[^/]+\/([^/]+)/.exec(u.pathname)?.[1];
+  return {
+    "user-agent": UA,
+    accept: "application/json",
+    "accept-language": "en-US",
+    ...(json ? { "content-type": "application/json", origin: u.origin } : {}),
+    ...(site ? { referer: `${u.origin}/${site}` } : {}),
+  };
+}
+
+async function wdFetch(url: string, init: { method?: string; body?: unknown; tries?: number } = {}): Promise<unknown> {
+  const tries = init.tries ?? 3;
+  const host = new URL(url).host;
   for (let i = 0; ; i++) {
+    const paused = workdayPaused();
+    if (paused) throw new AtsError(`HTTP 429 from ${host} (Workday paused for this run: ${paused})`, 429);
     const res = await slot(async () => {
       try {
         return await fetch(url, {
           method: init.method ?? "GET",
-          headers: { "user-agent": UA, accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}) },
+          headers: headersFor(url, !!init.body),
           body: init.body ? JSON.stringify(init.body) : undefined,
           signal: AbortSignal.timeout(30_000),
           cache: "no-store",
@@ -81,16 +115,21 @@ async function wdFetch(url: string, init: { method?: string; body?: unknown } = 
         return e as Error;
       }
     });
+    const retryAfter = !(res instanceof Error) ? Number(res.headers.get("retry-after")) || 0 : 0;
     const retry = res instanceof Error || res.status === 429 || res.status >= 500;
-    if (retry && i < tries - 1) {
-      // Back off: 5 s, 15 s, 45 s (longer when they ask).
-      const after = !(res instanceof Error) ? Number(res.headers.get("retry-after")) : 0;
-      await sleep(Math.max(5_000 * 3 ** i, Number.isFinite(after) ? after * 1000 : 0));
+    // Wait 10 s, then 30 s (or what Retry-After asks, up to 2 minutes).
+    if (retry && i < tries - 1 && retryAfter <= 120) {
+      await sleep(Math.max(retryBaseMs() * 3 ** i, retryAfter * 1000));
       continue;
     }
     if (res instanceof Error) throw new AtsError(`fetch failed: ${res.message}`, null);
+    if (res.status === 429) {
+      pauseReason = `429 from ${host}${retryAfter ? `, retry-after ${retryAfter}s` : ""}${res.headers.get("server") ? `, server ${res.headers.get("server")}` : ""}`;
+      pausedUntil = Date.now() + Math.max(PAUSE_MS, retryAfter * 1000);
+      throw new AtsError(`HTTP 429 from ${host} (${pauseReason})`, 429);
+    }
     // Workday answers 422 for a tenant or site that doesn't exist.
-    if (!res.ok) throw new AtsError(`HTTP ${res.status} from ${new URL(url).host}`, res.status === 422 ? 404 : res.status);
+    if (!res.ok) throw new AtsError(`HTTP ${res.status} from ${host}`, res.status === 422 ? 404 : res.status);
     try {
       return await res.json();
     } catch {
@@ -252,11 +291,11 @@ export async function listWorkday(board: string, usOnly = US_ONLY): Promise<{ it
   let applied: Record<string, string[]> = {};
   if (facets) {
     try {
-      page = (await wdFetch(url, { method: "POST", body: { appliedFacets: facets, limit: PAGE, offset: 0, searchText: "" } })) as WdListPage;
+      page = (await wdFetch(url, { method: "POST", body: { appliedFacets: facets, limit: PAGE, offset: 0, searchText: "" }, tries: 1 })) as WdListPage;
       applied = facets;
     } catch (e) {
-      // Some sites refuse a filter with hundreds of city values (RTX: 392): read everything instead.
-      if (!(e instanceof AtsError) || e.status == null || e.status < 400 || e.status >= 500 || e.status === 429) throw e;
+      // Some sites refuse a filter with hundreds of city values (RTX: 392 values, HTTP 500): read everything instead.
+      if (!(e instanceof AtsError) || e.status === 429) throw e;
     }
   }
   // total is only sent with the first page, and some sites cap it at 2000 however many there
@@ -272,7 +311,9 @@ export async function listWorkday(board: string, usOnly = US_ONLY): Promise<{ it
     lastFull = got.length === PAGE;
   }
   const truncated = lastFull && offset >= MAX_LIST;
-  return { items, usFiltered: Object.keys(applied).length > 0, truncated };
+  // Some sites list entries without a path or title (Capital One): nothing to link to, skip them.
+  const valid = items.filter((j) => typeof j?.externalPath === "string" && j.externalPath.length > 1 && typeof j.title === "string" && j.title.trim());
+  return { items: valid, usFiltered: Object.keys(applied).length > 0, truncated };
 }
 
 const MULTI = /^\d+\s+locations?$/i;

@@ -6,6 +6,7 @@ import { SEED_CANDIDATES, SEED_COMPANIES, seedDomain } from "./companies";
 import { db } from "./db";
 import { normalize, type NormalizedJob } from "./normalize";
 import { SCHEMA_SQL } from "./schema";
+import { workdayPaused } from "./ats/workday";
 
 /**
  * How often each company is fetched, by tier (minutes). Runs start every 2 hours, so
@@ -19,6 +20,10 @@ const COLD_MINUTES = Number(process.env.COLD_RECHECK_MINUTES ?? 7 * 1440 - 60);
  * Visit those at most every ~6 hours (every third run) to stay polite.
  */
 const WORKDAY_MIN_MINUTES = Number(process.env.WORKDAY_RECHECK_MINUTES ?? 330);
+/** Workday companies started per run at most; the rest wait for the next run (spreads the load). */
+const WORKDAY_PER_RUN = Number(process.env.WORKDAY_PER_RUN ?? 20);
+/** After a 429, look again this much later. */
+const RATE_LIMIT_RETRY_MINUTES = Number(process.env.RATE_LIMIT_RETRY_MINUTES ?? 180);
 /** Open tech jobs a company needs for each tier. Also the bar to go live from board_candidates. */
 export const HOT_JOBS = 20;
 export const MIN_TECH_JOBS = Number(process.env.MIN_TECH_JOBS ?? 3);
@@ -185,6 +190,15 @@ export async function collectCompany(
     res.status = e instanceof AtsError ? e.status : null;
     res.error = (e as Error).message.slice(0, 300);
     res.ms = Date.now() - t0;
+    if (res.status === 429) {
+      // Rate limited: not the board's fault. No strike; try again in a few hours.
+      await sql`
+        update companies set last_checked_at = now(), last_error = ${res.error},
+          next_check_at = now() + ${RATE_LIMIT_RETRY_MINUTES}::int * interval '1 minute'
+        where id = ${c.id}`;
+      await logCheck(sql, runId, c.id, res);
+      return res;
+    }
     const failures = c.consecutive_failures + 1;
     // A site whose robots.txt asks bots to stay out is switched off at once.
     const deactivate = (res.status === 404 && failures >= MAX_NOT_FOUND) || /robots\.txt disallows/.test(res.error);
@@ -372,6 +386,8 @@ export interface RunSummary {
   jobsNew: number;
   jobsUpdated: number;
   jobsClosed: number;
+  /** Workday companies left for a later run (per-run cap, or Workday paused after a 429). */
+  deferred?: number;
   /** Companies still due after this run ran out of time. Call again if > 0. */
   remaining: number;
   ms: number;
@@ -397,6 +413,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
   summary.runId = Number(run.id);
   const seen = { feed: 0 };
   const done = new Set<number>();
+  let workdayStarted = 0;
 
   const due = (limit: number) => sql<CompanyRow[]>`
     select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies
@@ -418,6 +435,12 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
         while (i < batch.length && Date.now() < deadline) {
           const c = batch[i++];
           done.add(c.id);
+          if (c.ats === "workday" && (workdayPaused() || workdayStarted >= WORKDAY_PER_RUN)) {
+            // Left due: picked up by a later run.
+            summary.deferred = (summary.deferred ?? 0) + 1;
+            continue;
+          }
+          if (c.ats === "workday") workdayStarted++;
           const r = await collectCompany(c, summary.runId, sql, undefined, { refresh: opts.refresh }).catch((e) => ({ ...emptyResult(c.slug), error: String(e?.message ?? e) }));
           summary.companies++;
           seen.feed += r.tech;

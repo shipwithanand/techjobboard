@@ -93,3 +93,34 @@ test("Workday postings", () => {
   const q = mapWorkday({ jobPostingInfo: { title: "Data Engineer", location: "Main Campus", country: { descriptor: "United States of America" } } }, { title: "Data Engineer", externalPath: "/job/x/Data-Engineer_R9" }, b);
   assert.deepEqual(q.locations, ["Main Campus, USA"]);
 });
+
+test("Workday: a 429 that doesn't clear pauses Workday for the run; bad list entries are skipped", async () => {
+  process.env.WD_RETRY_BASE_MS = "1";
+  const wd = await import("../lib/server/ats/workday");
+  wd.resetWorkdayPause();
+  const realFetch = globalThis.fetch;
+  const calls: string[] = [];
+  let mode: "429" | "ok" = "429";
+  globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/robots.txt")) return new Response("User-agent: *\nDisallow: /refreshFacet/\n");
+    assert.equal(new Headers(init?.headers).get("referer"), `${new URL(url).origin}/External`);
+    if (mode === "429") return new Response("slow down", { status: 429, headers: { "retry-after": "1" } });
+    return Response.json({ total: 3, facets: [], jobPostings: [{ title: "Software Engineer", externalPath: "/job/Austin-TX/Software-Engineer_R1" }, { title: "No path" }, { externalPath: "/job/x/y_R3" }] });
+  }) as typeof fetch;
+  try {
+    await assert.rejects(wd.listWorkday("acme.wd1/External"), /429/);
+    assert.match(wd.workdayPaused() ?? "", /429 from acme\.wd1/);
+    const n = calls.length;
+    await assert.rejects(wd.listWorkday("other.wd5/External"), /paused/);
+    assert.equal(calls.filter((u) => !u.endsWith("robots.txt")).length, calls.slice(0, n).filter((u) => !u.endsWith("robots.txt")).length, "no Workday request while paused");
+    wd.resetWorkdayPause();
+    mode = "ok";
+    const r = await wd.listWorkday("good.wd1/External");
+    assert.deepEqual(r.items.map((i) => i.externalPath), ["/job/Austin-TX/Software-Engineer_R1"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    wd.resetWorkdayPause();
+  }
+});

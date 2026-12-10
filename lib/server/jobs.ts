@@ -1,6 +1,6 @@
 // Read side: what the site shows. Only open, verified, non-duplicate jobs.
 // Falls back to the sample data when DATABASE_URL is not set.
-import { emptyFilters, matches } from "../filters";
+import { emptyFilters, levelsForYoe, matches, YOE_BUCKETS } from "../filters";
 import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
 import { SEED_COMPANIES, seedDomain } from "./companies";
@@ -159,6 +159,19 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.visa === "open") conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
   if (f.types.length) conds.push(sql`coalesce(j.employment_type, 'full_time') = any(${f.types}::text[])`);
   if (f.noClearance) conds.push(sql`not j.clearance_required`);
+  // Saved alerts come back from the database, so only trust known groups.
+  const yoe = Array.isArray(f.yoe) ? YOE_BUCKETS.filter((b) => f.yoe.includes(b.id)) : [];
+  if (yoe.length) {
+    // jobs.yoe is a label like "3–5 yrs" or "5+ yrs"; the leading number is the minimum asked for.
+    const min = sql`substring(j.yoe from '^[0-9]+')::int`;
+    const stated = yoe.map((b) => sql`${min} between ${b.min} and ${b.max}`).reduce((a, b) => sql`${a} or ${b}`);
+    const levels = levelsForYoe(yoe.map((b) => b.id));
+    conds.push(
+      f.yoeStated || !levels.length
+        ? sql`(${stated})`
+        : sql`(${stated} or (j.yoe = '' and j.level = any(${levels}::text[])))`,
+    );
+  }
   if (p.hidden.length) conds.push(sql`not (c.slug = any(${p.hidden}::text[]))`);
   if (p.firstSeen) {
     conds.push(sql`j.first_seen_at >= ${p.firstSeen.after} and j.first_seen_at < ${p.firstSeen.before}`);

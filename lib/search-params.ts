@@ -1,5 +1,5 @@
 // Filters <-> URL query string for /api/jobs. Shared by the browser and the route.
-import { emptyFilters } from "./filters";
+import { emptyFilters, isYoeBucket, YOE_BUCKETS } from "./filters";
 import type { EmploymentType, Filters, Level, Stage, VisaFilter, WorkSetting } from "./types";
 
 export type ApiSort = "new" | "pay";
@@ -19,6 +19,11 @@ export function toSearchParams(f: Filters, hidden: string[], sort: ApiSort, limi
   if (f.visa) p.set("visa", f.visa);
   list("type", f.types);
   if (f.noClearance) p.set("noClearance", "1");
+  if (f.yoe?.length) {
+    // Same order every time, so equal searches share a URL (and the CDN cache).
+    list("exp", YOE_BUCKETS.map((b) => b.id).filter((b) => f.yoe.includes(b)));
+    if (f.yoeStated) p.set("expStated", "1");
+  }
   list("hidden", hidden);
   if (sort !== "new") p.set("sort", sort);
   p.set("limit", String(limit));
@@ -46,6 +51,9 @@ export function fromSearchParams(p: URLSearchParams) {
     visa: (["open", "yes"].includes(p.get("visa") ?? "") ? p.get("visa") : "") as VisaFilter,
     types: list("type").filter((t) => ["full_time", "part_time", "contract", "internship", "temporary"].includes(t)) as EmploymentType[],
     noClearance: p.get("noClearance") === "1",
+    // A hand-typed "8+" arrives as "8 ", trimmed to "8".
+    yoe: [...new Set(list("exp").map((s) => (s === "8" ? "8+" : s)).filter(isYoeBucket))],
+    yoeStated: p.get("expStated") === "1",
   };
   return {
     filters,

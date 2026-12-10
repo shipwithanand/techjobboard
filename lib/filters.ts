@@ -1,5 +1,5 @@
 import { STACK } from "./constants";
-import type { EmploymentType, Filters, Job, Level, WorkSetting } from "./types";
+import type { EmploymentType, Filters, Job, Level, WorkSetting, YoeBucket } from "./types";
 
 export const emptyFilters = (): Filters => ({
   q: "",
@@ -15,6 +15,8 @@ export const emptyFilters = (): Filters => ({
   visa: "",
   types: [],
   noClearance: false,
+  yoe: [],
+  yoeStated: false,
   minMatch: 0,
 });
 
@@ -24,6 +26,47 @@ export const EMPLOYMENT_TYPES: [EmploymentType, string][] = [
   ["internship", "Internship"],
   ["part_time", "Part-time"],
 ];
+/**
+ * Experience filter. A job goes in a group by the minimum years it asks for, so
+ * "3–5 yrs" is in 2–4 and "5+ yrs" is in 5–7. Keep in step with the SQL in lib/server/jobs.ts.
+ */
+export const YOE_BUCKETS: { id: YoeBucket; label: string; tag: string; min: number; max: number }[] = [
+  { id: "0-1", label: "0–1 yrs (new grad)", tag: "0–1 yrs", min: 0, max: 1 },
+  { id: "2-4", label: "2–4 yrs", tag: "2–4 yrs", min: 2, max: 4 },
+  { id: "5-7", label: "5–7 yrs", tag: "5–7 yrs", min: 5, max: 7 },
+  { id: "8+", label: "8+ yrs", tag: "8+ yrs", min: 8, max: 99 },
+];
+export const isYoeBucket = (v: unknown): v is YoeBucket => YOE_BUCKETS.some((b) => b.id === v);
+export const yoeTag = (b: YoeBucket) => YOE_BUCKETS.find((x) => x.id === b)?.tag ?? b;
+
+/**
+ * For a job that doesn't say how many years: the groups its title still fits.
+ * "Mid" means the title gave no hint, so it fits any group.
+ */
+export const LEVEL_YOE: Record<Level, YoeBucket[] | "any"> = {
+  Intern: ["0-1"],
+  "New grad": ["0-1"],
+  Mid: "any",
+  Senior: ["5-7", "8+"],
+  "Staff+": ["8+"],
+};
+/** Levels whose unstated-years jobs fit at least one of these groups. */
+export const levelsForYoe = (buckets: YoeBucket[]) =>
+  (Object.keys(LEVEL_YOE) as Level[]).filter((l) => LEVEL_YOE[l] === "any" || (LEVEL_YOE[l] as YoeBucket[]).some((b) => buckets.includes(b)));
+
+/** Minimum years from a label like "3–5 yrs"; null when the posting doesn't say. */
+export const yoeMin = (label: string): number | null => {
+  const m = /^(\d+)/.exec(label ?? "");
+  return m ? Number(m[1]) : null;
+};
+
+export function fitsYoe(job: Pick<Job, "yoe" | "level">, buckets: YoeBucket[], statedOnly = false): boolean {
+  if (!buckets.length) return true;
+  const min = yoeMin(job.yoe);
+  if (min == null) return !statedOnly && levelsForYoe(buckets).includes(job.level);
+  return YOE_BUCKETS.some((b) => buckets.includes(b.id) && min >= b.min && min <= b.max);
+}
+
 /** "Posted within" as words, e.g. 720 -> "Last 30 days". */
 export const postedLabel = (h: number) =>
   !h ? "" : h === 24 ? "Posted today" : h === 168 ? "This week" : h % 24 === 0 ? `Last ${h / 24} days` : `Last ${h} hours`;
@@ -50,6 +93,7 @@ export function matches(job: Job, f: Filters, hiddenCompanies: string[] = []): b
   if (f.visa === "open" && job.visa === "no") return false;
   if (f.types.length && !f.types.includes(job.employmentType ?? "full_time")) return false;
   if (f.noClearance && job.clearance) return false;
+  if (!fitsYoe(job, f.yoe ?? [], f.yoeStated)) return false;
   if (f.q) {
     const hay = `${job.title} ${co.name} ${job.family} ${job.summary.join(" ")}`.toLowerCase();
     if (!f.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
@@ -111,7 +155,8 @@ export function parseQuery(q: string): ParsedQuery {
 export function describeFilters(f: Filters): string {
   return (
     [f.q ? `"${f.q}"` : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
-      f.visa === "yes" ? "Sponsors visas" : f.visa === "open" ? "Visa not ruled out" : "", ...f.types.map(typeLabel), f.noClearance ? "No clearance" : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
+      f.visa === "yes" ? "Sponsors visas" : f.visa === "open" ? "Visa not ruled out" : "", ...f.types.map(typeLabel), f.noClearance ? "No clearance" : "",
+      (f.yoe ?? []).length ? (f.yoe ?? []).map(yoeTag).join(" or ") + (f.yoeStated ? " (stated)" : "") : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
       .filter(Boolean)
       .join(" · ") || "All tech jobs"
   );

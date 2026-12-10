@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { LEVELS, SETTINGS } from "@/lib/constants";
-import { describeFilters, emptyFilters, payRange, postedLabel, typeLabel } from "@/lib/filters";
+import { describeFilters, emptyFilters, payRange, postedLabel, typeLabel, yoeTag } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
 import { searchQueryString } from "@/lib/search-url";
@@ -89,7 +89,7 @@ export function SearchView() {
     ["Internships", F.types.includes("internship"), () => update({ types: F.types.includes("internship") ? F.types.filter((t) => t !== "internship") : [...F.types, "internship"] })],
     ...(profile ? ([["70%+ match", F.minMatch === 70, () => update({ minMatch: F.minMatch === 70 ? 0 : 70 })]] as [string, boolean, () => void][]) : []),
   ];
-  const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length + (F.visa ? 1 : 0) + F.types.length + (F.noClearance ? 1 : 0) + (F.postedWithinHours ? 1 : 0);
+  const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length + (F.visa ? 1 : 0) + F.types.length + (F.noClearance ? 1 : 0) + (F.postedWithinHours ? 1 : 0) + F.yoe.length + (F.yoe.length && F.yoeStated ? 1 : 0);
 
   // Removable tags that show how we read the search.
   const tags: { label: string; remove: () => void }[] = [
@@ -105,6 +105,8 @@ export function SearchView() {
     ...(F.visa ? [{ label: F.visa === "yes" ? "Sponsors visas" : "Visa not ruled out", remove: () => update({ visa: "" }) }] : []),
     ...F.types.map((v) => ({ label: typeLabel(v), remove: () => update({ types: F.types.filter((x) => x !== v) }) })),
     ...(F.noClearance ? [{ label: "No clearance", remove: () => update({ noClearance: false }) }] : []),
+    ...F.yoe.map((v) => ({ label: yoeTag(v), remove: () => update({ yoe: F.yoe.filter((x) => x !== v), yoeStated: F.yoe.length > 1 && F.yoeStated }) })),
+    ...(F.yoe.length && F.yoeStated ? [{ label: "Says years", remove: () => update({ yoeStated: false }) }] : []),
     ...(F.minMatch && profile ? [{ label: `${F.minMatch}%+ match`, remove: () => update({ minMatch: 0 }) }] : []),
   ];
 

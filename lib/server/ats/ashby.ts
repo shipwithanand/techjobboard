@@ -1,6 +1,7 @@
 // Ashby public job board API: https://developers.ashbyhq.com/docs/public-job-posting-api
 // GET https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true
 import type { WorkSetting } from "../../types";
+import { pickBand, type PayBand } from "../pay";
 import { getJson, toDate, type Posting } from "./types";
 
 interface AshbyComp {
@@ -25,7 +26,7 @@ interface AshbyJob {
   jobUrl: string;
   applyUrl?: string;
   descriptionHtml?: string;
-  compensation?: { compensationTiers?: { components?: AshbyComp[] }[]; summaryComponents?: AshbyComp[] };
+  compensation?: { compensationTiers?: { title?: string | null; components?: AshbyComp[] }[]; summaryComponents?: AshbyComp[] };
 }
 
 export async function fetchAshby(board: string): Promise<Posting[]> {
@@ -35,30 +36,33 @@ export async function fetchAshby(board: string): Promise<Posting[]> {
 
 const WORKPLACE: Record<string, WorkSetting> = { remote: "Remote", hybrid: "Hybrid", onsite: "Onsite" };
 
-function ashbyPay(j: AshbyJob): [number, number] | null {
-  const comps = [
-    ...(j.compensation?.summaryComponents ?? []),
-    ...(j.compensation?.compensationTiers ?? []).flatMap((t) => t.components ?? []),
-  ].filter((c) => c.compensationType === "Salary" && c.currencyCode === "USD" && /YEAR/i.test(c.interval ?? "") && c.minValue);
-  if (!comps.length) return null;
-  const lo = Math.min(...comps.map((c) => c.minValue!));
-  const hi = Math.max(...comps.map((c) => c.maxValue ?? c.minValue!));
-  return [Math.round(lo / 1000), Math.round(hi / 1000)];
+const isYearlyUsd = (c: AshbyComp) => c.compensationType === "Salary" && c.currencyCode === "USD" && /YEAR/i.test(c.interval ?? "") && !!c.minValue;
+
+/** Pay tiers are usually location zones ("San Francisco, Seattle or New York", "Zone A"): pick the job's own. */
+export function ashbyPay(j: AshbyJob, locations: string[]): [number, number] | null {
+  const bands: PayBand[] = (j.compensation?.compensationTiers ?? []).flatMap((t) =>
+    (t.components ?? []).filter(isYearlyUsd).map((c) => ({ lo: c.minValue! / 1000, hi: (c.maxValue ?? c.minValue!) / 1000, label: t.title ?? "", before: "" })),
+  );
+  if (!bands.length) {
+    for (const c of (j.compensation?.summaryComponents ?? []).filter(isYearlyUsd)) bands.push({ lo: c.minValue! / 1000, hi: (c.maxValue ?? c.minValue!) / 1000, label: "", before: "" });
+  }
+  return pickBand(bands, locations);
 }
 
 export function mapAshby(j: AshbyJob): Posting {
   const wt = (j.workplaceType ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  const locations = [j.location, ...(j.secondaryLocations ?? []).map((l) => l.location)].filter(Boolean).slice(0, 6) as string[];
   return {
     atsJobId: j.id,
     title: j.title.trim(),
     html: j.descriptionHtml ?? "",
-    locations: [j.location, ...(j.secondaryLocations ?? []).map((l) => l.location)].filter(Boolean).slice(0, 6) as string[],
+    locations,
     department: j.team ?? j.department ?? null,
     workplace: WORKPLACE[wt] ?? (j.isRemote ? "Remote" : null),
     postedAt: toDate(j.publishedAt),
     applyUrl: j.applyUrl ?? `${j.jobUrl.replace(/\/$/, "")}/application`,
     postingUrl: j.jobUrl,
-    pay: ashbyPay(j),
+    pay: ashbyPay(j, locations),
     employmentType: j.employmentType ?? null,
   };
 }

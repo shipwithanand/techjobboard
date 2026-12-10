@@ -142,35 +142,7 @@ export function classifySetting(direct: WorkSetting | null, locations: string[],
   return "Onsite";
 }
 
-const MONEY = String.raw`\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{2,3}(?:\.\d+)?\s?[kK]|\d{4,7}(?:\.\d+)?)`;
-const RANGE = new RegExp(`${MONEY}\\s*(?:USD\\s*)?(?:-|–|—|to|and)\\s*${MONEY}`, "g");
-// "187,500 USD – 364,000 USD" (NVIDIA and other Workday sites): no dollar sign.
-const USD_AMOUNT = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?)\s*USD`;
-const RANGE_USD = new RegExp(`${USD_AMOUNT}\\s*(?:-|–|—|to)\\s*${USD_AMOUNT}`, "g");
-
-const toK = (s: string) => {
-  const v = parseFloat(s.replace(/[,\s$]/g, "").replace(/k$/i, ""));
-  return /k$/i.test(s.trim()) ? v : v / 1000;
-};
-
-/** Yearly USD pay band in thousands, read from the description text. */
-export function readPay(text: string): [number, number] | null {
-  let lo = Infinity;
-  let hi = 0;
-  for (const m of [...text.matchAll(RANGE), ...text.matchAll(RANGE_USD)]) {
-    const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 30);
-    const before = text.slice(Math.max(0, m.index! - 12), m.index!);
-    // Skip other currencies and hourly / monthly figures.
-    if (/\b(CAD|AUD|SGD|NZD|HKD|MXN)\b|C\$|A\$/i.test(after + before)) continue;
-    if (/\/\s*(hr|hour|month|mo)\b|per (hour|month)|hourly|monthly/i.test(after)) continue;
-    const a = toK(m[1]);
-    const b = toK(m[2]);
-    if (!(a >= 20 && b >= a && b <= 2000)) continue;
-    lo = Math.min(lo, a);
-    hi = Math.max(hi, b);
-  }
-  return hi ? [Math.round(lo), Math.round(hi)] : null;
-}
+export { readPay } from "./pay";
 
 export function readOnCall(text: string): boolean {
   return /\bon[- ]?call\b|pager ?duty rotation|pager rotation/i.test(text) && !/\b(no|without|never) on[- ]?call\b/i.test(text);

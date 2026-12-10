@@ -101,3 +101,12 @@ test("SmartRecruiters postings", async () => {
   assert.equal(p.applyUrl, "https://jobs.smartrecruiters.com/Acme/744-software-engineer");
   assert.equal(p.employmentType, "Full-time");
 });
+
+test("company website from job descriptions", async () => {
+  const { domainFromText } = await import("../lib/server/collector");
+  const crusoe = ['<p>Learn more at <a href="https://www.crusoe.ai/about">crusoe.ai</a>. See <a href="https://www.eeoc.gov/x">EEOC</a></p>', "Email careers@crusoe.ai"];
+  assert.equal(domainFromText(crusoe, "Crusoe", "crusoe"), "crusoe.ai");
+  assert.equal(domainFromText(['<a href="https://www.rocketlabusa.com/careers">x</a>'], "Rocket Lab Corporation", "rocketlab"), "rocketlabusa.com");
+  assert.equal(domainFromText(['<a href="https://careers.lucidmotors.com/x">x</a>'], "Lucid Motors", "lucidmotors"), "lucidmotors.com");
+  assert.equal(domainFromText(['<a href="https://www.eeoc.gov/x">EEOC</a> <a href="https://boards.greenhouse.io/acme">x</a>'], "Acme", "acme"), null);
+});

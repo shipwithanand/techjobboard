@@ -92,6 +92,39 @@ export function domainFromLinks(urls: string[]): string | null {
   return best && best[1] >= Math.max(1, urls.length / 2) ? best[0] : null;
 }
 
+const NAME_STOP = new Set(["inc", "llc", "ltd", "corp", "corporation", "company", "co", "the", "group", "holdings", "technologies", "technology"]);
+
+/** Registrable part of a host: careers.us.acme.co.uk -> acme.co.uk, jobs.acme.io -> acme.io. */
+function baseDomain(host: string): string {
+  const parts = host.toLowerCase().replace(/\.$/, "").split(".");
+  const n = parts.length >= 3 && /^(co|com|org|net|ac|gov)$/.test(parts[parts.length - 2]) && parts[parts.length - 1].length === 2 ? 3 : 2;
+  return parts.slice(-n).join(".");
+}
+
+/**
+ * The company's site from links and emails in its job descriptions, for boards whose
+ * apply links stay on the ATS. Only a domain that looks like the company's name counts,
+ * so links to eeoc.gov or a benefits provider are ignored.
+ */
+export function domainFromText(htmls: string[], name: string, board: string): string | null {
+  const words = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !NAME_STOP.has(w));
+  const keys = [words.join(""), words[0], board.toLowerCase().replace(/^eu:/, "").replace(/[^a-z0-9]/g, "")].filter((k): k is string => !!k && k.length >= 3);
+  if (!keys.length) return null;
+  const count = new Map<string, number>();
+  const rx = /(?:https?:\/\/|@|\bwww\.)([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi;
+  for (const html of htmls.slice(0, 40)) {
+    for (const m of html.matchAll(rx)) {
+      const host = m[1].toLowerCase();
+      if (ATS_HOSTS.test(host)) continue;
+      const d = baseDomain(host);
+      const label = d.split(".")[0];
+      if (!keys.some((k) => label.includes(k) || (label.length >= 4 && k.includes(label)))) continue;
+      count.set(d, (count.get(d) ?? 0) + 1);
+    }
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 export interface CompanyResult {
   slug: string;
   ok: boolean;
@@ -239,7 +272,7 @@ export async function collectCompany(
       where j.id = d.id and j.duplicate_of is distinct from d.keep`;
 
     if (!c.domain) {
-      const domain = domainFromLinks(postings.map((p) => p.applyUrl));
+      const domain = domainFromLinks(postings.map((p) => p.applyUrl)) ?? domainFromText(postings.map((p) => p.html), c.name, c.board);
       if (domain) await tx`update companies set domain = ${domain} where id = ${c.id} and domain is null`;
     }
 

@@ -10,14 +10,14 @@ const FREQS: AlertFrequency[] = ["Instant", "Daily digest", "Weekly", "Off"];
 
 export function AlertsList() {
   const router = useRouter();
-  const { alerts, hidden, hydrated, user, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery } = useStore();
+  const { alerts, hidden, hydrated, authReady, user, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery } = useStore();
 
   return (
     <section className="view">
       <h2>Alerts</h2>
-      <p className="sub">Instant alerts arrive within about an hour of a job going live. Daily digests land at 7:30 AM.</p>
+      <p className="sub">Alerts are saved to your account. Alert emails are being switched on next: instant alerts will arrive within about an hour of a job going live, daily digests at 7:30 AM.</p>
 
-      {hydrated && !user && (
+      {hydrated && authReady && !user && (
         <div className="locked">
           <div className="modal-ic" aria-hidden="true">🔔</div>
           <div>

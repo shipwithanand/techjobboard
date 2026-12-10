@@ -15,7 +15,7 @@ const PAY = [0, 100, 120, 150, 180, 200, 250];
 
 export function ResumeView() {
   const router = useRouter();
-  const { profile, setProfile, matchFor, setSort, hydrated, showToast, user } = useStore();
+  const { profile, setProfile, matchFor, setSort, hydrated, authReady, showToast, user } = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [drag, setDrag] = useState(false);
@@ -80,7 +80,7 @@ export function ResumeView() {
     setNewSkill("");
   };
 
-  if (hydrated && !user) {
+  if (hydrated && authReady && !user) {
     return (
       <section className="view resume">
         <div className="gate">

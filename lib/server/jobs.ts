@@ -2,7 +2,7 @@
 // Falls back to the sample data when DATABASE_URL is not set.
 import { emptyFilters, matches } from "../filters";
 import { SAMPLE } from "../sample-data";
-import type { Ats, Company, Filters, Job, Level, Stage, WorkSetting } from "../types";
+import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
 import { db, hasDb } from "./db";
 
 export type SortKey = "new" | "pay";
@@ -38,6 +38,9 @@ interface Row {
   skills_must: string[];
   skills_nice: string[];
   on_call: boolean;
+  visa_sponsorship: "yes" | "no" | null;
+  employment_type: EmploymentType | null;
+  clearance_required: boolean;
   responsibilities: string[];
   requirements: string[];
   description: string;
@@ -92,13 +95,16 @@ function toJob(r: Row, now = Date.now()): Job {
     mustHave: r.skills_must,
     niceToHave: r.skills_nice,
     onCall: r.on_call,
+    visa: r.visa_sponsorship,
+    employmentType: r.employment_type,
+    clearance: r.clearance_required,
     summary: summaryOf(r),
     applyUrl: r.apply_url,
   };
 }
 
 const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
-  j.on_call, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posted_at, j.closed_at,
+  j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posted_at, j.closed_at,
   c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.open_jobs, c.last_ok_at`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
@@ -130,6 +136,10 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.exclude.length) conds.push(sql`not (j.skills && ${f.exclude}::text[])`);
   if (f.minPay) conds.push(sql`j.pay_max >= ${f.minPay}`);
   if (f.noOnCall) conds.push(sql`not j.on_call`);
+  if (f.visa === "yes") conds.push(sql`j.visa_sponsorship = 'yes'`);
+  if (f.visa === "open") conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
+  if (f.types.length) conds.push(sql`coalesce(j.employment_type, 'full_time') = any(${f.types}::text[])`);
+  if (f.noClearance) conds.push(sql`not j.clearance_required`);
   if (p.hidden.length) conds.push(sql`not (c.slug = any(${p.hidden}::text[]))`);
   const where = conds.reduce((a, b) => sql`${a} and ${b}`);
   const order = p.sort === "pay" ? sql`j.pay_max desc nulls last, j.posted_at desc, j.id desc` : sql`j.posted_at desc, j.id desc`;

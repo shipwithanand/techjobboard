@@ -1,5 +1,5 @@
 import { STACK } from "./constants";
-import type { Filters, Job, Level, WorkSetting } from "./types";
+import type { EmploymentType, Filters, Job, Level, WorkSetting } from "./types";
 
 export const emptyFilters = (): Filters => ({
   q: "",
@@ -13,8 +13,19 @@ export const emptyFilters = (): Filters => ({
   /** 0 = any time. */
   postedWithinHours: 0,
   noOnCall: false,
+  visa: "",
+  types: [],
+  noClearance: false,
   minMatch: 0,
 });
+
+export const EMPLOYMENT_TYPES: [EmploymentType, string][] = [
+  ["full_time", "Full-time"],
+  ["contract", "Contract"],
+  ["internship", "Internship"],
+  ["part_time", "Part-time"],
+];
+export const typeLabel = (t: EmploymentType) => EMPLOYMENT_TYPES.find(([k]) => k === t)?.[1] ?? "Temporary";
 
 /**
  * In-memory version of the jobs query, used for the sample data when there is no
@@ -34,6 +45,10 @@ export function matches(job: Job, f: Filters, hiddenCompanies: string[] = []): b
   if (f.minPay && (!job.pay || job.pay[1] < f.minPay)) return false;
   if (f.postedWithinHours && job.postedHoursAgo > f.postedWithinHours) return false;
   if (f.noOnCall && job.onCall) return false;
+  if (f.visa === "yes" && job.visa !== "yes") return false;
+  if (f.visa === "open" && job.visa === "no") return false;
+  if (f.types.length && !f.types.includes(job.employmentType ?? "full_time")) return false;
+  if (f.noClearance && job.clearance) return false;
   if (f.q) {
     const hay = `${job.title} ${co.name} ${job.family} ${job.summary.join(" ")}`.toLowerCase();
     if (!f.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
@@ -94,7 +109,8 @@ export function parseQuery(q: string): ParsedQuery {
 
 export function describeFilters(f: Filters): string {
   return (
-    [f.q ? `"${f.q}"` : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
+    [f.q ? `"${f.q}"` : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "",
+      f.visa === "yes" ? "Sponsors visas" : f.visa === "open" ? "Visa not ruled out" : "", ...f.types.map(typeLabel), f.noClearance ? "No clearance" : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
       .filter(Boolean)
       .join(" · ") || "All tech jobs"
   );

@@ -177,6 +177,12 @@ test("non-US jobs are skipped; visa, clearance and employment type are stored", 
   await collectCompany(company, null, sql, async () => posts);
   const rows = await sql`select ats_job_id, visa_sponsorship, clearance_required, employment_type from jobs where company_id = ${company.id} and closed_at is null`;
   assert.deepEqual(rows.map((r) => ({ ...r })), [{ ats_job_id: "us1", visa_sponsorship: "no", clearance_required: true, employment_type: "full_time" }]);
+  assert.equal((await search({ visa: "open" })).total, 0, "says no sponsorship");
+  assert.equal((await search({ noClearance: true })).total, 0);
+  assert.equal((await search({ types: ["full_time"] })).total, 1);
+  assert.equal((await search({ types: ["internship"] })).total, 0);
+  const [j] = (await search()).jobs;
+  assert.deepEqual([j.visa, j.employmentType, j.clearance], ["no", "full_time", true]);
 });
 
 test("a repost keeps its first posted date; closed jobs are purged after 14 days", async () => {

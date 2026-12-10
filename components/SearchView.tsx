@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { LEVELS, SETTINGS } from "@/lib/constants";
-import { describeFilters, emptyFilters, payRange } from "@/lib/filters";
+import { describeFilters, emptyFilters, payRange, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
@@ -76,9 +76,11 @@ export function SearchView() {
     ["Startups", F.stages.includes("Startup"), () => update({ stages: F.stages.includes("Startup") ? F.stages.filter((s) => s !== "Startup") : [...F.stages, "Startup"] })],
     ["Public companies", F.stages.includes("Public"), () => update({ stages: F.stages.includes("Public") ? F.stages.filter((s) => s !== "Public") : [...F.stages, "Public"] })],
     ["No on-call", F.noOnCall, () => update({ noOnCall: !F.noOnCall })],
+    ["Sponsors visas", F.visa === "yes", () => update({ visa: F.visa === "yes" ? "" : "yes" })],
+    ["Internships", F.types.includes("internship"), () => update({ types: F.types.includes("internship") ? F.types.filter((t) => t !== "internship") : [...F.types, "internship"] })],
     ...(profile ? ([["70%+ match", F.minMatch === 70, () => update({ minMatch: F.minMatch === 70 ? 0 : 70 })]] as [string, boolean, () => void][]) : []),
   ];
-  const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length;
+  const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length + (F.visa ? 1 : 0) + F.types.length + (F.noClearance ? 1 : 0);
 
   // Removable tags that show how we read the search.
   const tags: { label: string; remove: () => void }[] = [
@@ -90,6 +92,9 @@ export function SearchView() {
     ...(F.setting ? [{ label: F.setting, remove: () => update({ setting: "" }) }] : []),
     ...F.stages.map((v) => ({ label: v, remove: () => update({ stages: F.stages.filter((x) => x !== v) }) })),
     ...(F.minPay ? [{ label: `$${F.minPay}k+`, remove: () => update({ minPay: 0 }) }] : []),
+    ...(F.visa ? [{ label: F.visa === "yes" ? "Sponsors visas" : "Visa not ruled out", remove: () => update({ visa: "" }) }] : []),
+    ...F.types.map((v) => ({ label: typeLabel(v), remove: () => update({ types: F.types.filter((x) => x !== v) }) })),
+    ...(F.noClearance ? [{ label: "No clearance", remove: () => update({ noClearance: false }) }] : []),
     ...(F.minMatch && profile ? [{ label: `${F.minMatch}%+ match`, remove: () => update({ minMatch: 0 }) }] : []),
   ];
 

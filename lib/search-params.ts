@@ -1,6 +1,6 @@
 // Filters <-> URL query string for /api/jobs. Shared by the browser and the route.
 import { emptyFilters } from "./filters";
-import type { Filters, Level, Stage, WorkSetting } from "./types";
+import type { EmploymentType, Filters, Level, Stage, VisaFilter, WorkSetting } from "./types";
 
 export type ApiSort = "new" | "pay";
 
@@ -17,6 +17,9 @@ export function toSearchParams(f: Filters, hidden: string[], sort: ApiSort, limi
   if (f.minPay) p.set("minPay", String(f.minPay));
   if (f.postedWithinHours) p.set("within", String(f.postedWithinHours));
   if (f.noOnCall) p.set("noOnCall", "1");
+  if (f.visa) p.set("visa", f.visa);
+  list("type", f.types);
+  if (f.noClearance) p.set("noClearance", "1");
   list("hidden", hidden);
   if (sort !== "new") p.set("sort", sort);
   p.set("limit", String(limit));
@@ -42,6 +45,9 @@ export function fromSearchParams(p: URLSearchParams) {
     minPay: num("minPay", 0, 2000),
     postedWithinHours: num("within", 0, 24 * 365),
     noOnCall: p.get("noOnCall") === "1",
+    visa: (["open", "yes"].includes(p.get("visa") ?? "") ? p.get("visa") : "") as VisaFilter,
+    types: list("type").filter((t) => ["full_time", "part_time", "contract", "internship", "temporary"].includes(t)) as EmploymentType[],
+    noClearance: p.get("noClearance") === "1",
   };
   return {
     filters,

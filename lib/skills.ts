@@ -40,7 +40,7 @@ export const SKILL_ALIASES: Record<string, string[]> = {
   dbt: [],
   Snowflake: [],
   BigQuery: [],
-  AWS: ["amazon web services", "ec2", "s3", "lambda"],
+  AWS: ["amazon web services", "ec2", "s3", "aws lambda"],
   GCP: ["google cloud"],
   Azure: [],
   Kubernetes: ["k8s"],
@@ -71,11 +71,17 @@ const PATTERNS = Object.entries(SKILL_ALIASES).map(([name, aliases]) => ({
   res: [name, ...aliases].map((t) => (t.length === 1 ? new RegExp(`(^|[,|/•·\\n(])\\s*${escape(t)}\\s*(?=[,|/•·\\n)])`) : finder(t))),
 }));
 
+const LANGS = "Python|Java|Rust|C\\+\\+|C#|Ruby|Scala|Kotlin|TypeScript|JavaScript|Node(?:\\.js)?|Elixir|Erlang|PHP|Swift";
+const GO_LANG = new RegExp(`\\bGo\\s*(?:,|/|\\(golang\\)|or|and)\\s*(?:${LANGS})\\b|\\b(?:${LANGS})\\s*(?:,|/|or|and)\\s*(?:\\w+\\s*,\\s*){0,4}Go\\b(?!-)|\\bGo\\s+(?:developer|engineer|services?|microservices|programming|language|code|backend)\\b|\\bin Go\\b`);
+
 export function findSkills(text: string): string[] {
   const found = new Set<string>();
   for (const p of PATTERNS) if (p.res.some((r) => r.test(text))) found.add(p.name);
   // "Go" in plain English ("go to market") causes false hits: require tech context.
-  if (found.has("Go") && !/golang|\bgo\s*(lang|\(|,|\/|developer|engineer|services?|microservices)|[,|/•·]\s*go\s*[,|/•·\n]/i.test(text)) found.delete("Go");
+  // Only count "Go" when written as the language: golang, "Go developer", or next to another language in a list.
+  if (found.has("Go") && !(/golang/i.test(text) || GO_LANG.test(text))) found.delete("Go");
+  // "Flutter" is also a company (FanDuel's parent): need mobile context.
+  if (found.has("Flutter") && !/\bdart\b|mobile|\bios\b|android|cross[- ]platform/i.test(text)) found.delete("Flutter");
   return [...found].sort((a, b) => a.localeCompare(b));
 }
 

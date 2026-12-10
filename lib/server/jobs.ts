@@ -23,7 +23,7 @@ export interface SearchResult {
   source: "db" | "sample";
 }
 
-const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby" };
+const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable", smartrecruiters: "SmartRecruiters" };
 const H = 3_600_000;
 const SEED_SLUGS = new Set(SEED_COMPANIES.map((c) => c.slug));
 
@@ -61,12 +61,23 @@ interface Row {
   last_ok_at: Date | null;
 }
 
+/** "About Acme: Acme's mission is ..." reads as the company, not the role. */
+export function isCompanyBlurb(sentence: string, company: string): boolean {
+  const first = company.toLowerCase().split(/[\s,]+/)[0] ?? "";
+  const s = sentence.toLowerCase();
+  return (
+    /^(about (us|the (company|team|role))?|who we are|our (mission|story|company)|at [\w.&' -]{2,40},? we\b|we are (a|an|the)\b|founded in)/.test(s) ||
+    /\bmission\b|\bwe('re| are) (building|on a)|\bleading provider\b|\bheadquartered\b/.test(s) ||
+    (first.length >= 3 && (s.startsWith(`about ${first}`) || new RegExp(`^${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b[^.]{0,40}\\b(is|are) (a|an|the)\\b`).test(s)))
+  );
+}
+
 function summaryOf(r: Row): string[] {
   if (r.responsibilities.length) return r.responsibilities.slice(0, 4);
   if (r.requirements.length) return r.requirements.slice(0, 3);
   // No bullet lists: use the first couple of sentences that look like the role.
-  const s = r.description.replace(/\s+/g, " ").match(/[^.!?]{40,240}[.!?]/g) ?? [];
-  return s.slice(0, 2).map((x) => x.trim());
+  const s = (r.description.replace(/\s+/g, " ").match(/[^.!?]{40,240}[.!?]/g) ?? []).map((x) => x.trim()).filter((x) => !isCompanyBlurb(x, r.company_name));
+  return s.slice(0, 2);
 }
 
 function toJob(r: Row, now = Date.now()): Job {

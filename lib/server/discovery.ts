@@ -215,7 +215,11 @@ export async function addCandidates(sql: postgres.Sql, list: Candidate[], source
 const RETRY_DAYS = Number(process.env.CANDIDATE_RETRY_DAYS ?? 30);
 /** Stop promoting new companies once the database is this big (Neon free = 1 GB). */
 const MAX_DB_MB = Number(process.env.MAX_DB_MB ?? 700);
-const VERIFY_CONCURRENCY = Number(process.env.VERIFY_CONCURRENCY ?? 6);
+const VERIFY_CONCURRENCY = Number(process.env.VERIFY_CONCURRENCY ?? 4);
+/** Pause per worker between boards, so a big batch doesn't trip the ATS's rate limits. */
+const VERIFY_PAUSE_MS = Number(process.env.VERIFY_PAUSE_MS ?? 250);
+/** Failures (not 404s) before a board is called dead. */
+const MAX_ERROR_ATTEMPTS = 4;
 
 export interface VerifySummary {
   checked: number;
@@ -226,6 +230,7 @@ export interface VerifySummary {
   remaining: number;
   dbMb: number;
   stopped?: string;
+  rateLimited?: number;
   ms: number;
 }
 
@@ -304,6 +309,7 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
   const s: VerifySummary = { checked: 0, promoted: [], fewJobs: 0, dead: 0, errors: 0, remaining: 0, dbMb: await dbSizeMb(sql), ms: 0 };
   const fetchBoard = opts.fetcher ?? ((ats: AtsName, board: string) => FETCHERS[ats](board));
   const deadline = t0 + opts.budgetMs - 30_000;
+  let pauseUntil = 0;
   let budgetLeft = opts.limit ?? 3000;
 
   const due = (n: number) => sql<CandidateRow[]>`
@@ -320,7 +326,14 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
       postings = await fetchBoard(c.ats, c.board);
     } catch (e) {
       const status = e instanceof AtsError ? e.status : null;
-      const gone = status === 404 || c.attempts >= 2;
+      if (status === 429) {
+        // Rate limited: everyone waits, and this board is tried again later without a strike.
+        s.rateLimited = (s.rateLimited ?? 0) + 1;
+        pauseUntil = Math.max(pauseUntil, Date.now() + 30_000);
+        await sql`update board_candidates set status = 'error', checked_at = now(), last_error = 'HTTP 429 (rate limited)', next_check_at = now() + interval '2 hours' where id = ${c.id}`;
+        return;
+      }
+      const gone = status === 404 || status === 410 || c.attempts + 1 >= MAX_ERROR_ATTEMPTS;
       gone ? s.dead++ : s.errors++;
       await sql`
         update board_candidates set status = ${gone ? "dead" : "error"}, attempts = attempts + 1, checked_at = now(),
@@ -374,11 +387,13 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
     let i = 0;
     const worker = async () => {
       while (i < batch.length && Date.now() < deadline && !s.stopped) {
+        if (pauseUntil > Date.now()) await sleep(pauseUntil - Date.now());
         const c = batch[i++];
         await check(c).catch(async (e) => {
           s.errors++;
-          await sql`update board_candidates set status = 'error', attempts = attempts + 1, checked_at = now(), last_error = ${String(e?.message ?? e).slice(0, 200)}, next_check_at = now() + interval '1 day' where id = ${c.id}`;
+          await sql`update board_candidates set status = 'error', attempts = attempts + 1, checked_at = now(), last_error = ${`internal: ${String(e?.message ?? e)}`.slice(0, 200)}, next_check_at = now() + interval '1 day' where id = ${c.id}`;
         });
+        await sleep(VERIFY_PAUSE_MS);
       }
     };
     await Promise.all(Array.from({ length: Math.min(VERIFY_CONCURRENCY, batch.length) }, worker));

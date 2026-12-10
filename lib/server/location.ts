@@ -37,3 +37,17 @@ export function isOpenToUs(locations: string[]): boolean {
 }
 
 export const US_ONLY = process.env.US_ONLY !== "0";
+
+// Values some ATS setups leave in the location field: "N/A", "PERM - N/A", "Location Place Holder", "TBD".
+const PLACEHOLDER = /^\s*(?:[a-z]+\s*-\s*)?(?:n\/?a|none|tbd|tba|location\s*place\s*-?\s*holder|placeholder|various|multiple locations?|see (?:description|below)|-+)\s*$/i;
+
+/**
+ * Locations to store and show: placeholders dropped, duplicates removed, and (US-only)
+ * US locations first, so "Remote - Canada +2" shows as "Remote - US +2".
+ */
+export function cleanLocations(locations: string[], usFirst = US_ONLY): string[] {
+  const seen = new Set<string>();
+  const out = locations.map((l) => l.trim()).filter((l) => l && !PLACEHOLDER.test(l) && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()));
+  if (!usFirst) return out;
+  return [...out.filter(isUsLocation), ...out.filter((l) => !isUsLocation(l))];
+}

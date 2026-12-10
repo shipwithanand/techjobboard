@@ -9,6 +9,7 @@ export interface Health {
   totals: { companies: number; active: number; open_jobs: number };
   tiers: { tier: string; companies: number; jobs: number }[];
   candidates: { status: string; n: number }[];
+  candidateErrors: { ats: string; err: string; n: number }[];
   dbMb: number;
 }
 
@@ -16,11 +17,11 @@ export async function getHealth(): Promise<Health | null> {
   if (!hasDb()) return null;
   const sql = await readyDb();
   try {
-    const [runs, failing, drops, [stale], [totals], tiers, candidates, [size]] = await Promise.all([
+    const [runs, failing, drops, [stale], [totals], tiers, candidates, candidateErrors, [size]] = await Promise.all([
       sql`select id, trigger, started_at, finished_at, companies_ok, companies_failed, jobs_seen, jobs_new, jobs_closed, remaining
           from collect_runs order by id desc limit 15`,
       sql`select slug, name, ats, board, active, consecutive_failures, last_error, last_ok_at from companies
-          where consecutive_failures > 0 or not active or last_error is not null order by active desc, consecutive_failures desc, slug`,
+          where (consecutive_failures > 0 or not active or last_error is not null) and not (source = 'discovered' and not active and consecutive_failures = 0) order by active desc, consecutive_failures desc, slug`,
       // Tech jobs fell by half or more between a company's last two good checks.
       sql`select c.slug, c.name, x.before, x.after from (
             select company_id, tech_jobs as after, lag(tech_jobs) over (partition by company_id order by checked_at) as before,
@@ -33,11 +34,14 @@ export async function getHealth(): Promise<Health | null> {
       sql`select coalesce(tier, 'not checked') as tier, count(*)::int as companies, coalesce(sum(open_jobs), 0)::int as jobs
           from companies where active group by 1 order by 1`,
       sql`select status, count(*)::int as n from board_candidates group by 1 order by 2 desc`,
+      // Why candidate boards failed, grouped (numbers stripped so "HTTP 429" and "HTTP 503" stay apart but ids merge).
+      sql`select ats, regexp_replace(left(coalesce(last_error, '?'), 80), '[0-9]{5,}', '#', 'g') as err, count(*)::int as n
+          from board_candidates where status = 'error' group by 1, 2 order by 3 desc limit 10`,
       sql`select round(pg_database_size(current_database()) / 1048576.0)::int as mb`,
     ]);
-    return { runs, failing, drops, stale: stale.n, totals, tiers, candidates, dbMb: size.mb } as unknown as Health;
+    return { runs, failing, drops, stale: stale.n, totals, tiers, candidates, candidateErrors, dbMb: size.mb } as unknown as Health;
   } catch (e) {
-    if ((e as { code?: string }).code === "42P01") return { runs: [], failing: [], drops: [], stale: 0, totals: { companies: 0, active: 0, open_jobs: 0 }, tiers: [], candidates: [], dbMb: 0 };
+    if ((e as { code?: string }).code === "42P01") return { runs: [], failing: [], drops: [], stale: 0, totals: { companies: 0, active: 0, open_jobs: 0 }, tiers: [], candidates: [], candidateErrors: [], dbMb: 0 };
     throw e;
   }
 }

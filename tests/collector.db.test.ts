@@ -256,3 +256,12 @@ test("discovered companies need software to be a real share of their jobs", asyn
   const [on] = await sql`select active from companies where id = ${car.id}`;
   assert.equal(on.active, true);
 });
+
+test("rate-limited candidates are retried later without a strike", async () => {
+  await addCandidates(sql, [{ ats: "greenhouse", board: "busyco" }], "test");
+  const { AtsError } = await import("../lib/server/ats/types");
+  const s = await runVerifier({ sql, budgetMs: 60_000, fetcher: async () => { throw new AtsError("HTTP 429 from boards-api.greenhouse.io", 429); } });
+  assert.equal(s.rateLimited, 1);
+  const [c] = await sql`select status, attempts, next_check_at > now() + interval '1 hour' as later from board_candidates where board = 'busyco'`;
+  assert.deepEqual({ ...c }, { status: "error", attempts: 0, later: true });
+});

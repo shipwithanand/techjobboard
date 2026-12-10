@@ -28,7 +28,7 @@ async function main() {
     log(`${arg}: ${list.length} boards, ${await addCandidates(sql, list, source)} new`);
   } else if (cmd === "verify") {
     const s = await runVerifier({ budgetMs: Number(process.env.VERIFY_BUDGET_MINUTES ?? 20) * 60_000, limit: Number(process.env.VERIFY_LIMIT ?? 3000) });
-    log(`checked ${s.checked}: ${s.promoted.length} went live, ${s.fewJobs} too few US tech jobs, ${s.dead} dead, ${s.errors} errors; ${s.remaining} still due; db ${s.dbMb} MB${s.stopped ? `; stopped: ${s.stopped}` : ""}`);
+    log(`checked ${s.checked}: ${s.promoted.length} went live, ${s.fewJobs} too few US tech jobs, ${s.dead} dead, ${s.errors} errors, ${s.rateLimited ?? 0} rate-limited; ${s.remaining} still due; db ${s.dbMb} MB${s.stopped ? `; stopped: ${s.stopped}` : ""}`);
     if (s.promoted.length) log(`live now: ${s.promoted.join(", ")}`);
   } else {
     throw new Error("usage: npm run discover -- crawl | verify | import file.csv");

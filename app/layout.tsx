@@ -4,6 +4,7 @@ import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { Header } from "@/components/Header";
 import { InlineScript } from "@/components/InlineScript";
 import { Toast } from "@/components/Toast";
+import { Feedback } from "@/components/Feedback";
 import { StoreProvider } from "@/lib/store";
 import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Header />
           <main className="wrap">{children}</main>
           <Toast />
+          <Feedback />
         </StoreProvider>
       </body>
     </html>

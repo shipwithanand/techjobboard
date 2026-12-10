@@ -152,4 +152,21 @@ create table if not exists board_candidates (
 );
 create unique index if not exists board_candidates_key on board_candidates (ats, lower(board));
 create index if not exists board_candidates_due on board_candidates (status, next_check_at);
+
+-- Feedback and suggestions from the site's "Feedback" button. Read them in the Neon SQL editor:
+--   select created_at, kind, message, email, page from feedback order by created_at desc limit 50;
+create table if not exists feedback (
+  id          bigserial primary key,
+  kind        text not null check (kind in ('idea', 'problem', 'other')),
+  message     text not null,
+  email       text,                                   -- only if they want a reply
+  user_id     text,                                   -- set when signed in
+  page        text,                                   -- path + query they were on
+  user_agent  text,
+  ip_hash     text,                                   -- salted hash, only for rate limiting
+  status      text not null default 'new' check (status in ('new', 'done')),
+  created_at  timestamptz not null default now()
+);
+create index if not exists feedback_recent on feedback (created_at desc);
+create index if not exists feedback_ip on feedback (ip_hash, created_at);
 `;

@@ -46,10 +46,10 @@ test("Workday US filter", () => {
   // Cisco / Capital One / PayPal styles.
   assert.deepEqual(
     usFacet([{ facetParameter: "locationMainGroup", values: [{ facetParameter: "locations", values: [
-      { descriptor: "Allen, Texas, US", id: "1" }, { descriptor: "Albany, NY", id: "2" }, { descriptor: "Arizona, United States of America (Virtual)", id: "3" },
+      { descriptor: "Allen, Texas, US", id: "1" }, { descriptor: "Albany, NY", id: "2" }, { descriptor: "US, New Mexico, Albuquerque", id: "7" }, { descriptor: "Arizona, United States of America (Virtual)", id: "3" },
       { descriptor: "Adelaide, Australia", id: "4" }, { descriptor: "San Jose, Costa Rica", id: "5" }, { descriptor: "Brandenburg, Germany (Virtual)", id: "6" },
     ] }] }]),
-    { locations: ["1", "2", "3"] },
+    { locations: ["1", "2", "7", "3"] },
   );
   assert.equal(usFacet([{ facetParameter: "jobFamilyGroup", values: [{ descriptor: "Engineering", id: "e" }] }]), null);
 });

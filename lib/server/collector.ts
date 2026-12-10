@@ -14,6 +14,11 @@ import { SCHEMA_SQL } from "./schema";
 const HOT_MINUTES = Number(process.env.RECHECK_MINUTES ?? 90);
 const WARM_MINUTES = Number(process.env.WARM_RECHECK_MINUTES ?? 690);
 const COLD_MINUTES = Number(process.env.COLD_RECHECK_MINUTES ?? 7 * 1440 - 60);
+/**
+ * Workday lists 20 jobs per request, so a big employer costs 50-150 requests a visit.
+ * Visit those at most every ~6 hours (every third run) to stay polite.
+ */
+const WORKDAY_MIN_MINUTES = Number(process.env.WORKDAY_RECHECK_MINUTES ?? 330);
 /** Open tech jobs a company needs for each tier. Also the bar to go live from board_candidates. */
 export const HOT_JOBS = 20;
 export const MIN_TECH_JOBS = Number(process.env.MIN_TECH_JOBS ?? 3);
@@ -313,7 +318,9 @@ export async function collectCompany(
       update companies set last_checked_at = now(), last_ok_at = now(), consecutive_failures = 0, last_error = null,
         feed_jobs = ${feedSize}, open_jobs = x.n,
         tier = case when x.n >= ${HOT_JOBS}::int then 'hot' when x.n >= ${MIN_TECH_JOBS}::int then 'warm' else 'cold' end,
-        next_check_at = now() + case when x.n >= ${HOT_JOBS}::int then ${HOT_MINUTES}::int when x.n >= ${MIN_TECH_JOBS}::int then ${WARM_MINUTES}::int else ${COLD_MINUTES}::int end * interval '1 minute'
+        next_check_at = now() + greatest(
+          case when x.n >= ${HOT_JOBS}::int then ${HOT_MINUTES}::int when x.n >= ${MIN_TECH_JOBS}::int then ${WARM_MINUTES}::int else ${COLD_MINUTES}::int end,
+          ${c.ats === "workday" ? WORKDAY_MIN_MINUTES : 0}::int) * interval '1 minute'
       from (select count(*)::int as n from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null) x
       where id = ${c.id}`;
 

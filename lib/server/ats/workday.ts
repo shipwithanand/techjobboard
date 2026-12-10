@@ -202,7 +202,7 @@ export interface WdDetail {
 
 const US_NAME = /^(united states( of america)?|usa|u\.s\.a?\.?|us)$/i;
 // City names shared with other countries ("San Jose, Costa Rica", "Cambridge, United Kingdom").
-const NON_US = /\b(india|china|canada|mexico|costa rica|brazil|argentina|colombia|chile|peru|united kingdom|uk|england|scotland|ireland|germany|france|spain|portugal|italy|netherlands|belgium|switzerland|austria|poland|czech\w*|romania|hungary|sweden|norway|denmark|finland|israel|united arab emirates|uae|saudi arabia|egypt|south africa|nigeria|kenya|japan|korea|taiwan|singapore|malaysia|philippines|vietnam|thailand|indonesia|australia|new zealand|hong kong)\b/i;
+const NON_US = /\b(india|china|canada|(?<!new )mexico|costa rica|brazil|argentina|colombia|chile|peru|united kingdom|uk|(?<!new )england|scotland|ireland|germany|france|spain|portugal|italy|netherlands|belgium|switzerland|austria|poland|czech\w*|romania|hungary|sweden|norway|denmark|finland|israel|united arab emirates|uae|saudi arabia|egypt|south africa|nigeria|kenya|japan|korea|taiwan|singapore|malaysia|philippines|vietnam|thailand|indonesia|australia|new zealand|hong kong)\b/i;
 
 /** A location filter value that names a US place: "Austin, Texas, US", "Albany, NY", "Arizona, United States of America (Virtual)". */
 export const isUsFacetValue = (d: string) => isUsLocation(d) && !NON_US.test(d);
@@ -251,20 +251,28 @@ export async function listWorkday(board: string, usOnly = US_ONLY): Promise<{ it
   let page = first;
   let applied: Record<string, string[]> = {};
   if (facets) {
-    applied = facets;
-    page = (await wdFetch(url, { method: "POST", body: { appliedFacets: applied, limit: PAGE, offset: 0, searchText: "" } })) as WdListPage;
+    try {
+      page = (await wdFetch(url, { method: "POST", body: { appliedFacets: facets, limit: PAGE, offset: 0, searchText: "" } })) as WdListPage;
+      applied = facets;
+    } catch (e) {
+      // Some sites refuse a filter with hundreds of city values (RTX: 392): read everything instead.
+      if (!(e instanceof AtsError) || e.status == null || e.status < 400 || e.status >= 500 || e.status === 429) throw e;
+    }
   }
-  // total is only sent with the first page.
-  const total = Math.min(page.total ?? 0, MAX_LIST);
-  const truncated = (page.total ?? 0) > MAX_LIST;
+  // total is only sent with the first page, and some sites cap it at 2000 however many there
+  // are: past that, keep paging until a short page.
+  const total = page.total ?? 0;
   const items = [...(page.jobPostings ?? [])];
-  for (let offset = PAGE; offset < total; offset += PAGE) {
+  let offset = PAGE;
+  let lastFull = (page.jobPostings ?? []).length === PAGE;
+  for (; lastFull && offset < MAX_LIST && (offset < total || total >= 2000); offset += PAGE) {
     const p = (await wdFetch(url, { method: "POST", body: { appliedFacets: applied, limit: PAGE, offset, searchText: "" } })) as WdListPage;
     const got = p.jobPostings ?? [];
     items.push(...got);
-    if (got.length < PAGE) break;
+    lastFull = got.length === PAGE;
   }
-  return { items, usFiltered: !!facets, truncated };
+  const truncated = lastFull && offset >= MAX_LIST;
+  return { items, usFiltered: Object.keys(applied).length > 0, truncated };
 }
 
 const MULTI = /^\d+\s+locations?$/i;

@@ -201,6 +201,11 @@ export interface WdDetail {
 }
 
 const US_NAME = /^(united states( of america)?|usa|u\.s\.a?\.?|us)$/i;
+// City names shared with other countries ("San Jose, Costa Rica", "Cambridge, United Kingdom").
+const NON_US = /\b(india|china|canada|mexico|costa rica|brazil|argentina|colombia|chile|peru|united kingdom|uk|england|scotland|ireland|germany|france|spain|portugal|italy|netherlands|belgium|switzerland|austria|poland|czech\w*|romania|hungary|sweden|norway|denmark|finland|israel|united arab emirates|uae|saudi arabia|egypt|south africa|nigeria|kenya|japan|korea|taiwan|singapore|malaysia|philippines|vietnam|thailand|indonesia|australia|new zealand|hong kong)\b/i;
+
+/** A location filter value that names a US place: "Austin, Texas, US", "Albany, NY", "Arizona, United States of America (Virtual)". */
+export const isUsFacetValue = (d: string) => isUsLocation(d) && !NON_US.test(d);
 
 /**
  * The facet filter for US jobs. Sites name it differently: a country list
@@ -222,7 +227,7 @@ export function usFacet(facets: WdFacet[] | undefined): Record<string, string[]>
   const byParam = new Map<string, WdFacetValue[]>();
   for (const x of flat) if (/locat|country|region/i.test(x.param)) byParam.set(x.param, [...(byParam.get(x.param) ?? []), x.v]);
   for (const [param, vals] of byParam) {
-    const us = vals.filter((v) => /^(US|USA|United States)\b/.test(v.descriptor ?? ""));
+    const us = vals.filter((v) => isUsFacetValue(v.descriptor ?? ""));
     if (us.length && us.length < vals.length) return { [param]: us.map((v) => v.id!) };
   }
   return null;

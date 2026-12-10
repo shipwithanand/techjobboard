@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { emptyFilters, parseQuery } from "./filters";
 import { FEATURES } from "./features";
 import { ruleMatcher } from "./match";
+import { readLastSearch, saveLastSearch, searchFromUrl } from "./search-url";
 import type { Alert, AlertFrequency, Filters, Job, MatchResult, Profile, SavedJob, TrackerStage } from "./types";
 
 // v2: job ids now come from the database, so saved ids from the sample-data version are dropped.
@@ -103,8 +104,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     } catch {}
     setData(next);
+    // Start from the search in the address (a shared link or bookmark), else from this browser's last search.
+    const fromUrl = location.pathname === "/search" ? searchFromUrl(new URLSearchParams(location.search)) : null;
+    const start = fromUrl ?? readLastSearch();
+    if (start) {
+      setQuery(start.query || start.filters.q);
+      setFilters(start.filters);
+      setSort(start.sort === "new" ? null : start.sort);
+    }
     setHydrated(true);
   }, []);
+
+  // Remember the search and sort for next time.
+  useEffect(() => {
+    if (hydrated) saveLastSearch({ query, filters, sort: sortChoice ?? "new" });
+  }, [hydrated, query, filters, sortChoice]);
 
   useEffect(() => {
     if (!hydrated) return;

@@ -56,7 +56,8 @@ export function mapAshby(j: AshbyJob): Posting {
     department: j.team ?? j.department ?? null,
     workplace: WORKPLACE[wt] ?? (j.isRemote ? "Remote" : null),
     postedAt: toDate(j.publishedAt),
-    applyUrl: j.jobUrl,
+    applyUrl: j.applyUrl ?? `${j.jobUrl.replace(/\/$/, "")}/application`,
+    postingUrl: j.jobUrl,
     pay: ashbyPay(j),
     employmentType: j.employmentType ?? null,
   };

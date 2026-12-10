@@ -13,7 +13,10 @@ export interface Posting {
   /** When the ATS says so directly. */
   workplace: WorkSetting | null;
   postedAt: Date | null;
+  /** Straight to the application form when the ATS lets us; otherwise the posting page. */
   applyUrl: string;
+  /** The job's own page (description + apply button), often on the company's site. */
+  postingUrl: string;
   /** Yearly USD band in thousands, when the ATS gives it as data. */
   pay: [number, number] | null;
   employmentType: string | null;

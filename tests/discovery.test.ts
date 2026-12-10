@@ -77,7 +77,8 @@ test("Workable postings", async () => {
   assert.ok(isUsLocation(flat.locations[0]));
   const nested = mapWorkable({ title: "SRE", shortcode: "X", location: { location_str: "Belgrade, Serbia", workplace_type: "on_site" }, locations: [{ city: "Belgrade", country_name: "Serbia" }] }, "acme");
   assert.equal(nested.workplace, "Onsite");
-  assert.equal(nested.applyUrl, "https://apply.workable.com/acme/j/X/");
+  assert.equal(nested.applyUrl, "https://apply.workable.com/acme/j/X/apply/");
+  assert.equal(nested.postingUrl, "https://apply.workable.com/acme/j/X/");
   assert.ok(nested.locations.includes("Belgrade, Serbia"));
 });
 
@@ -92,13 +93,15 @@ test("SmartRecruiters postings", async () => {
       typeOfEmployment: { id: "permanent", label: "Full-time" },
       jobAd: { sections: { jobDescription: { title: "Job Description", text: "<p>Build APIs</p>" }, qualifications: { title: "Qualifications", text: "<ul><li>Go</li></ul>" } } },
       postingUrl: "https://jobs.smartrecruiters.com/Acme/744-software-engineer",
+      applyUrl: "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/744?dcr_ci=Acme",
     },
     "Acme",
   );
   assert.deepEqual(p.locations, ["Austin, TX, USA"]);
   assert.equal(p.workplace, "Hybrid");
   assert.match(p.html, /Build APIs[\s\S]*Go/);
-  assert.equal(p.applyUrl, "https://jobs.smartrecruiters.com/Acme/744-software-engineer");
+  assert.equal(p.applyUrl, "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/744?dcr_ci=Acme");
+  assert.equal(p.postingUrl, "https://jobs.smartrecruiters.com/Acme/744-software-engineer");
   assert.equal(p.employmentType, "Full-time");
 });
 

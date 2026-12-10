@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { LEVELS, SETTINGS } from "@/lib/constants";
-import { describeFilters, emptyFilters, payRange, typeLabel } from "@/lib/filters";
+import { describeFilters, emptyFilters, payRange, postedLabel, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
+import { searchQueryString } from "@/lib/search-url";
 import { useStore } from "@/lib/store";
 import type { Filters, Job, Level, WorkSetting } from "@/lib/types";
 import { FiltersPanel } from "./FiltersPanel";
@@ -23,6 +24,14 @@ export function SearchView() {
   const [text, setText] = useState(query);
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useState<"cards" | "list">("cards");
+  // The box shows the current search, also when it was restored from a link or the last visit.
+  useEffect(() => setText(query), [query]);
+  // Keep the address in step with the search, so it can be bookmarked or shared.
+  useEffect(() => {
+    if (!hydrated) return;
+    const qs = searchQueryString(F, sort);
+    if (qs !== location.search.replace(/^\?/, "")) history.replaceState(history.state, "", qs ? `/search?${qs}` : "/search");
+  }, [F, sort, hydrated]);
   // Remember Cards vs List between visits.
   useEffect(() => {
     if (localStorage.getItem("tjb-view") === "list") setView("list");
@@ -79,7 +88,7 @@ export function SearchView() {
     ["Internships", F.types.includes("internship"), () => update({ types: F.types.includes("internship") ? F.types.filter((t) => t !== "internship") : [...F.types, "internship"] })],
     ...(profile ? ([["70%+ match", F.minMatch === 70, () => update({ minMatch: F.minMatch === 70 ? 0 : 70 })]] as [string, boolean, () => void][]) : []),
   ];
-  const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length + (F.visa ? 1 : 0) + F.types.length + (F.noClearance ? 1 : 0);
+  const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length + (F.visa ? 1 : 0) + F.types.length + (F.noClearance ? 1 : 0) + (F.postedWithinHours ? 1 : 0);
 
   // Removable tags that show how we read the search.
   const tags: { label: string; remove: () => void }[] = [
@@ -91,6 +100,7 @@ export function SearchView() {
     ...(F.setting ? [{ label: F.setting, remove: () => update({ setting: "" }) }] : []),
     ...F.stages.map((v) => ({ label: v, remove: () => update({ stages: F.stages.filter((x) => x !== v) }) })),
     ...(F.minPay ? [{ label: `$${F.minPay}k+`, remove: () => update({ minPay: 0 }) }] : []),
+    ...(F.postedWithinHours ? [{ label: postedLabel(F.postedWithinHours), remove: () => update({ postedWithinHours: 0 }) }] : []),
     ...(F.visa ? [{ label: F.visa === "yes" ? "Sponsors visas" : "Visa not ruled out", remove: () => update({ visa: "" }) }] : []),
     ...F.types.map((v) => ({ label: typeLabel(v), remove: () => update({ types: F.types.filter((x) => x !== v) }) })),
     ...(F.noClearance ? [{ label: "No clearance", remove: () => update({ noClearance: false }) }] : []),
@@ -182,7 +192,7 @@ export function SearchView() {
               </span>
             ))}
             <button className="lnk" onClick={saveAlert}>Save as alert</button>
-            <button className="lnk" onClick={clear}>Clear</button>
+            <button className="lnk" onClick={clear}>Clear filters</button>
           </>
         )}
       </div>
@@ -247,7 +257,10 @@ export function SearchView() {
           <div className="empty">
             <b style={{ fontSize: "1.125rem" }}>No jobs match yet</b>
             <p className="c">Try removing a filter, or save this search and we&apos;ll tell you when one appears.</p>
-            <button className="btn sm" onClick={saveAlert}>Save as alert</button>
+            <div className="acts" style={{ justifyContent: "center" }}>
+              {tags.length > 0 && <button className="btn sm p" onClick={clear}>Clear filters</button>}
+              <button className="btn sm" onClick={saveAlert}>Save as alert</button>
+            </div>
           </div>
         )}
       </div>

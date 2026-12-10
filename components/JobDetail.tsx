@@ -74,7 +74,14 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
       {job.summary.length > 0 && <section className="box">
         <h3>What you&apos;d do</h3>
         <ul>{job.summary.map((x) => <li key={x}>{x}</li>)}</ul>
-        <p className="hint" style={{ margin: "8px 0 0" }}>From the posting. The full description is on the company&apos;s site.</p>
+        <p className="hint" style={{ margin: "8px 0 0" }}>
+          From the posting.{" "}
+          {job.postingUrl ? (
+            <a className="lnk" style={{ padding: 0 }} href={job.postingUrl} target="_blank" rel="noopener noreferrer">Read the full posting ↗</a>
+          ) : (
+            <>The full description is on the company&apos;s site.</>
+          )}
+        </p>
       </section>}
 
       <section className="box">

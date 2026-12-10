@@ -229,6 +229,7 @@ export async function collectCompany(
         requirements: j.requirements,
         description: j.description,
         apply_url: j.applyUrl,
+        posting_url: j.postingUrl,
         posted_at: j.postedAt,
         dedupe_key: j.dedupeKey,
         visa_sponsorship: j.visaSponsorship,
@@ -247,7 +248,7 @@ export async function collectCompany(
             department = excluded.department, pay_min = excluded.pay_min, pay_max = excluded.pay_max,
             skills_must = excluded.skills_must, skills_nice = excluded.skills_nice, skills = excluded.skills,
             on_call = excluded.on_call, responsibilities = excluded.responsibilities, requirements = excluded.requirements,
-            description = excluded.description, apply_url = excluded.apply_url, dedupe_key = excluded.dedupe_key,
+            description = excluded.description, apply_url = excluded.apply_url, posting_url = excluded.posting_url, dedupe_key = excluded.dedupe_key,
             visa_sponsorship = excluded.visa_sponsorship, employment_type = excluded.employment_type,
             clearance_required = excluded.clearance_required,
             content_hash = excluded.content_hash, updated_at = now(), closed_at = null
@@ -285,7 +286,7 @@ export async function collectCompany(
       where j.id = d.id and j.duplicate_of is distinct from d.keep`;
 
     if (!c.domain) {
-      const domain = domainFromLinks(postings.map((p) => p.applyUrl)) ?? domainFromText(postings.map((p) => p.html), c.name, c.board);
+      const domain = domainFromLinks(postings.map((p) => p.postingUrl)) ?? domainFromText(postings.map((p) => p.html), c.name, c.board);
       if (domain) await tx`update companies set domain = ${domain} where id = ${c.id} and domain is null`;
     }
 

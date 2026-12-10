@@ -24,6 +24,9 @@ export const EMPLOYMENT_TYPES: [EmploymentType, string][] = [
   ["internship", "Internship"],
   ["part_time", "Part-time"],
 ];
+/** "Posted within" as words, e.g. 720 -> "Last 30 days". */
+export const postedLabel = (h: number) =>
+  !h ? "" : h === 24 ? "Posted today" : h === 168 ? "This week" : h % 24 === 0 ? `Last ${h / 24} days` : `Last ${h} hours`;
 export const typeLabel = (t: EmploymentType) => EMPLOYMENT_TYPES.find(([k]) => k === t)?.[1] ?? "Temporary";
 
 /**
@@ -107,7 +110,7 @@ export function parseQuery(q: string): ParsedQuery {
 
 export function describeFilters(f: Filters): string {
   return (
-    [f.q ? `"${f.q}"` : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "",
+    [f.q ? `"${f.q}"` : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
       f.visa === "yes" ? "Sponsors visas" : f.visa === "open" ? "Visa not ruled out" : "", ...f.types.map(typeLabel), f.noClearance ? "No clearance" : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
       .filter(Boolean)
       .join(" · ") || "All tech jobs"

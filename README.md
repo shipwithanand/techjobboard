@@ -22,7 +22,7 @@ GitHub Actions "Collect jobs" (every 2 h) ── npm run collect  (falls back to
                                    │  lease in Postgres: never two runs at once
                                    │  picks companies whose next_check_at is due, 6 at a time, 35 min budget
                                    ▼
-              Greenhouse / Lever / Ashby / Workable / SmartRecruiters public APIs(lib/server/ats/*)
+              Greenhouse / Lever / Ashby / Workable / SmartRecruiters / Workday public APIs (lib/server/ats/*)
                                    ▼
    normalize (lib/server/normalize.ts, classify.ts, text.ts, location.ts)
      title, family, level, years, Remote/Hybrid/Onsite, location, USD pay, must/nice skills,

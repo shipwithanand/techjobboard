@@ -1,8 +1,8 @@
 // The collector: fetch each company's board, normalize, upsert, close what's
 // gone, mark reposts, and log how it went. Called by /api/cron/collect.
 import type postgres from "postgres";
-import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
-import { SEED_COMPANIES, seedDomain } from "./companies";
+import { AtsError, FETCHERS, type AtsName, type FetchContext, type Posting } from "./ats";
+import { SEED_CANDIDATES, SEED_COMPANIES, seedDomain } from "./companies";
 import { db } from "./db";
 import { normalize, type NormalizedJob } from "./normalize";
 import { SCHEMA_SQL } from "./schema";
@@ -63,6 +63,11 @@ export function ensureSetup(sql: postgres.Sql = db()): Promise<void> {
         ats = excluded.ats, board = excluded.board,
         active = case when companies.ats = excluded.ats and companies.board = excluded.board then companies.active else true end
     `;
+    // Hand-picked boards that still have to pass the verifier (see SEED_CANDIDATES).
+    if (SEED_CANDIDATES.length) {
+      const cands = SEED_CANDIDATES.map((c) => ({ ats: c.ats, board: c.board, name: c.name, source: "seed-list" }));
+      await sql`insert into board_candidates ${sql(cands, "ats", "board", "name", "source")} on conflict (ats, lower(board)) do nothing`;
+    }
   })().catch((e) => {
     setupDone = null;
     throw e;
@@ -157,7 +162,7 @@ export async function collectCompany(
   c: CompanyRow,
   runId: number | null,
   sql: postgres.Sql = db(),
-  fetcher?: (board: string) => Promise<Posting[]>,
+  fetcher?: (board: string, ctx?: FetchContext) => Promise<Posting[]>,
   opts: { refresh?: boolean } = {},
 ): Promise<CompanyResult> {
   const refresh = !!opts.refresh;
@@ -165,14 +170,19 @@ export async function collectCompany(
   const res: CompanyResult = { slug: c.slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 };
   let postings: Posting[];
   try {
-    postings = await (fetcher ?? FETCHERS[c.ats])(c.board);
+    // Fetchers that read one page per job (Workday) skip the jobs we already hold.
+    const known = c.ats === "workday" && !refresh
+      ? new Set((await sql`select ats_job_id from jobs where company_id = ${c.id} and closed_at is null`).map((r) => r.ats_job_id as string))
+      : undefined;
+    postings = await (fetcher ?? FETCHERS[c.ats])(c.board, { known });
     res.status = 200;
   } catch (e) {
     res.status = e instanceof AtsError ? e.status : null;
     res.error = (e as Error).message.slice(0, 300);
     res.ms = Date.now() - t0;
     const failures = c.consecutive_failures + 1;
-    const deactivate = res.status === 404 && failures >= MAX_NOT_FOUND;
+    // A site whose robots.txt asks bots to stay out is switched off at once.
+    const deactivate = (res.status === 404 && failures >= MAX_NOT_FOUND) || /robots\.txt disallows/.test(res.error);
     await sql`
       update companies set last_checked_at = now(), consecutive_failures = ${failures}, last_error = ${res.error},
         active = ${!deactivate},
@@ -183,17 +193,25 @@ export async function collectCompany(
     return res;
   }
 
-  res.feed = postings.length;
+  // Fetchers that drop non-tech postings before returning (Workday) say how big the feed was.
+  const feedSize = (postings as { feedSize?: number }).feedSize ?? postings.length;
+  res.feed = feedSize;
   const now = new Date();
   const jobs: NormalizedJob[] = [];
   const seenIds = new Set<string>();
+  // Still open and stored already (the fetcher didn't re-read them): left as they are.
+  const unchangedIds: string[] = [];
   for (const p of postings) {
     if (seenIds.has(p.atsJobId)) continue;
     seenIds.add(p.atsJobId);
+    if (p.unchanged) {
+      unchangedIds.push(p.atsJobId);
+      continue;
+    }
     const j = normalize(p, c.slug, now, { strict: !!c.strict_titles });
     if (j) jobs.push(j);
   }
-  res.tech = jobs.length;
+  res.tech = jobs.length + unchangedIds.length;
 
   // An empty feed for a company that had jobs is more often an API hiccup than a hiring freeze.
   // Wait for a second empty result before closing everything.
@@ -259,7 +277,7 @@ export async function collectCompany(
     }
 
     // Anything we hold as open that wasn't in this feed is gone: close it now.
-    const ids = jobs.map((j) => j.atsJobId);
+    const ids = [...jobs.map((j) => j.atsJobId), ...unchangedIds];
     const closed = await tx`
       update jobs set closed_at = now()
       where company_id = ${c.id} and closed_at is null and not (ats_job_id = any(${ids}::text[]))
@@ -293,22 +311,22 @@ export async function collectCompany(
     // Tier sets when we look again: big boards every run, small ones less often.
     await tx`
       update companies set last_checked_at = now(), last_ok_at = now(), consecutive_failures = 0, last_error = null,
-        feed_jobs = ${postings.length}, open_jobs = x.n,
+        feed_jobs = ${feedSize}, open_jobs = x.n,
         tier = case when x.n >= ${HOT_JOBS}::int then 'hot' when x.n >= ${MIN_TECH_JOBS}::int then 'warm' else 'cold' end,
         next_check_at = now() + case when x.n >= ${HOT_JOBS}::int then ${HOT_MINUTES}::int when x.n >= ${MIN_TECH_JOBS}::int then ${WARM_MINUTES}::int else ${COLD_MINUTES}::int end * interval '1 minute'
       from (select count(*)::int as n from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null) x
       where id = ${c.id}`;
 
     // Discovered companies are re-judged on every check (seed companies were picked by hand).
-    if (c.source === "discovered" && postings.length > 0) {
-      if (!c.strict_titles && needsStrictTitles(res.tech, postings.length)) {
+    if (c.source === "discovered" && feedSize > 0) {
+      if (!c.strict_titles && needsStrictTitles(res.tech, feedSize)) {
         await tx`update companies set strict_titles = true where id = ${c.id}`;
       }
-      if (!isTechEmployer(res.tech, postings.length)) {
-        res.warning = `not a tech employer (${res.tech} of ${postings.length} jobs): switched off`;
+      if (!isTechEmployer(res.tech, feedSize)) {
+        res.warning = `not a tech employer (${res.tech} of ${feedSize} jobs): switched off`;
         await tx`update companies set active = false where id = ${c.id}`;
         await tx`
-          update board_candidates set status = 'few_jobs', feed_jobs = ${postings.length}, tech_jobs = ${res.tech},
+          update board_candidates set status = 'few_jobs', feed_jobs = ${feedSize}, tech_jobs = ${res.tech},
             checked_at = now(), next_check_at = now() + interval '30 days'
           where ats = ${c.ats} and lower(board) = lower(${c.board})`;
       }

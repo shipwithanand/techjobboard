@@ -41,7 +41,7 @@ const MAX_DESCRIPTION = 20_000;
  * Part of every job's content hash. Bump it after changing what normalize() reads,
  * and the next collector run rewrites every open job with the new fields.
  */
-export const NORMALIZE_VERSION = 6;
+export const NORMALIZE_VERSION = 7;
 
 export const normTitle = (t: string) =>
   t
@@ -78,7 +78,7 @@ export function normalize(raw: Posting, companySlug: string, now = new Date(), o
   const must = findSkills(`${p.title}\n${restText}`);
   const nice = findSkills(prefText).filter((s) => !must.includes(s));
 
-  const pay = p.pay ?? readPay(text);
+  const pay = p.pay ?? readPay(text, p.locations);
   const posted = p.postedAt && p.postedAt.getTime() <= now.getTime() + 3_600_000 ? p.postedAt : now;
   const location = displayLocation(p.locations, setting);
   // Responsibilities feed the job's summary; fall back to the first paragraph-ish bullets.

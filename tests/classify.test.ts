@@ -121,9 +121,60 @@ test("pay from text", () => {
   assert.equal(readPay("We raised $100M"), null);
 });
 
+// Real postings that listed several bands (Dec 2026).
+test("pay: base over OTE", () => {
+  // Fivetran
+  assert.deepEqual(readPay("Pay Range$151,351—$189,189 USDOTE (On Target Earning)$302,702—$378,378 USD Perks and Benefits"), [151, 189]);
+  // Braze
+  assert.deepEqual(readPay("the pay range for this position at the start of employment is expected to be between $123,000 and $184,000/year with an expected On Target Earnings (OTE) between $312,000 and $362,000/year"), [123, 184]);
+  // Asana: OTE first, then base
+  assert.deepEqual(readPay("For this role, the On-Target Earnings (OTE) range is $290,000 - $330,000. The total OTE includes a base salary range of $203,000 -$231,000 and performance-based sales incentive pay"), [203, 231]);
+  // Nextdoor
+  assert.deepEqual(readPay("The budgeted OTE inclusive of base + commission is in the range of $110,000 - $135,000 (base salary of $77,000 - $94,500) on an annualized basis"), [77, 95]);
+  // Elastic: base, target variable, OTE
+  assert.deepEqual(readPay("The typical starting salary range for this role is:$212,400—$336,000 USDThe typical starting Target Variable range for this role is:$141,600—$223,900 USDThe typical starting On-Target Earnings (OTE) range for this role is:$354,000—$559,900 USD"), [212, 336]);
+  // OTE only (sales roles that list one number): keep it
+  assert.deepEqual(readPay("Annual Salary: $290,000—$380,000 USD. For sales roles, the range provided is the role's On Target Earnings"), [290, 380]);
+});
+
+test("pay: band for the job's location", () => {
+  const robinhood = "Base Pay Range:Zone 1 (Menlo Park, CA; New York, NY; Bellevue, WA; Washington, DC)$85,000—$100,000 USDZone 2 (Denver, CO; Westlake, TX; Chicago, IL)$75,000—$88,000 USDZone 3 (Lake Mary, FL; Clearwater, FL; Gainesville, FL)$66,000—$78,000 USDClick here";
+  assert.deepEqual(readPay(robinhood, ["Menlo Park, CA"]), [85, 100]);
+  assert.deepEqual(readPay(robinhood, ["Denver, CO"]), [75, 88]);
+  assert.deepEqual(readPay(robinhood, ["Remote, US"]), [66, 100]); // no match: whole span
+  const twitch = "US, WA, Seattle - Annually$184,500—$249,600 USDUS, CA, San Francisco - Annually$203,000—$274,600 USDUS, NY, New York - Annually$203,000—$274,600 USDUS, CA, Los Angeles - Annually$184,500—$249,600 USDTwitch is";
+  assert.deepEqual(readPay(twitch, ["Los Angeles, CA"]), [185, 250]);
+  assert.deepEqual(readPay(twitch, ["San Francisco, CA"]), [203, 275]);
+  // Labels after the band
+  const carta = "range for this role is: $158,000 - $187,000 in Hamilton Township, NJ, Denver, CO, Dallas, Texas $149,000 - $176,000 in Sandy, UT We are hiring";
+  assert.deepEqual(readPay(carta, ["Sandy, UT"]), [149, 176]);
+  assert.deepEqual(readPay(carta, ["Denver, CO"]), [158, 187]);
+  const cloudflare = "For San Francisco Bay Area based hires: Estimated annual salary of $165,000 - $205,000. For New York based hires: Estimated annual salary of $158,000 - $195,000. Equity";
+  assert.deepEqual(readPay(cloudflare, ["New York, NY"]), [158, 195]);
+  assert.deepEqual(readPay(cloudflare, ["Palo Alto, CA"]), [165, 205]);
+});
+
+test("pay: numbers that aren't pay or aren't USD", () => {
+  // Samsara: deal size
+  assert.deepEqual(readPay("Typical sales will be $20k to $100k, and involve POCs. The salary range for this role is $152,000 - $190,000"), [152, 190]);
+  // Tailscale: Canadian band glued to the next heading
+  assert.deepEqual(readPay("US Pay Range$74,000—$109,000 USDCAN Pay Range$99,160—$146,060 CADWhat We Offer"), [74, 109]);
+  assert.equal(readPay("The salary range for this role is $150,000 - $170,000 cad."), null);
+  // Gusto: CAD band for Toronto
+  assert.deepEqual(readPay("is $170,510 to $205,600 USD for Denver, Atlanta metro areas and $200,600 to $241,000 USD for San Francisco & New York and $154,700 to $187,000 CAD for Toronto."), [171, 241]);
+});
+
 test("work setting", () => {
   assert.equal(classifySetting(null, ["Remote - US"], ""), "Remote");
   assert.equal(classifySetting(null, ["New York, NY"], "We are hybrid, 3 days a week in office."), "Hybrid");
   assert.equal(classifySetting(null, ["Austin, TX"], ""), "Onsite");
   assert.equal(classifySetting("Remote", ["Austin, TX"], ""), "Remote");
+});
+
+test("pay: Ashby tiers pick the job's location", async () => {
+  const { ashbyPay } = await import("../lib/server/ats/ashby");
+  const tier = (title: string, lo: number, hi: number) => ({ title, components: [{ compensationType: "Salary", interval: "1 YEAR", currencyCode: "USD", minValue: lo, maxValue: hi }] });
+  const job = { id: "1", title: "Engineer", jobUrl: "x", compensation: { compensationTiers: [tier("San Francisco, Seattle or New York", 207000, 285000), tier("Zone A", 186300, 256500), tier("Zone B", 165400, 228000)] } };
+  assert.deepEqual(ashbyPay(job, ["San Francisco"]), [207, 285]);
+  assert.deepEqual(ashbyPay(job, ["US - Remote"]), [165, 285]);
 });

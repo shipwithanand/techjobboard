@@ -41,7 +41,7 @@ const MAX_DESCRIPTION = 20_000;
  * Part of every job's content hash. Bump it after changing what normalize() reads,
  * and the next collector run rewrites every open job with the new fields.
  */
-export const NORMALIZE_VERSION = 4;
+export const NORMALIZE_VERSION = 5;
 
 export const normTitle = (t: string) =>
   t

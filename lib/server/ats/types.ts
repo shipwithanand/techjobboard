@@ -1,6 +1,6 @@
 import type { WorkSetting } from "../../types";
 
-export type AtsName = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters";
+export type AtsName = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "workday";
 
 /** One posting as read from an ATS, before we normalize it. */
 export interface Posting {
@@ -20,6 +20,17 @@ export interface Posting {
   /** Yearly USD band in thousands, when the ATS gives it as data. */
   pay: [number, number] | null;
   employmentType: string | null;
+  /**
+   * Still open, and we already hold it: keep the stored row as it is. Set by fetchers that
+   * skip re-reading descriptions of known jobs (Workday); title and locations are from the list.
+   */
+  unchanged?: boolean;
+}
+
+/** What the collector already knows about a board, so a fetcher can skip work. */
+export interface FetchContext {
+  /** ats_job_ids of jobs we hold as open for this board. */
+  known?: Set<string>;
 }
 
 export class AtsError extends Error {
@@ -28,7 +39,7 @@ export class AtsError extends Error {
   }
 }
 
-const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
+export const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
 
 export async function getJson(url: string, timeoutMs = 25_000): Promise<unknown> {
   let res: Response;

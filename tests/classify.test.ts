@@ -93,6 +93,7 @@ test("years of experience", () => {
 test("pay from text", () => {
   assert.deepEqual(readPay("The range is $180,000 - $220,000 USD per year."), [180, 220]);
   assert.deepEqual(readPay("Base: $150K–$190K"), [150, 190]);
+  assert.deepEqual(readPay("The expected base salary ranges for this position are: 187,500 USD – 364,000 USD for Level 4; and 232,500 USD – 442,000 USD for Level 5."), [188, 442]);
   assert.deepEqual(readPay("Zone A: $200,000—$240,000. Zone B: $180,000—$216,000."), [180, 240]);
   assert.equal(readPay("Pay: $45 - $60 per hour"), null);
   assert.equal(readPay("CA$140,000 - CA$170,000 CAD"), null);

@@ -144,6 +144,9 @@ export function classifySetting(direct: WorkSetting | null, locations: string[],
 
 const MONEY = String.raw`\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{2,3}(?:\.\d+)?\s?[kK]|\d{4,7}(?:\.\d+)?)`;
 const RANGE = new RegExp(`${MONEY}\\s*(?:USD\\s*)?(?:-|–|—|to|and)\\s*${MONEY}`, "g");
+// "187,500 USD – 364,000 USD" (NVIDIA and other Workday sites): no dollar sign.
+const USD_AMOUNT = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?)\s*USD`;
+const RANGE_USD = new RegExp(`${USD_AMOUNT}\\s*(?:-|–|—|to)\\s*${USD_AMOUNT}`, "g");
 
 const toK = (s: string) => {
   const v = parseFloat(s.replace(/[,\s$]/g, "").replace(/k$/i, ""));
@@ -154,7 +157,7 @@ const toK = (s: string) => {
 export function readPay(text: string): [number, number] | null {
   let lo = Infinity;
   let hi = 0;
-  for (const m of text.matchAll(RANGE)) {
+  for (const m of [...text.matchAll(RANGE), ...text.matchAll(RANGE_USD)]) {
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 30);
     const before = text.slice(Math.max(0, m.index! - 12), m.index!);
     // Skip other currencies and hourly / monthly figures.

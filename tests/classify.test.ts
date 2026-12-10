@@ -88,6 +88,27 @@ test("years of experience", () => {
   assert.deepEqual(readYoe("You have 5+ years of experience building APIs"), { label: "5+ yrs", min: 5 });
   assert.deepEqual(readYoe("3-5 years of professional software experience"), { label: "3–5 yrs", min: 3 });
   assert.deepEqual(readYoe("We were founded 10 years ago"), { label: "", min: null });
+  assert.deepEqual(readYoe("5+ years building distributed systems"), { label: "5+ yrs", min: 5 });
+  assert.deepEqual(readYoe("2+ years in backend development"), { label: "2+ yrs", min: 2 });
+  assert.deepEqual(readYoe("4 years of hands-on Go experience"), { label: "4+ yrs", min: 4 });
+  assert.deepEqual(readYoe("Join our platform team. You have 5+ years of experience delivering software to enterprise customers."), { label: "5+ yrs", min: 5 });
+  assert.deepEqual(readYoe("Ideally you have been working for 3+ years in a startup."), { label: "3+ yrs", min: 3 });
+});
+
+test("years of experience: company history and odd numbers are ignored", () => {
+  const none = { label: "", min: null };
+  assert.deepEqual(readYoe("Appian has been building software for 25+ years in the market."), none);
+  assert.deepEqual(readYoe("For over 20 years, our team has been building great products."), none);
+  assert.deepEqual(readYoe("With 30 years of experience helping customers, we lead the market."), none);
+  assert.deepEqual(readYoe("The ideal candidate has 5+ years of experience."), { label: "5+ yrs", min: 5 }, "a person, not the company");
+  assert.deepEqual(readYoe("We have 12 years of experience serving banks."), none);
+  assert.deepEqual(readYoe("We've been in business for 15 years in business."), none);
+  assert.deepEqual(readYoe("Requires 20+ years of experience."), none, "over 15 is suspect");
+  // The company line is skipped and the real requirement further down is kept.
+  assert.deepEqual(
+    readYoe("Appian has been a leader for 25+ years in the industry. What you need: 3-5 years of professional software experience."),
+    { label: "3–5 yrs", min: 3 },
+  );
 });
 
 test("pay from text", () => {

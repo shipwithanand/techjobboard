@@ -473,3 +473,6 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .theme-ic { width: 1.25rem; display: grid; place-items: center; }
 .theme-btn svg, .theme-ic svg { width: 1.125rem; height: 1.125rem; }
 .theme-check { margin-left: auto; font-weight: 900; }
+
+/* Dark: the full-width banner is the brightest thing on the page, so it gets a softer gold. */
+:root[data-theme="dark"] .announce { background: #d6b13f; border-bottom-color: var(--bg); }

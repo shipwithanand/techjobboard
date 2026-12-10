@@ -5,6 +5,7 @@ import { mapAshby } from "../lib/server/ats/ashby";
 import { mapGreenhouse } from "../lib/server/ats/greenhouse";
 import type { Posting } from "../lib/server/ats/types";
 import { collectCompany, ensureSetup, runCollector } from "../lib/server/collector";
+import { addCandidates, runVerifier } from "../lib/server/discovery";
 import { db } from "../lib/server/db";
 import { getJobsByIds, getStats, searchJobs } from "../lib/server/jobs";
 import { emptyFilters } from "../lib/filters";
@@ -21,7 +22,7 @@ const search = (f: Partial<ReturnType<typeof emptyFilters>> = {}, sort: "new" | 
   searchJobs({ filters: { ...emptyFilters(), ...f }, hidden: [], sort, limit: 50, offset: 0 });
 
 before(async () => {
-  await sql`drop table if exists company_checks, collect_runs, jobs, companies, locks cascade`;
+  await sql`drop table if exists company_checks, collect_runs, jobs, companies, locks, board_candidates cascade`;
   await ensureSetup(sql);
   // Only our test company should be collected in this test.
   await sql`update companies set active = false`;
@@ -124,7 +125,7 @@ test("fetch failures back off and 404s switch the board off", async () => {
 
 test("runCollector uses a lease, logs the run, and stats work", async () => {
   // Re-activate with an Ashby board served from the fixture via a mocked fetch.
-  await sql`update companies set active = true, consecutive_failures = 0, last_error = null, last_checked_at = null, ats = 'ashby' where slug = 'acme-test'`;
+  await sql`update companies set active = true, consecutive_failures = 0, last_error = null, last_checked_at = null, next_check_at = null, ats = 'ashby' where slug = 'acme-test'`;
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response(JSON.stringify(ashbyJobs), { status: 200 })) as typeof fetch;
   try {
@@ -149,4 +150,77 @@ test("runCollector uses a lease, logs the run, and stats work", async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("tier and next check follow the open job count; failures push the next check out", async () => {
+  await sql`update companies set active = true, consecutive_failures = 0, last_error = null, ats = 'greenhouse' where slug = 'acme-test'`;
+  await reload();
+  await collectCompany(company, null, sql, async () => gh);
+  const [c] = await sql`select tier, open_jobs, next_check_at > now() + interval '7 days' - interval '2 hours' as weekly from companies where slug = 'acme-test'`;
+  assert.equal(c.open_jobs, 2);
+  assert.equal(c.tier, "cold", "under 3 tech jobs");
+  assert.equal(c.weekly, true);
+  const many: Posting[] = Array.from({ length: 21 }, (_, i) => ({ ...gh[0], atsJobId: `h${i}`, title: `Backend Engineer ${i}`, locations: [`City ${i}, CA`] }));
+  await reload();
+  await collectCompany(company, null, sql, async () => many);
+  const [h] = await sql`select tier, next_check_at < now() + interval '2 hours' as soon from companies where slug = 'acme-test'`;
+  assert.equal(h.tier, "hot");
+  assert.equal(h.soon, true);
+});
+
+test("non-US jobs are skipped; visa, clearance and employment type are stored", async () => {
+  await reload();
+  const posts: Posting[] = [
+    { ...gh[0], atsJobId: "us1", title: "Backend Engineer", locations: ["Austin, TX"], html: "<p>We are unable to sponsor visas. Must hold an active Secret clearance.</p>", employmentType: "Full-time" },
+    { ...gh[0], atsJobId: "uk1", title: "Backend Engineer", locations: ["London, UK"] },
+  ];
+  await collectCompany(company, null, sql, async () => posts);
+  const rows = await sql`select ats_job_id, visa_sponsorship, clearance_required, employment_type from jobs where company_id = ${company.id} and closed_at is null`;
+  assert.deepEqual(rows.map((r) => ({ ...r })), [{ ats_job_id: "us1", visa_sponsorship: "no", clearance_required: true, employment_type: "full_time" }]);
+});
+
+test("a repost keeps its first posted date; closed jobs are purged after 14 days", async () => {
+  await reload();
+  const [old] = await sql`select dedupe_key, posted_at from jobs where ats_job_id = 'h1'`;
+  assert.ok(old, "h1 was closed by the last test");
+  await sql`update jobs set posted_at = now() - interval '9 days' where ats_job_id = 'h1'`;
+  const repost: Posting = { ...gh[0], atsJobId: "h1-again", title: "Backend Engineer 1", locations: ["City 1, CA"], postedAt: new Date() };
+  await collectCompany(company, null, sql, async () => [repost]);
+  const [n] = await sql`select posted_at < now() - interval '8 days' as kept from jobs where ats_job_id = 'h1-again'`;
+  assert.equal(n.kept, true);
+  await sql`update jobs set closed_at = now() - interval '15 days' where ats_job_id = 'h2'`;
+  await runCollector({ trigger: "test", budgetMs: 40_000, only: ["nobody"] });
+  const [gone] = await sql`select count(*)::int as n from jobs where ats_job_id = 'h2'`;
+  assert.equal(gone.n, 0);
+});
+
+test("verifier promotes boards with 3+ US tech jobs and parks the rest", async () => {
+  const added = await addCandidates(sql, [
+    { ats: "greenhouse", board: "bigco", name: "Big Co" },
+    { ats: "lever", board: "smallco" },
+    { ats: "ashby", board: "gone-co" },
+    { ats: "greenhouse", board: "acme" }, // already a company
+  ], "test");
+  assert.equal(added, 4);
+  assert.equal(await addCandidates(sql, [{ ats: "greenhouse", board: "BigCo" }], "test"), 0, "dedupe ignores case");
+  const { AtsError } = await import("../lib/server/ats/types");
+  const three: Posting[] = ["a", "b", "c"].map((id) => ({ ...gh[0], atsJobId: id, title: `Software Engineer ${id}`, locations: ["Seattle, WA"] }));
+  const s = await runVerifier({
+    sql,
+    budgetMs: 60_000,
+    fetcher: async (_ats, board) => {
+      if (board === "bigco") return three;
+      if (board === "smallco") return three.slice(0, 2);
+      throw new AtsError("HTTP 404", 404);
+    },
+  });
+  assert.deepEqual(s.promoted, ["big-co"]);
+  assert.equal(s.fewJobs, 1);
+  assert.equal(s.dead, 1);
+  const st = Object.fromEntries((await sql`select board, status from board_candidates`).map((r) => [r.board, r.status]));
+  assert.deepEqual(st, { bigco: "live", smallco: "few_jobs", "gone-co": "dead", acme: "live" });
+  const [co] = await sql`select c.name, c.source, c.open_jobs, c.tier from companies c where slug = 'big-co'`;
+  assert.deepEqual({ ...co }, { name: "Big Co", source: "discovered", open_jobs: 3, tier: "warm" });
+  const again = await runVerifier({ sql, budgetMs: 60_000, fetcher: async () => three });
+  assert.equal(again.checked, 0, "nothing due until the retry date");
 });

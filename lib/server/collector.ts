@@ -7,14 +7,24 @@ import { db } from "./db";
 import { normalize, type NormalizedJob } from "./normalize";
 import { SCHEMA_SQL } from "./schema";
 
-/** Re-check each company at most this often. */
-const RECHECK_MINUTES = Number(process.env.RECHECK_MINUTES ?? 90);
+/**
+ * How often each company is fetched, by tier (minutes). Runs start every 2 hours, so
+ * "hot" = every run, "warm" = about twice a day, "cold" = weekly.
+ */
+const HOT_MINUTES = Number(process.env.RECHECK_MINUTES ?? 90);
+const WARM_MINUTES = Number(process.env.WARM_RECHECK_MINUTES ?? 690);
+const COLD_MINUTES = Number(process.env.COLD_RECHECK_MINUTES ?? 7 * 1440 - 60);
+/** Open tech jobs a company needs for each tier. Also the bar to go live from board_candidates. */
+export const HOT_JOBS = 20;
+export const MIN_TECH_JOBS = Number(process.env.MIN_TECH_JOBS ?? 3);
+/** Closed jobs are kept this long (reposts, saved-job links, false closes), then deleted. */
+const KEEP_CLOSED_DAYS = Number(process.env.KEEP_CLOSED_DAYS ?? 14);
 const CONCURRENCY = Number(process.env.COLLECT_CONCURRENCY ?? 6);
 /** Switch a board off after this many 404s in a row. */
 const MAX_NOT_FOUND = 3;
 
 const PALETTE = ["#b2f2bb", "#a5d8ff", "#ffd8a8", "#d0bfff", "#ffc9c9", "#99e9f2", "#c3fae8", "#ffec99", "#eebefa", "#ced4da"];
-const colorFor = (slug: string) => PALETTE[[...slug].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
+export const colorFor = (slug: string) => PALETTE[[...slug].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
 
 let setupDone: Promise<void> | null = null;
 
@@ -73,7 +83,14 @@ export interface CompanyResult {
 }
 
 /** Collect one company. Never throws: failures are recorded on the company. */
-export async function collectCompany(c: CompanyRow, runId: number | null, sql: postgres.Sql = db(), fetcher?: (board: string) => Promise<Posting[]>): Promise<CompanyResult> {
+export async function collectCompany(
+  c: CompanyRow,
+  runId: number | null,
+  sql: postgres.Sql = db(),
+  fetcher?: (board: string) => Promise<Posting[]>,
+  opts: { refresh?: boolean } = {},
+): Promise<CompanyResult> {
+  const refresh = !!opts.refresh;
   const t0 = Date.now();
   const res: CompanyResult = { slug: c.slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 };
   let postings: Posting[];
@@ -88,7 +105,9 @@ export async function collectCompany(c: CompanyRow, runId: number | null, sql: p
     const deactivate = res.status === 404 && failures >= MAX_NOT_FOUND;
     await sql`
       update companies set last_checked_at = now(), consecutive_failures = ${failures}, last_error = ${res.error},
-        active = ${!deactivate}
+        active = ${!deactivate},
+        -- back off on failing boards: 1.5 h, 3 h, 6 h ... up to a day
+        next_check_at = now() + least(${HOT_MINUTES}::int * power(2, ${failures}::int - 1), 1440) * interval '1 minute'
       where id = ${c.id}`;
     await logCheck(sql, runId, c.id, res);
     return res;
@@ -112,7 +131,7 @@ export async function collectCompany(c: CompanyRow, runId: number | null, sql: p
     res.ok = true;
     res.warning = "empty feed";
     res.ms = Date.now() - t0;
-    await sql`update companies set last_checked_at = now(), last_error = 'empty feed' where id = ${c.id}`;
+    await sql`update companies set last_checked_at = now(), last_error = 'empty feed', next_check_at = now() + ${HOT_MINUTES}::int * interval '1 minute' where id = ${c.id}`;
     await logCheck(sql, runId, c.id, res);
     return res;
   }
@@ -142,8 +161,10 @@ export async function collectCompany(c: CompanyRow, runId: number | null, sql: p
         apply_url: j.applyUrl,
         posted_at: j.postedAt,
         dedupe_key: j.dedupeKey,
+        visa_sponsorship: j.visaSponsorship,
+        employment_type: j.employmentType,
+        clearance_required: j.clearanceRequired,
         content_hash: j.contentHash,
-        raw: tx.json(j.raw as postgres.JSONValue),
       }));
       // Insert new jobs; rewrite changed ones; re-open ones that came back. posted_at never moves.
       for (let i = 0; i < rows.length; i += 200) {
@@ -157,8 +178,10 @@ export async function collectCompany(c: CompanyRow, runId: number | null, sql: p
             skills_must = excluded.skills_must, skills_nice = excluded.skills_nice, skills = excluded.skills,
             on_call = excluded.on_call, responsibilities = excluded.responsibilities, requirements = excluded.requirements,
             description = excluded.description, apply_url = excluded.apply_url, dedupe_key = excluded.dedupe_key,
-            content_hash = excluded.content_hash, raw = excluded.raw, updated_at = now(), closed_at = null
-          where jobs.content_hash <> excluded.content_hash or jobs.closed_at is not null
+            visa_sponsorship = excluded.visa_sponsorship, employment_type = excluded.employment_type,
+            clearance_required = excluded.clearance_required,
+            content_hash = excluded.content_hash, updated_at = now(), closed_at = null
+          where jobs.content_hash <> excluded.content_hash or jobs.closed_at is not null or ${refresh}
           returning (xmax = 0) as inserted`;
         for (const r of out) r.inserted ? res.new++ : res.updated++;
       }
@@ -172,6 +195,16 @@ export async function collectCompany(c: CompanyRow, runId: number | null, sql: p
       returning id`;
     res.closed = closed.length;
 
+    // A role closed and posted again within KEEP_CLOSED_DAYS keeps its first posted date,
+    // so a repost doesn't jump to the top of "newest".
+    await tx`
+      update jobs n set posted_at = o.first_posted
+      from (
+        select dedupe_key, min(posted_at) as first_posted from jobs
+        where company_id = ${c.id} and closed_at is not null group by dedupe_key
+      ) o
+      where n.company_id = ${c.id} and n.closed_at is null and n.dedupe_key = o.dedupe_key and n.posted_at > o.first_posted`;
+
     // Reposts: among open jobs with the same title + location, keep the oldest.
     await tx`
       update jobs j set duplicate_of = d.keep
@@ -181,10 +214,13 @@ export async function collectCompany(c: CompanyRow, runId: number | null, sql: p
       ) d
       where j.id = d.id and j.duplicate_of is distinct from d.keep`;
 
+    // Tier sets when we look again: big boards every run, small ones less often.
     await tx`
       update companies set last_checked_at = now(), last_ok_at = now(), consecutive_failures = 0, last_error = null,
-        feed_jobs = ${postings.length},
-        open_jobs = (select count(*) from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null)
+        feed_jobs = ${postings.length}, open_jobs = x.n,
+        tier = case when x.n >= ${HOT_JOBS}::int then 'hot' when x.n >= ${MIN_TECH_JOBS}::int then 'warm' else 'cold' end,
+        next_check_at = now() + case when x.n >= ${HOT_JOBS}::int then ${HOT_MINUTES}::int when x.n >= ${MIN_TECH_JOBS}::int then ${WARM_MINUTES}::int else ${COLD_MINUTES}::int end * interval '1 minute'
+      from (select count(*)::int as n from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null) x
       where id = ${c.id}`;
   });
 
@@ -231,7 +267,7 @@ export interface RunSummary {
  * Safe to call often: a lease stops overlapping runs, and companies checked in
  * the last RECHECK_MINUTES are skipped.
  */
-export async function runCollector(opts: { trigger: string; budgetMs: number; only?: string[]; force?: boolean }): Promise<RunSummary> {
+export async function runCollector(opts: { trigger: string; budgetMs: number; only?: string[]; force?: boolean; refresh?: boolean }): Promise<RunSummary> {
   const sql = db();
   const t0 = Date.now();
   await ensureSetup(sql);
@@ -250,11 +286,9 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
     select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles from companies
     where active
       and ${opts.only?.length ? sql`slug = any(${opts.only})` : sql`true`}
-      and (${!!opts.force} or last_checked_at is null
-        -- back off on failing boards: 1.5 h, 3 h, 6 h ... up to a day
-        or last_checked_at < now() - least(${RECHECK_MINUTES} * power(2, consecutive_failures), 1440) * interval '1 minute')
+      and (${!!opts.force} or next_check_at is null or next_check_at <= now())
       and not (id = any(${[...done]}::int[]))
-    order by last_checked_at nulls first
+    order by next_check_at nulls first, last_checked_at nulls first
     limit ${limit}`;
 
   try {
@@ -268,7 +302,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
         while (i < batch.length && Date.now() < deadline) {
           const c = batch[i++];
           done.add(c.id);
-          const r = await collectCompany(c, summary.runId, sql).catch((e) => ({ ...emptyResult(c.slug), error: String(e?.message ?? e) }));
+          const r = await collectCompany(c, summary.runId, sql, undefined, { refresh: opts.refresh }).catch((e) => ({ ...emptyResult(c.slug), error: String(e?.message ?? e) }));
           summary.companies++;
           seen.feed += r.tech;
           if (r.ok) summary.ok++;
@@ -291,8 +325,9 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
         jobs_seen = ${seen.feed}, jobs_new = ${summary.jobsNew}, jobs_updated = ${summary.jobsUpdated},
         jobs_closed = ${summary.jobsClosed}, remaining = ${summary.remaining}
       where id = ${summary.runId}`;
-    // Keep two weeks of per-company history.
+    // Keep two weeks of per-company history, and closed jobs for KEEP_CLOSED_DAYS.
     await sql`delete from company_checks where checked_at < now() - interval '14 days'`;
+    await sql`delete from jobs where closed_at < now() - ${KEEP_CLOSED_DAYS}::int * interval '1 day'`;
     await releaseLock(sql, holder);
   }
   return summary;

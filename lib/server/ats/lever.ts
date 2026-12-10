@@ -48,6 +48,5 @@ export function mapLever(j: LeverJob): Posting {
     applyUrl: j.hostedUrl,
     pay: yearly ? [Math.round(s!.min! / 1000), Math.round(s!.max! / 1000)] : null,
     employmentType: j.categories?.commitment ?? null,
-    raw: j,
   };
 }

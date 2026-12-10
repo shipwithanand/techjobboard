@@ -26,6 +26,23 @@ export default async function StatusPage() {
       </p>
 
       <div className="box">
+        <h3>Companies and discovery</h3>
+        <p className="c">
+          Database {h.dbMb} MB of 1,024 MB. Check frequency by tier: hot (20+ US tech jobs) every run, warm (3-19) twice a day, cold (under 3) weekly.
+        </p>
+        <table>
+          <thead><tr><th>Tier</th><th>Companies</th><th>Open jobs</th></tr></thead>
+          <tbody>
+            {h.tiers.map((t) => <tr key={t.tier}><td>{t.tier}</td><td>{t.companies}</td><td>{t.jobs}</td></tr>)}
+          </tbody>
+        </table>
+        <p className="c">
+          Candidate boards:{" "}
+          {h.candidates.length ? h.candidates.map((c) => `${c.n.toLocaleString()} ${c.status.replace("_", " ")}`).join(" · ") : "none yet (run Discover companies)"}
+        </p>
+      </div>
+
+      <div className="box">
         <h3>Recent runs</h3>
         <table>
           <thead><tr><th>Started</th><th>Trigger</th><th>Took</th><th>OK</th><th>Failed</th><th>Tech jobs seen</th><th>New</th><th>Closed</th><th>Left over</th></tr></thead>

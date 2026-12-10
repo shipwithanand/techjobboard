@@ -17,7 +17,6 @@ export interface Posting {
   /** Yearly USD band in thousands, when the ATS gives it as data. */
   pay: [number, number] | null;
   employmentType: string | null;
-  raw: unknown;
 }
 
 export class AtsError extends Error {

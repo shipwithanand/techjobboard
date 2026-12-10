@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FEATURES } from "@/lib/features";
 import { useStore } from "@/lib/store";
+import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
   { href: "/search", label: "Search" },
@@ -22,6 +23,7 @@ export function Header() {
       <header className="wrap site-header">
         <div className="top">
           <Link href="/" className="logo" aria-label="TechJobBoard home"><span>tech</span>jobboard</Link>
+          <ThemeToggle />
         </div>
       </header>
     );
@@ -41,6 +43,7 @@ export function Header() {
               </Link>
             ))}
           </nav>
+          <ThemeToggle />
           {hydrated && authReady &&
             (user ? (
               <AccountMenu email={user.email} name={user.name} onSignOut={signOut} />

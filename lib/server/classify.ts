@@ -121,15 +121,29 @@ export function classifyLevel(title: string, yoeMin: number | null): Level {
   return "Mid";
 }
 
+/** Above this, a number is far more likely company history than a requirement. */
+const MAX_YOE = 15;
+// "N years" must be tied to the candidate: "years of experience", "years working/building ...",
+// "years in backend development". Up to four words may sit between "years" and "experience".
+const YOE_RE =
+  /(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?)?\s*(?:years?|yrs?)(?:['’]s?)?\s*(?:(?:of\s+)?(?:[a-z/-]+\s+){0,4}?(?:experience|exp\b)|(?:of\s+)?(?:hands-on\s+|professional\s+)?(?:working|building|developing|writing|designing|programming|coding|shipping|leading|managing)\b|in\s+(?!business\b|the\s+(?:market|industry|business)\b|operation\b|existence\b))/gi;
+// Text just before or after the number that says it's about the company, not the job.
+// Kept narrow on purpose: "you have 5+ years of experience delivering software" is a requirement.
+const HISTORY_BEFORE = /\b(?:founded|for\s+(?:over|more\s+than|nearly|almost|the\s+(?:past|last))|(?:company|firm|it|that|which)\s+has(?:\s+been)?|has\s+been|we(?:['’]ve|\s+have)(?:\s+been)?|history|legacy|track\s+record|celebrat\w*|decades?)\b[^.!?\n]{0,60}$/i;
+const HISTORY_AFTER = /^[^.!?\n]{0,40}\b(?:ago|history|in\s+business|track\s+record)\b/i;
+
 /** Years of experience asked for, e.g. "5+ yrs" or "3–5 yrs". */
 export function readYoe(text: string): { label: string; min: number | null } {
-  const re = /(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?)?\s*(?:years?|yrs?)(?:['’]s?)?\s*(?:of\s+)?(?:[a-z/-]+\s+){0,4}?(?:experience|exp\b|in\b|building|working|developing|writing|professional|industry|software|engineering)/i;
-  const m = text.match(re);
-  if (!m) return { label: "", min: null };
-  const a = Number(m[1]);
-  const b = m[2] ? Number(m[2]) : null;
-  if (a > 25 || (b != null && b > 30)) return { label: "", min: null };
-  return { label: b && b > a ? `${a}–${b} yrs` : `${a}+ yrs`, min: a };
+  for (const m of text.matchAll(YOE_RE)) {
+    const a = Number(m[1]);
+    const b = m[2] ? Number(m[2]) : null;
+    if (a > MAX_YOE || (b != null && (b > MAX_YOE + 5 || b < a))) continue;
+    const at = m.index ?? 0;
+    if (HISTORY_BEFORE.test(text.slice(Math.max(0, at - 80), at))) continue;
+    if (HISTORY_AFTER.test(text.slice(at + m[0].length, at + m[0].length + 60))) continue;
+    return { label: b && b > a ? `${a}–${b} yrs` : `${a}+ yrs`, min: a };
+  }
+  return { label: "", min: null };
 }
 
 export function classifySetting(direct: WorkSetting | null, locations: string[], text: string): WorkSetting {

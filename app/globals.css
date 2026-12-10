@@ -391,3 +391,6 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .related ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
 .related a { display: flex; flex-direction: column; text-decoration: none; background: var(--card); border: 0.125rem solid var(--ink); border-radius: 0.875rem; padding: 0.625rem 0.875rem; }
 .related a:hover { box-shadow: 0 0.25rem 0 var(--sh); }
+.gone { padding-top: 1.5rem; }
+.gone .box { padding: 1.25rem 1.375rem; }
+.gone h1.dt { margin-top: 0; }

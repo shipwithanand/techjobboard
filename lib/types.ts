@@ -4,6 +4,8 @@ export type Stage = "Startup" | "Growth" | "Public";
 export type EmploymentType = "full_time" | "part_time" | "contract" | "internship" | "temporary";
 /** "open" = hide jobs that say they can't sponsor; "yes" = only jobs that say they sponsor. */
 export type VisaFilter = "" | "open" | "yes";
+/** Years of experience a posting asks for, grouped by its minimum. */
+export type YoeBucket = "0-1" | "2-4" | "5-7" | "8+";
 export type Ats = "Greenhouse" | "Lever" | "Ashby" | "Workable" | "SmartRecruiters" | "Workday";
 
 export interface Company {
@@ -69,6 +71,10 @@ export interface Filters {
   /** Empty = any. "full_time" also matches jobs that don't say. */
   types: EmploymentType[];
   noClearance: boolean;
+  /** Empty = any. Jobs that don't say how many years are kept unless their title rules them out. */
+  yoe: YoeBucket[];
+  /** With yoe set: drop jobs that don't say how many years. */
+  yoeStated: boolean;
   /** Only show jobs at or above this match %, when a resume is loaded. 0 = off. */
   minMatch: number;
 }

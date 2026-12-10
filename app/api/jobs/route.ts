@@ -4,6 +4,7 @@ import { getJobsByIds, searchJobs } from "@/lib/server/jobs";
 
 // GET /api/jobs?q=&family=Backend,Data&level=Senior&setting=Remote&stage=&include=Go&exclude=Java
 //              &minPay=150&within=168&visa=open|yes&type=internship,contract&noClearance=1
+//              &exp=0-1,2-4,5-7,8%2B&expStated=1
 //              &hidden=acme&sort=new|pay&limit=30&offset=0
 // GET /api/jobs?ids=1,2,3   -> those jobs, open or closed (tracker)
 export async function GET(req: NextRequest) {

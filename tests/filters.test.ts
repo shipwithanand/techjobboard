@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { emptyFilters, fitsYoe, levelsForYoe, matches, yoeMin } from "../lib/filters";
+import { SAMPLE } from "../lib/sample-data";
+import { fromSearchParams, toSearchParams } from "../lib/search-params";
+import { searchFromUrl } from "../lib/search-url";
+
+test("yoeMin reads the minimum from a label", () => {
+  assert.equal(yoeMin("3–5 yrs"), 3);
+  assert.equal(yoeMin("10+ yrs"), 10);
+  assert.equal(yoeMin(""), null);
+});
+
+test("jobs are grouped by the minimum years they ask for", () => {
+  const job = (yoe: string, level = "Mid" as const) => ({ yoe, level });
+  assert.equal(fitsYoe(job("0–1 yrs"), ["0-1"]), true);
+  assert.equal(fitsYoe(job("1+ yrs"), ["0-1"]), true);
+  assert.equal(fitsYoe(job("3–5 yrs"), ["2-4"]), true);
+  assert.equal(fitsYoe(job("3–5 yrs"), ["5-7"]), false);
+  assert.equal(fitsYoe(job("5+ yrs"), ["5-7"]), true);
+  assert.equal(fitsYoe(job("12+ yrs"), ["8+"]), true);
+  assert.equal(fitsYoe(job("8+ yrs"), ["0-1", "2-4"]), false);
+  assert.equal(fitsYoe(job("8+ yrs"), []), true, "no filter");
+});
+
+test("jobs that don't say are kept unless the title rules them out", () => {
+  assert.equal(fitsYoe({ yoe: "", level: "Mid" }, ["0-1"]), true);
+  assert.equal(fitsYoe({ yoe: "", level: "Staff+" }, ["0-1"]), false);
+  assert.equal(fitsYoe({ yoe: "", level: "Senior" }, ["0-1", "2-4"]), false);
+  assert.equal(fitsYoe({ yoe: "", level: "Senior" }, ["8+"]), true);
+  assert.equal(fitsYoe({ yoe: "", level: "New grad" }, ["0-1"]), true);
+  assert.equal(fitsYoe({ yoe: "", level: "Mid" }, ["0-1"], true), false, "strict");
+  assert.deepEqual(levelsForYoe(["0-1"]), ["Intern", "New grad", "Mid"]);
+});
+
+test("sample search honours the experience filter", () => {
+  const got = SAMPLE.filter((j) => matches(j, { ...emptyFilters(), yoe: ["0-1"] }));
+  assert.ok(got.length > 0);
+  assert.ok(got.every((j) => !/^[2-9]|^\d\d/.test(j.yoe)), "no job asking 2+ years");
+});
+
+test("experience survives the URL round trip", () => {
+  const f = { ...emptyFilters(), yoe: ["8+", "0-1"] as const, yoeStated: true };
+  const p = toSearchParams({ ...f, yoe: [...f.yoe] }, [], "new", 30);
+  assert.equal(p.get("exp"), "0-1,8+");
+  const back = fromSearchParams(new URLSearchParams(p.toString())).filters;
+  assert.deepEqual(back.yoe, ["0-1", "8+"]);
+  assert.equal(back.yoeStated, true);
+  // Hand-typed: "+" becomes a space; junk is dropped.
+  assert.deepEqual(searchFromUrl(new URLSearchParams("exp=8+,abc,2-4"))?.filters.yoe, ["8+", "2-4"]);
+});

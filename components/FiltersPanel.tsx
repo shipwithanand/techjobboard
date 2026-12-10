@@ -4,8 +4,8 @@ import { useState } from "react";
 import { FAMILIES, STACK } from "@/lib/constants";
 import { useJobCount } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
-import { EMPLOYMENT_TYPES } from "@/lib/filters";
-import type { EmploymentType, VisaFilter } from "@/lib/types";
+import { EMPLOYMENT_TYPES, YOE_BUCKETS } from "@/lib/filters";
+import type { EmploymentType, VisaFilter, YoeBucket } from "@/lib/types";
 
 const POSTED = [
   [0, "Any time"],
@@ -56,6 +56,35 @@ export function FiltersPanel({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="grp">
+          <h3>Years of experience</h3>
+          <div className="opts">
+            {YOE_BUCKETS.map((b) => (
+              <button
+                key={b.id}
+                className={`opt ${F.yoe.includes(b.id) ? "on" : ""}`}
+                aria-pressed={F.yoe.includes(b.id)}
+                onClick={() => {
+                  const yoe = toggle<YoeBucket>(F.yoe, b.id);
+                  setFilters({ ...F, yoe, yoeStated: yoe.length ? F.yoeStated : false });
+                }}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+          {F.yoe.length > 0 && (
+            <div className="opts">
+              <button className={`opt ${F.yoeStated ? "on" : ""}`} aria-pressed={F.yoeStated} onClick={() => setFilters({ ...F, yoeStated: !F.yoeStated })}>
+                Only jobs that say how many years
+              </button>
+            </div>
+          )}
+          <p className="hint">
+            Grouped by the minimum the posting asks for. Jobs that don&apos;t say are kept unless the title rules them out, like a Staff role when you pick 0–1.
+          </p>
         </div>
 
         <div className="grp">

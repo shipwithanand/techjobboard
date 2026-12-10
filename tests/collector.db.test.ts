@@ -184,6 +184,27 @@ test("non-US jobs are skipped; visa, clearance and employment type are stored", 
   assert.deepEqual([j.visa, j.employmentType, j.clearance], ["no", "full_time", true]);
 });
 
+test("experience filter groups by minimum years; unstated jobs kept unless the title rules them out", async () => {
+  await reload();
+  const posts: Posting[] = [
+    { ...gh[0], atsJobId: "y1", title: "Backend Engineer", locations: ["Austin, TX"], html: "<p>You have 1+ years of experience with Go.</p>" },
+    { ...gh[0], atsJobId: "y2", title: "Backend Engineer", locations: ["Denver, CO"], html: "<p>3-5 years of professional software experience.</p>" },
+    { ...gh[0], atsJobId: "y3", title: "Backend Engineer", locations: ["Boston, MA"], html: "<p>10+ years of experience building APIs.</p>" },
+    { ...gh[0], atsJobId: "y4", title: "Backend Engineer", locations: ["Seattle, WA"], html: "<p>Build APIs.</p>" },
+    { ...gh[0], atsJobId: "y5", title: "Staff Backend Engineer", locations: ["Miami, FL"], html: "<p>Build APIs.</p>" },
+  ];
+  // Different cities so they are not folded together as duplicates.
+  await collectCompany(company, null, sql, async () => posts);
+  const ids = async (f: Parameters<typeof search>[0]) => (await search(f)).jobs.map((j) => j.title + "|" + j.yoe).sort();
+  assert.deepEqual(await ids({ yoe: ["0-1"] }), ["Backend Engineer|", "Backend Engineer|1+ yrs"]);
+  assert.deepEqual(await ids({ yoe: ["0-1"], yoeStated: true }), ["Backend Engineer|1+ yrs"]);
+  assert.deepEqual(await ids({ yoe: ["2-4"] }), ["Backend Engineer|", "Backend Engineer|3–5 yrs"]);
+  assert.deepEqual(await ids({ yoe: ["8+"] }), ["Backend Engineer|", "Backend Engineer|10+ yrs", "Staff Backend Engineer|"]);
+  assert.equal((await search({ yoe: ["0-1", "2-4", "5-7", "8+"] })).total, 5);
+  // A saved alert with junk in it is ignored rather than breaking the query.
+  assert.equal((await search({ yoe: ["junk" as never] })).total, 5);
+});
+
 test("a repost keeps its first posted date; closed jobs are purged after 14 days", async () => {
   await reload();
   const [old] = await sql`select dedupe_key, posted_at from jobs where ats_job_id = 'h1'`;

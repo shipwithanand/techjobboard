@@ -4,6 +4,7 @@ import { ago, checkedAgo, payRange, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
+import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
 
@@ -19,7 +20,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
     <>
       <button className="x" onClick={onClose} aria-label="Close">×</button>
       <div className="sh">
-        <div className="lg big" style={{ background: co.color }} aria-hidden="true">{co.name[0]}</div>
+        <CompanyLogo company={co} big />
         <div>
           <b>{co.name}</b>
           {about && <div className="c">{about}</div>}

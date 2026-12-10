@@ -17,6 +17,8 @@ export interface Company {
   ats: Ats;
   /** Open tech roles we currently list for this company. */
   openRoles: number;
+  /** Company website, used for the logo; null = show the first letter. */
+  domain?: string | null;
 }
 
 export interface Job {

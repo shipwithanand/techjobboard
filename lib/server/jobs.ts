@@ -54,6 +54,7 @@ interface Row {
   industry: string | null;
   size: string | null;
   ats: string;
+  domain: string | null;
   open_jobs: number;
   last_ok_at: Date | null;
 }
@@ -76,6 +77,7 @@ function toJob(r: Row, now = Date.now()): Job {
     industry: r.industry,
     ats: ATS_LABEL[r.ats] ?? "Greenhouse",
     openRoles: r.open_jobs,
+    domain: r.domain,
   };
   const verified = r.closed_at ?? r.last_ok_at;
   return {
@@ -105,7 +107,7 @@ function toJob(r: Row, now = Date.now()): Job {
 
 const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posted_at, j.closed_at,
-  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.open_jobs, c.last_ok_at`;
+  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };

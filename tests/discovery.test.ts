@@ -53,3 +53,10 @@ test("US locations", () => {
   for (const l of ["San Francisco, CA", "Remote - US", "Remote", "New York", "Austin, Texas", "Remote, North America", "US-Remote"]) assert.ok(isUsLocation(l), l);
   for (const l of ["London, UK", "Toronto, ON", "Bengaluru, India", "Remote - Canada", "Remote, LATAM", "Remote - EMEA", "Berlin"]) assert.ok(!isUsLocation(l), l);
 });
+
+test("company website from apply links", async () => {
+  const { domainFromLinks } = await import("../lib/server/collector");
+  assert.equal(domainFromLinks(["https://stripe.com/jobs/search?gh_jid=1", "https://www.stripe.com/jobs/2"]), "stripe.com");
+  assert.equal(domainFromLinks(["https://careers.acme.io/x", "https://boards.greenhouse.io/acme/jobs/2", "https://careers.acme.io/y"]), "acme.io");
+  assert.equal(domainFromLinks(["https://boards.greenhouse.io/acme/jobs/1", "https://jobs.lever.co/acme/2"]), null);
+});

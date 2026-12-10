@@ -1,0 +1,43 @@
+# Finds new companies. Daily: check candidate job boards and put boards with 3+ US
+# software jobs live. Monthly (2nd): first pull new board names from Common Crawl
+# and open-jobs-data. Needs the DATABASE_URL repository secret.
+name: Discover companies
+
+on:
+  schedule:
+    - cron: "40 7 * * *"   # daily verify
+    - cron: "10 3 2 * *"   # monthly crawl, then verify
+  workflow_dispatch:
+    inputs:
+      crawl:
+        description: "Pull new board names from Common Crawl first"
+        type: boolean
+        default: false
+
+concurrency:
+  group: discover-companies
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "Set the DATABASE_URL repository secret first."; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Crawl for board names
+        if: github.event.schedule == '10 3 2 * *' || inputs.crawl
+        run: npm run discover -- crawl
+      - name: Verify candidates
+        env:
+          VERIFY_BUDGET_MINUTES: "25"
+        run: npm run discover -- verify

@@ -169,3 +169,49 @@ export function readPay(text: string): [number, number] | null {
 export function readOnCall(text: string): boolean {
   return /\bon[- ]?call\b|pager ?duty rotation|pager rotation/i.test(text) && !/\b(no|without|never) on[- ]?call\b/i.test(text);
 }
+
+// Visa sponsorship, as the posting states it. "no" wins when a posting says both
+// ("we can't sponsor visas for this role" is the common case). null = not mentioned.
+const VISA_NO = [
+  /\b(unable|not able|cannot|can ?not|can't|will not|won't|do(es)? not|don't|doesn't|not (currently )?(able|in a position|offering|providing)|are not|is not|no)\b[^.;\n]{0,60}\bsponsor/i,
+  /\bwithout (the need for |requiring |requirement of |needing )?(current or future |future |any |employer |company )?(visa |immigration |work authorization )?sponsorship/i,
+  /\bsponsorship[^.;\n]{0,40}\b(is |are |will )?(not|un)[- ]?(be )?(available|provided|offered|possible|supported|an option)/i,
+  /\bno (visa |immigration )?sponsorship\b/i,
+];
+const VISA_YES = [
+  /\b(visa|h-?1b|immigration|work permit|relocation and visa)\b[^.;\n]{0,40}\bsponsor/i,
+  /\bsponsor\w*[^.;\n]{0,40}\b(visas?|h-?1b|work permits?|immigration)\b/i,
+  /\b(we|will|can|do|happy to|able to)\s+(can\s+|will\s+|do\s+)?sponsor\b/i,
+  /\bsponsorship (is )?(available|offered|provided|possible)\b/i,
+];
+export function readVisa(text: string): "yes" | "no" | null {
+  if (!/sponsor/i.test(text)) return null;
+  if (VISA_NO.some((r) => r.test(text))) return "no";
+  if (VISA_YES.some((r) => r.test(text))) return "yes";
+  return null;
+}
+
+// Needs a government security clearance (Secret, TS/SCI, public trust ...).
+export function readClearance(title: string, text: string): boolean {
+  const s = `${title}\n${text}`;
+  if (/\b(no|not)\b[^.\n]{0,20}\bclearance (is )?required/i.test(s)) return false;
+  return /\b(security clearance|secret clearance|top secret|ts\s*\/\s*sci|ts-sci|active (secret|ts\b)|(dod|government|federal) clearance|clearance (is )?required|(hold|have|possess|obtain|maintain)[^.\n]{0,40}\bclearance|public trust)\b/i.test(s);
+}
+
+export type EmploymentType = "full_time" | "part_time" | "contract" | "internship" | "temporary";
+
+// The ATS value when it sends one (Lever "commitment", Ashby "employmentType"), else the title.
+export function readEmploymentType(atsValue: string | null, title: string): EmploymentType | null {
+  const t = title.toLowerCase();
+  if (/\b(intern|internship|co-?op)\b/.test(t)) return "internship";
+  const v = (atsValue ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (v.includes("intern")) return "internship";
+  if (v.includes("contract") || v.includes("freelance")) return "contract";
+  if (v.includes("temp") || v.includes("seasonal")) return "temporary";
+  if (v.includes("parttime")) return "part_time";
+  if (v.includes("fulltime") || v === "permanent" || v === "regular") return "full_time";
+  if (/\b(contract|contractor|freelance)\b/.test(t)) return "contract";
+  if (/\bpart[- ]time\b/.test(t)) return "part_time";
+  if (/\b(temporary|temp)\b/.test(t)) return "temporary";
+  return null;
+}

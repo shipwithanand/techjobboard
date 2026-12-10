@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { findSkills } from "../skills";
 import type { Level, WorkSetting } from "../types";
 import type { Posting } from "./ats/types";
-import { classifyFamily, classifyLevel, classifySetting, readOnCall, readPay, readYoe } from "./classify";
+import { classifyFamily, classifyLevel, classifySetting, readClearance, readEmploymentType, readOnCall, readPay, readVisa, readYoe, type EmploymentType } from "./classify";
+import { isOpenToUs, US_ONLY } from "./location";
 import { splitSections } from "./text";
 
 export interface NormalizedJob {
@@ -27,11 +28,19 @@ export interface NormalizedJob {
   applyUrl: string;
   postedAt: Date;
   dedupeKey: string;
+  visaSponsorship: "yes" | "no" | null;
+  employmentType: EmploymentType | null;
+  clearanceRequired: boolean;
   contentHash: string;
-  raw: unknown;
 }
 
 const MAX_DESCRIPTION = 20_000;
+
+/**
+ * Part of every job's content hash. Bump it after changing what normalize() reads,
+ * and the next collector run rewrites every open job with the new fields.
+ */
+export const NORMALIZE_VERSION = 2;
 
 export const normTitle = (t: string) =>
   t
@@ -47,9 +56,11 @@ function displayLocation(locations: string[], setting: WorkSetting): string {
   return locations.length > 1 ? `${first} +${locations.length - 1}` : first;
 }
 
-export function normalize(p: Posting, companySlug: string, now = new Date(), opts: { strict?: boolean } = {}): NormalizedJob | null {
+export function normalize(p: Posting, companySlug: string, now = new Date(), opts: { strict?: boolean; usOnly?: boolean } = {}): NormalizedJob | null {
   const family = classifyFamily(p.title, p.department, opts);
   if (!family) return null;
+  // US only for now: skip jobs with no US location (remote jobs open to the US stay).
+  if ((opts.usOnly ?? US_ONLY) && !isOpenToUs(p.locations)) return null;
 
   const sec = splitSections(p.html);
   const text = sec.text;
@@ -92,11 +103,13 @@ export function normalize(p: Posting, companySlug: string, now = new Date(), opt
     applyUrl: p.applyUrl,
     postedAt: posted,
     dedupeKey: `${companySlug}|${normTitle(p.title)}|${(p.locations[0] ?? setting).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`,
-    raw: p.raw,
+    visaSponsorship: readVisa(text),
+    employmentType: readEmploymentType(p.employmentType, p.title),
+    clearanceRequired: readClearance(p.title, text),
   };
   // Hash what we show, so unchanged postings don't rewrite their row every run.
   // posted_at is left out: it never changes after we first see a job.
-  const { raw: _raw, postedAt: _posted, ...shown } = job;
-  const contentHash = createHash("sha1").update(JSON.stringify(shown)).digest("hex");
+  const { postedAt: _posted, ...shown } = job;
+  const contentHash = createHash("sha1").update(`v${NORMALIZE_VERSION}|${JSON.stringify(shown)}`).digest("hex");
   return { ...job, contentHash };
 }

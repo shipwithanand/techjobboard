@@ -24,12 +24,11 @@ export async function fetchGreenhouse(board: string): Promise<Posting[]> {
 export function mapGreenhouse(j: GhJob): Posting {
   const loc = j.location?.name?.trim();
   const offices = (j.offices ?? []).map((o) => o.location || o.name).filter(Boolean) as string[];
-  const { content, ...rest } = j;
   return {
     atsJobId: String(j.id),
     title: j.title.trim(),
     // Greenhouse sends the description HTML entity-encoded.
-    html: decodeEntities(content ?? ""),
+    html: decodeEntities(j.content ?? ""),
     locations: loc ? [loc, ...offices.filter((o) => o !== loc && !loc.includes(o))].slice(0, 6) : offices,
     department: j.departments?.[0]?.name ?? null,
     workplace: null,
@@ -37,6 +36,5 @@ export function mapGreenhouse(j: GhJob): Posting {
     applyUrl: j.absolute_url,
     pay: null,
     employmentType: null,
-    raw: { ...rest, content },
   };
 }

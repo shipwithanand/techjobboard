@@ -18,32 +18,48 @@ To run against a real database locally, copy `.env.example` to `.env.local`, set
 ## How jobs get in
 
 ```
-GitHub Actions (every 2 h) ─┐
-Vercel Cron (daily backup) ─┴─> GET /api/cron/collect  (Bearer CRON_SECRET)
+GitHub Actions "Collect jobs" (every 2 h) ── npm run collect  (falls back to GET /api/cron/collect without a DATABASE_URL secret)
                                    │  lease in Postgres: never two runs at once
-                                   │  picks companies not checked in 90 min, 6 at a time, ~270 s budget
+                                   │  picks companies whose next_check_at is due, 6 at a time, 35 min budget
                                    ▼
               Greenhouse / Lever / Ashby public board APIs  (lib/server/ats/*)
                                    ▼
-   normalize (lib/server/normalize.ts, classify.ts, text.ts)
+   normalize (lib/server/normalize.ts, classify.ts, text.ts, location.ts)
      title, family, level, years, Remote/Hybrid/Onsite, location, USD pay, must/nice skills,
-     on-call, responsibilities, requirements, apply URL, posted date, raw JSON
+     on-call, responsibilities, requirements, visa sponsorship, employment type, clearance, apply URL, posted date
      non-tech roles (sales, recruiting, PM, design, mechanical...) are dropped
+     US only for now: jobs with no US location are dropped (US_ONLY=0 turns this off)
                                    ▼
    Postgres (lib/server/schema.ts)
-     upsert on (company, ATS job id); unchanged postings aren't rewritten (content hash)
-     jobs missing from the feed are closed at once; they re-open if they come back
-     reposts (same company + title + location) are marked duplicate_of and hidden
+     upsert on (company, ATS job id); unchanged postings aren't rewritten (content hash + NORMALIZE_VERSION)
+     jobs missing from the feed are closed at once; they re-open if they come back; deleted 14 days after closing
+     a role closed and re-posted keeps its first posted date; reposts of open roles are hidden (duplicate_of)
      an empty feed only closes jobs on the second empty result in a row
+     tier from open US tech jobs: hot (20+) every run, warm (3-19) twice a day, cold (<3) weekly
      boards that 404 three times are switched off; failing boards back off 1.5 h → 24 h
                                    ▼
    GET /api/jobs  (lib/server/jobs.ts): open, non-duplicate jobs only, Postgres full-text search + filters
-   /status        run history, failing boards, sudden drops
+   /status        run history, tiers, discovery counts, DB size, failing boards, sudden drops
 ```
 
 "Verified X ago" on each job is the company's last successful check: every open job was seen live on the ATS then.
 
-**Company registry**: `lib/server/companies.ts` (about 130 tech companies). It's upserted into the `companies` table on every cold start, so adding a line and deploying is enough. Board names come from the careers URL (see the comment in that file). Wrong ones are switched off automatically and show on `/status`.
+**Adding a field to jobs**: read it in `normalize()`, add the column in `schema.ts`, bump `NORMALIZE_VERSION`. The next run rewrites every open job (or run "Collect jobs" by hand with *refresh* ticked).
+
+## How companies get in
+
+```
+Discover companies workflow
+  monthly: Common Crawl URL index + open-jobs-data list ─> board_candidates (status new)
+  daily:   verifier fetches each due candidate's board (25 min budget)
+             3+ open US software jobs ─> companies (source 'discovered'), collected right away
+             fewer, 404, errors      ─> few_jobs / dead / error, retried after 30 days
+             stops promoting when the database passes MAX_DB_MB (700)
+```
+
+`npm run discover -- crawl | verify | import file.csv` runs the same steps by hand. The CSV needs `ats` and `board` columns (`platform`/`slug` also work) and an optional `name`.
+
+**Starter list**: `lib/server/companies.ts` (about 120 companies) is still upserted on every cold start, with stage and industry. Board names come from the careers URL (see the comment in that file).
 
 **Tuning the classifier**: rules are regexes in `lib/server/classify.ts`; add a case to `tests/classify.test.ts` when you change one.
 
@@ -51,7 +67,7 @@ Vercel Cron (daily backup) ─┴─> GET /api/cron/collect  (Bearer CRON_SECRET
 
 1. **Database**: Vercel project → Storage (Marketplace) → Neon → create and connect it. That sets `DATABASE_URL`. Use the pooled connection string if you set it by hand. Tables are created automatically on the first collector run.
 2. **CRON_SECRET**: Vercel project → Settings → Environment Variables → add `CRON_SECRET` (any long random string, e.g. `openssl rand -hex 32`) for Production. Redeploy.
-3. **Every-2-hours schedule**: GitHub repo → Settings → Secrets and variables → Actions → add `SITE_URL` (e.g. `https://techjobboard.vercel.app`, no trailing slash) and `CRON_SECRET` (same value). The `Collect jobs` workflow then runs every 2 hours; run it once by hand from the Actions tab to fill the database. Vercel's Hobby plan only allows daily crons, so `vercel.json` has a daily run as a backup.
+3. **Every-2-hours schedule and discovery**: GitHub repo → Settings → Secrets and variables → Actions → add `DATABASE_URL` (the same Neon connection string as in Vercel). `Collect jobs` then runs in Actions every 2 hours and `Discover companies` daily; run each once by hand from the Actions tab. Without `DATABASE_URL`, `Collect jobs` calls the site instead and needs `SITE_URL` and `CRON_SECRET` (same value as in Vercel). `vercel.json` keeps a daily run on Vercel as a backup.
 4. Check `/status` after the first run.
 
 No Redis is needed: the run lease and the per-company schedule live in Postgres.

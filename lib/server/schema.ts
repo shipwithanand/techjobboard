@@ -54,7 +54,6 @@ create table if not exists jobs (
   dedupe_key       text not null,                     -- company + normalized title + location
   duplicate_of     bigint,                            -- set on reposts of the same role
   content_hash     text not null,
-  raw              jsonb,                             -- source posting, to re-parse later
   search           tsvector generated always as (
                      setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
                      setweight(to_tsvector('english', coalesce(department, '')), 'B') ||
@@ -111,4 +110,40 @@ create table if not exists locks (
 
 -- Added after launch.
 alter table companies add column if not exists strict_titles boolean not null default false;
+
+-- Dynamic company list (Dec 2026).
+-- tier: hot (20+ open tech jobs) | warm (3-19) | cold (under 3); next_check_at says when the collector fetches it next.
+alter table companies add column if not exists tier text;
+alter table companies add column if not exists next_check_at timestamptz;
+-- seed = lib/server/companies.ts, discovered = promoted from board_candidates.
+alter table companies add column if not exists source text not null default 'seed';
+create index if not exists companies_due on companies (next_check_at nulls first) where active;
+
+-- The raw ATS posting doubled each row's size and nothing read it. Every open job is
+-- fetched again on every run, so new fields can be read from the live feed instead.
+alter table jobs drop column if exists raw;
+alter table jobs add column if not exists visa_sponsorship text check (visa_sponsorship in ('yes', 'no')); -- null = posting doesn't say
+alter table jobs add column if not exists employment_type text;                 -- full_time | part_time | contract | internship | temporary
+alter table jobs add column if not exists clearance_required boolean not null default false;
+create index if not exists jobs_closed on jobs (closed_at) where closed_at is not null;
+
+-- Every job board we have heard of, from open data and (later) suggestions. The verifier
+-- checks each one and promotes boards with enough open tech jobs into companies.
+create table if not exists board_candidates (
+  id             serial primary key,
+  ats            text not null,
+  board          text not null,
+  name           text,                               -- company name when the source gives one
+  source         text not null,                      -- common-crawl | open-jobs-data | lastround | manual ...
+  status         text not null default 'new' check (status in ('new', 'live', 'few_jobs', 'dead', 'error', 'blocked')),
+  feed_jobs      int,
+  tech_jobs      int,
+  attempts       int not null default 0,
+  last_error     text,
+  first_seen_at  timestamptz not null default now(),
+  checked_at     timestamptz,
+  next_check_at  timestamptz
+);
+create unique index if not exists board_candidates_key on board_candidates (ats, lower(board));
+create index if not exists board_candidates_due on board_candidates (status, next_check_at);
 `;

@@ -59,6 +59,5 @@ export function mapAshby(j: AshbyJob): Posting {
     applyUrl: j.jobUrl,
     pay: ashbyPay(j),
     employmentType: j.employmentType ?? null,
-    raw: j,
   };
 }

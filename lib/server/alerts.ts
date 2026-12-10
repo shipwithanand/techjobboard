@@ -158,6 +158,7 @@ async function buildDigest(userId: string, email: string, alerts: AlertRow[], hi
         title: j.title,
         company: j.company.name,
         color: j.company.color,
+        logoUrl: j.company.domain ? `${site}/api/logo?d=${encodeURIComponent(j.company.domain)}` : undefined,
         location: j.location,
         setting: j.setting,
         pay: j.pay,

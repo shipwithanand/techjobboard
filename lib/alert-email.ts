@@ -9,8 +9,10 @@ export interface DigestJob {
   url: string;
   title: string;
   company: string;
-  /** Background for the company's letter tile. */
+  /** Background for the company's letter tile (shown when there is no logo or images are off). */
   color: string;
+  /** Absolute URL of the company's icon (our /api/logo), when we know its website. */
+  logoUrl?: string;
   location: string;
   setting: string;
   /** Yearly pay band in thousands of USD. */
@@ -98,40 +100,53 @@ export function digestPreheader(d: Digest): string {
   return cut(jobs.map((j) => `${j.title} at ${j.company}`).join(" · "), 140);
 }
 
+// Gmail keeps background-color but drops the `background` shorthand, so colors are always
+// set with background-color, plus bgcolor on table cells for older clients.
 const pill = (text: string, bg: string, color = C.ink) =>
-  `<span style="display:inline-block;background:${bg};color:${color};border-radius:999px;padding:2px 9px;margin:0 4px 4px 0;font-size:12px;font-weight:800;line-height:18px;white-space:nowrap">${esc(text)}</span>`;
+  `<span style="display:inline-block;background-color:${bg};color:${color};border-radius:999px;padding:1px 8px;margin:0 4px 4px 0;font-size:12px;font-weight:800;line-height:18px;white-space:nowrap">${esc(text)}</span>`;
 
-function jobCard(j: DigestJob): string {
+/** The company's logo on a white tile; with images off, its first letter on the company color shows instead. */
+function logo(j: DigestJob): string {
+  const letter = esc(j.company[0] ?? "?");
+  const inner = j.logoUrl
+    ? `<img src="${esc(j.logoUrl)}" width="24" height="24" alt="${letter}" style="display:block;margin:5px auto;width:24px;height:24px;border:0;font-weight:900;font-size:15px;line-height:24px;color:${C.ink}">`
+    : letter;
+  const bg = j.logoUrl ? "#ffffff" : esc(j.color);
+  return `<table role="presentation" cellpadding="0" cellspacing="0" width="34"><tr><td width="34" height="34" align="center" valign="middle" bgcolor="${bg}" style="width:34px;height:34px;border:2px solid ${C.ink};border-radius:10px;background-color:${bg};text-align:center;font-weight:900;font-size:15px;line-height:34px;color:${C.ink}">${inner}</td></tr></table>`;
+}
+
+function jobRow(j: DigestJob, last: boolean): string {
   const tags = [
     payText(j.pay) ? pill(payText(j.pay), C.mint) : "",
     j.setting ? pill(j.setting, C.lil, C.lilink) : "",
     j.visa === "yes" ? pill("Sponsors visas", C.sun) : "",
-    pill(agoText(j.postedHoursAgo), C.bg, C.mute),
   ].join("");
-  return `<tr><td style="padding:0 0 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border:2px solid ${C.ink};border-bottom-width:5px;border-radius:16px">
-<tr><td style="padding:14px 14px 10px" valign="top" width="44">
-<div style="width:40px;height:40px;line-height:40px;border:2px solid ${C.ink};border-radius:12px;background:${esc(j.color)};text-align:center;font-weight:900;font-size:18px;color:${C.ink}">${esc(j.company[0] ?? "?")}</div>
-</td><td style="padding:14px 14px 10px 2px" valign="top">
-<a href="${esc(j.url)}" style="color:${C.ink};text-decoration:none;font-weight:900;font-size:16px;line-height:21px">${esc(j.title)}</a>
-<div style="color:${C.mute};font-size:13px;line-height:19px;margin:2px 0 8px">${esc(j.company)} · ${esc(j.location)}</div>
+  return `<tr><td style="padding:12px 14px 8px;${last ? "" : `border-bottom:2px solid ${C.line}`}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="44" valign="top">${logo(j)}</td>
+<td valign="top" style="padding-left:6px">
+<a href="${esc(j.url)}" style="color:${C.ink};text-decoration:none;font-weight:900;font-size:15px;line-height:20px">${esc(j.title)}</a>
+<div style="font-size:13px;color:${C.mute};line-height:18px;margin:1px 0 6px">${esc(j.company)} · ${esc(j.location)} · ${agoText(j.postedHoursAgo)}</div>
 <div>${tags}</div>
-<div style="margin-top:6px"><a href="${esc(j.url)}" style="color:${C.pink};font-weight:900;font-size:14px;text-decoration:none">View job →</a></div>
-</td></tr></table></td></tr>`;
+</td>
+<td width="32" valign="middle" align="right"><a href="${esc(j.url)}" style="display:inline-block;width:26px;height:26px;line-height:24px;border:2px solid ${C.ink};border-radius:999px;text-align:center;color:${C.ink};font-weight:900;text-decoration:none;font-size:14px;background-color:#ffffff">→</a></td>
+</tr></table></td></tr>`;
 }
 
 function section(s: DigestSection): string {
   const more = s.total - s.jobs.length;
-  return `<tr><td style="padding:22px 0 10px">
+  return `<tr><td style="padding:22px 2px 10px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td valign="middle"><div style="font-size:12px;font-weight:800;color:${C.mute};text-transform:uppercase;letter-spacing:.06em">🔔 Your alert</div>
-<div style="font-size:19px;font-weight:900;line-height:24px;color:${C.ink}">${esc(s.alertName)}</div>
-<div style="font-size:13px;color:${C.mute};line-height:18px;margin-top:2px">${esc(s.summary)}</div></td>
-<td valign="middle" align="right" width="90"><span style="display:inline-block;background:${C.pink};color:#fff;border-radius:999px;padding:4px 11px;font-weight:900;font-size:13px;white-space:nowrap">${s.total} new</span></td>
+<div style="font-size:18px;font-weight:900;line-height:23px;color:${C.ink}">${esc(s.alertName)}</div>
+<div style="font-size:13px;color:${C.mute};line-height:18px">${esc(s.summary)}</div></td>
+<td valign="middle" align="right" width="90"><span style="display:inline-block;background-color:${C.pink};color:#ffffff;border-radius:999px;padding:4px 11px;font-weight:900;font-size:13px;white-space:nowrap">${s.total} new</span></td>
 </tr></table></td></tr>
-${s.jobs.map(jobCard).join("\n")}
-<tr><td style="padding:2px 0 6px">
-<a href="${esc(s.searchUrl)}" style="display:inline-block;background:${C.card};color:${C.ink};border:2px solid ${C.ink};border-radius:999px;padding:9px 18px;font-weight:900;font-size:14px;text-decoration:none">${more > 0 ? `See all ${s.total} new jobs →` : "Open this search →"}</a>
+<tr><td bgcolor="#ffffff" style="background-color:#ffffff;border:2px solid ${C.ink};border-bottom-width:5px;border-radius:16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${s.jobs.map((j, i) => jobRow(j, i === s.jobs.length - 1)).join("\n")}</table>
+</td></tr>
+<tr><td style="padding:10px 2px 0">
+<a href="${esc(s.searchUrl)}" style="display:inline-block;background-color:#ffffff;color:${C.ink};border:2px solid ${C.ink};border-radius:999px;padding:8px 16px;font-weight:900;font-size:14px;text-decoration:none">${more > 0 ? `See all ${s.total} new jobs →` : "Open this search →"}</a>
 </td></tr>`;
 }
 
@@ -139,7 +154,7 @@ export function digestHtml(d: Digest): string {
   const total = digestTotal(d);
   const freqBtn = (f: DigestFrequency | "Off", label: string) => {
     const on = f === d.frequency;
-    return `<a href="${esc(d.frequencyUrl(f))}" style="display:inline-block;margin:0 6px 8px 0;border:2px solid ${C.ink};border-radius:999px;padding:6px 14px;font-weight:900;font-size:13px;text-decoration:none;background:${on ? C.ink : C.card};color:${on ? C.bg : C.ink}">${on ? "✓ " : ""}${label}</a>`;
+    return `<a href="${esc(d.frequencyUrl(f))}" style="display:inline-block;margin:0 6px 8px 0;border:2px solid ${C.ink};border-radius:999px;padding:6px 14px;font-weight:900;font-size:13px;text-decoration:none;background-color:${on ? C.ink : "#ffffff"};color:${on ? "#ffffff" : C.ink}">${on ? "✓ " : ""}${label}</a>`;
   };
   const when =
     d.frequency === "Instant" ? "as soon as new jobs match (we check every 2 hours)" : d.frequency === "Weekly" ? "every Monday morning" : "every morning";
@@ -148,35 +163,35 @@ export function digestHtml(d: Digest): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
 <title>${esc(digestSubject(d))}</title></head>
-<body style="margin:0;padding:0;background:${C.bg};font-family:${FONT};color:${C.ink};-webkit-text-size-adjust:100%">
+<body bgcolor="${C.bg}" style="margin:0;padding:0;background-color:${C.bg};font-family:${FONT};color:${C.ink};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${esc(digestPreheader(d))}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg}"><tr><td align="center" style="padding:24px 12px 40px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.bg}" style="background-color:${C.bg}"><tr><td align="center" bgcolor="${C.bg}" style="padding:20px 12px 36px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
 
-<tr><td style="padding:0 2px 16px">
+<tr><td style="padding:0 2px 14px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td><a href="${esc(d.siteUrl)}" style="text-decoration:none;color:${C.ink};font-size:22px;font-weight:900"><span style="background:${C.sun};border-radius:7px;padding:0 5px">tech</span>jobboard</a></td>
+<td><a href="${esc(d.siteUrl)}" style="text-decoration:none;color:${C.ink};font-size:21px;font-weight:900"><span style="background-color:${C.sun};border-radius:6px;padding:0 5px">tech</span>jobboard</a></td>
 <td align="right" style="font-size:13px;font-weight:700;color:${C.mute}">${esc(d.dateLabel)}</td>
 </tr></table></td></tr>
 
-<tr><td style="background:${C.sun};border:2px solid ${C.ink};border-bottom-width:6px;border-radius:20px;padding:22px 22px 20px">
-<div style="font-size:28px;line-height:33px;font-weight:900">${plural(total, "new job")} for you</div>
-<div style="font-size:15px;line-height:22px;font-weight:700;margin-top:6px">Posted ${sinceWords[d.frequency]} at companies hiring directly, matching ${d.sections.length === 1 ? "your alert" : `your ${d.sections.length} alerts`}.</div>
+<tr><td bgcolor="${C.sun}" style="background-color:${C.sun};border:2px solid ${C.ink};border-bottom-width:5px;border-radius:18px;padding:16px 18px">
+<div style="font-size:24px;line-height:29px;font-weight:900">${plural(total, "new job")} for you</div>
+<div style="font-size:14px;line-height:20px;font-weight:700;margin-top:3px">Posted ${sinceWords[d.frequency]}, matching ${d.sections.length === 1 ? "your alert" : `your ${d.sections.length} alerts`}.</div>
 </td></tr>
 
 ${d.sections.map(section).join("\n")}
 
-<tr><td style="padding:26px 0 0">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border:2px solid ${C.ink};border-radius:16px"><tr><td style="padding:18px 18px 12px">
+<tr><td style="padding:24px 0 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="background-color:#ffffff;border:2px solid ${C.ink};border-radius:16px"><tr><td style="padding:16px 16px 10px">
 <div style="font-size:15px;font-weight:900;margin-bottom:4px">How often should we email you?</div>
 <div style="font-size:13px;color:${C.mute};line-height:19px;margin-bottom:10px">You get this ${when}. Tap to change it for all your alerts.</div>
 ${freqBtn("Instant", "Instant")}${freqBtn("Daily digest", "Daily")}${freqBtn("Weekly", "Weekly")}${freqBtn("Off", "Pause")}
 </td></tr></table>
 </td></tr>
 
-<tr><td style="padding:18px 4px 0;font-size:12px;line-height:18px;color:${C.mute};text-align:center">
+<tr><td style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${C.mute};text-align:center">
 <a href="${esc(d.manageUrl)}" style="color:${C.ink};font-weight:800">Manage alerts</a> &nbsp;·&nbsp;
-<a href="${esc(d.unsubscribeUrl)}" style="color:${C.ink};font-weight:800">Unsubscribe from alert emails</a><br>
+<a href="${esc(d.unsubscribeUrl)}" style="color:${C.ink};font-weight:800">Unsubscribe</a><br>
 Sent to ${esc(d.email)} because you saved job alerts on TechJobBoard.<br>
 Every job comes straight from the employer's own careers page. Always free.
 </td></tr>

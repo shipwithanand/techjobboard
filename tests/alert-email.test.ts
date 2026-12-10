@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { digestSubject, renderDigest } from "../lib/alert-email";
 import { checkEmailToken, emailToken, isDue, lastSlot } from "../lib/server/alerts";
-import { sample } from "../scripts/preview-alert-email";
+import { sampleDigest } from "../lib/alert-email-sample";
+
+const sample = sampleDigest("https://techjobboard.dev");
 
 process.env.BETTER_AUTH_SECRET ??= "test-secret";
 
@@ -17,6 +19,8 @@ test("html escapes alert names and has the unsubscribe link", () => {
   const { html, text } = renderDigest(d);
   assert.ok(!html.includes("<b>x</b>"));
   assert.ok(html.includes(sample.unsubscribeUrl));
+  assert.ok(html.includes("/api/logo?d=stripe.com"));
+  assert.ok(!/background:/.test(html), "Gmail drops the background shorthand");
   assert.ok(text.includes(sample.sections[0].jobs[0].url));
 });
 

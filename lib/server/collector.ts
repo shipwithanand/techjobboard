@@ -17,6 +17,18 @@ const COLD_MINUTES = Number(process.env.COLD_RECHECK_MINUTES ?? 7 * 1440 - 60);
 /** Open tech jobs a company needs for each tier. Also the bar to go live from board_candidates. */
 export const HOT_JOBS = 20;
 export const MIN_TECH_JOBS = Number(process.env.MIN_TECH_JOBS ?? 3);
+/**
+ * Discovered companies must look like tech employers: 3+ software jobs, and either
+ * 10+ of them or at least 10% of everything they post. A builder with 200 openings and
+ * 4 in-house IT roles stays out; Lucid (big, mostly hardware) stays in.
+ */
+const MIN_TECH_ANY = Number(process.env.MIN_TECH_ANY ?? 10);
+const MIN_TECH_SHARE = Number(process.env.MIN_TECH_SHARE ?? 0.1);
+/** Below this share of software jobs, titles need a clear software word (see classifyFamily strict). */
+const STRICT_BELOW_SHARE = 0.25;
+export const isTechEmployer = (tech: number, feed: number) =>
+  tech >= MIN_TECH_JOBS && (tech >= MIN_TECH_ANY || (feed > 0 && tech / feed >= MIN_TECH_SHARE));
+export const needsStrictTitles = (tech: number, feed: number) => feed > 0 && tech / feed < STRICT_BELOW_SHARE;
 /** Closed jobs are kept this long (reposts, saved-job links, false closes), then deleted. */
 const KEEP_CLOSED_DAYS = Number(process.env.KEEP_CLOSED_DAYS ?? 14);
 const CONCURRENCY = Number(process.env.COLLECT_CONCURRENCY ?? 6);
@@ -68,6 +80,7 @@ interface CompanyRow {
   consecutive_failures: number;
   last_error: string | null;
   strict_titles?: boolean;
+  source?: string;
   domain?: string | null;
 }
 
@@ -284,6 +297,21 @@ export async function collectCompany(
         next_check_at = now() + case when x.n >= ${HOT_JOBS}::int then ${HOT_MINUTES}::int when x.n >= ${MIN_TECH_JOBS}::int then ${WARM_MINUTES}::int else ${COLD_MINUTES}::int end * interval '1 minute'
       from (select count(*)::int as n from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null) x
       where id = ${c.id}`;
+
+    // Discovered companies are re-judged on every check (seed companies were picked by hand).
+    if (c.source === "discovered" && postings.length > 0) {
+      if (!c.strict_titles && needsStrictTitles(res.tech, postings.length)) {
+        await tx`update companies set strict_titles = true where id = ${c.id}`;
+      }
+      if (!isTechEmployer(res.tech, postings.length)) {
+        res.warning = `not a tech employer (${res.tech} of ${postings.length} jobs): switched off`;
+        await tx`update companies set active = false where id = ${c.id}`;
+        await tx`
+          update board_candidates set status = 'few_jobs', feed_jobs = ${postings.length}, tech_jobs = ${res.tech},
+            checked_at = now(), next_check_at = now() + interval '30 days'
+          where ats = ${c.ats} and lower(board) = lower(${c.board})`;
+      }
+    }
   });
 
   res.ok = true;
@@ -345,7 +373,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
   const done = new Set<number>();
 
   const due = (limit: number) => sql<CompanyRow[]>`
-    select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain from companies
+    select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies
     where active
       and ${opts.only?.length ? sql`slug = any(${opts.only})` : sql`true`}
       and (${!!opts.force} or next_check_at is null or next_check_at <= now())

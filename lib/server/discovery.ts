@@ -5,7 +5,7 @@ import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
 import { getJson } from "./ats/types";
 import { workableName } from "./ats/workable";
-import { MIN_TECH_JOBS, colorFor, collectCompany, ensureSetup } from "./collector";
+import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles } from "./collector";
 import { db } from "./db";
 import { normalize } from "./normalize";
 
@@ -294,8 +294,8 @@ interface CandidateRow {
 }
 
 /**
- * Check candidates that are new or due for a retry. Boards with MIN_TECH_JOBS+ open
- * tech jobs go live right away (no approval step) and get their first collection.
+ * Check candidates that are new or due for a retry. Boards that look like tech employers
+ * (isTechEmployer: 3+ US software jobs and 10+ of them or 10% of the feed) go live right away and get their first collection.
  */
 export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?: postgres.Sql; fetcher?: (ats: AtsName, board: string) => Promise<Posting[]> }): Promise<VerifySummary> {
   const sql = opts.sql ?? db();
@@ -336,7 +336,7 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
       ids.add(p.atsJobId);
       if (normalize(p, "candidate")) tech++;
     }
-    if (tech < MIN_TECH_JOBS) {
+    if (!isTechEmployer(tech, postings.length)) {
       s.fewJobs++;
       await sql`
         update board_candidates set status = 'few_jobs', feed_jobs = ${postings.length}, tech_jobs = ${tech}, attempts = 0,
@@ -352,16 +352,17 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
     const name = await companyName(c);
     const slug = await uniqueSlug(sql, name, c.ats);
     const [co] = await sql`
-      insert into companies (slug, name, ats, board, color, source, next_check_at)
-      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', now() + interval '1 hour')
-      on conflict (ats, board) do nothing
-      returning id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain`;
+      insert into companies (slug, name, ats, board, color, source, strict_titles, next_check_at)
+      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', ${needsStrictTitles(tech, postings.length)}, now() + interval '1 hour')
+      -- A discovered company switched off earlier comes back on when it qualifies again.
+      on conflict (ats, board) do update set active = true where companies.source = 'discovered' and not companies.active
+      returning id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source`;
     await sql`
       update board_candidates set status = 'live', feed_jobs = ${postings.length}, tech_jobs = ${tech}, attempts = 0,
         checked_at = now(), last_error = null, next_check_at = null
       where id = ${c.id}`;
     if (!co) return; // already a company
-    s.promoted.push(slug);
+    s.promoted.push(co.slug as string);
     // First collection with the postings we already have: the company is live now, not in 2 hours.
     await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => postings);
   };

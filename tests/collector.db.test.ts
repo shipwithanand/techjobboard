@@ -229,3 +229,30 @@ test("verifier promotes boards with 3+ US tech jobs and parks the rest", async (
   const again = await runVerifier({ sql, budgetMs: 60_000, fetcher: async () => three });
   assert.equal(again.checked, 0, "nothing due until the retry date");
 });
+
+test("discovered companies need software to be a real share of their jobs", async () => {
+  await addCandidates(sql, [{ ats: "greenhouse", board: "buildco", name: "Build Co" }, { ats: "greenhouse", board: "carco", name: "Car Co" }], "test");
+  const sw = (n: number, p: string): Posting[] => Array.from({ length: n }, (_, i) => ({ ...gh[0], atsJobId: `${p}sw${i}`, title: `Software Engineer ${i}`, locations: ["Austin, TX"] }));
+  const other = (n: number, p: string): Posting[] => Array.from({ length: n }, (_, i) => ({ ...gh[0], atsJobId: `${p}o${i}`, title: `Site Superintendent ${i}`, locations: ["Austin, TX"] }));
+  const feeds: Record<string, Posting[]> = { buildco: [...sw(4, "b"), ...other(96, "b")], carco: [...sw(12, "c"), ...other(188, "c")] };
+  const s = await runVerifier({ sql, budgetMs: 60_000, fetcher: async (_a, board) => feeds[board] });
+  assert.deepEqual(s.promoted, ["car-co"], "4 of 100 is not a tech employer; 12 of 200 is");
+  const [car] = await sql`select id, strict_titles, active from companies where slug = 'car-co'`;
+  assert.deepEqual({ strict: car.strict_titles, active: car.active }, { strict: true, active: true }, "under 25% software: strict titles");
+
+  // Later the software share drops: the company is switched off and parked for a recheck.
+  const [co] = await sql`select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies where id = ${car.id}`;
+  const r = await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => [...sw(2, "c"), ...other(188, "c")]);
+  assert.match(r.warning ?? "", /not a tech employer/);
+  const [after] = await sql`select active from companies where id = ${car.id}`;
+  assert.equal(after.active, false);
+  const [cand] = await sql`select status from board_candidates where board = 'carco'`;
+  assert.equal(cand.status, "few_jobs");
+
+  // And comes back when it qualifies again.
+  await sql`update board_candidates set next_check_at = now() - interval '1 minute' where board = 'carco'`;
+  const back = await runVerifier({ sql, budgetMs: 60_000, fetcher: async (_a, board) => (board === "carco" ? feeds.carco : []) });
+  assert.ok(back.promoted.includes("car-co"));
+  const [on] = await sql`select active from companies where id = ${car.id}`;
+  assert.equal(on.active, true);
+});

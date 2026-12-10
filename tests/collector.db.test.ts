@@ -306,3 +306,13 @@ test("Workday: jobs we hold are kept without re-reading, unseen ones close", asy
   assert.deepEqual(rows.map((x) => [x.ats_job_id, x.open]), [["R1", true], ["R2", false], ["R3", false], ["R4", true]]);
   assert.match(rows[0].description, /Python/, "R1 kept its stored description");
 });
+
+test("a 429 is not the board's fault: no strike, retried in a few hours", async () => {
+  const { AtsError } = await import("../lib/server/ats/types");
+  await sql`insert into companies (slug, name, ats, board, color, consecutive_failures) values ('wd-busy', 'WD Busy', 'workday', 'busy.wd1/External', '#fff', 1)`;
+  const [co] = await sql`select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies where slug = 'wd-busy'`;
+  const r = await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => { throw new AtsError("HTTP 429 from busy.wd1.myworkdayjobs.com", 429); });
+  assert.equal(r.ok, false);
+  const [after] = await sql`select consecutive_failures, active, next_check_at > now() + interval '2 hours' as later from companies where id = ${co.id}`;
+  assert.deepEqual({ ...after }, { consecutive_failures: 1, active: true, later: true });
+});

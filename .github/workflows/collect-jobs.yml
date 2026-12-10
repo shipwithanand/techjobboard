@@ -1,4 +1,4 @@
-# Runs the job collector every 2 hours.
+# Runs the job collector every 2 hours, then sends any alert emails that are due.
 # With a DATABASE_URL repository secret it runs here, in GitHub Actions (free for public
 # repos, no Vercel time limit). Without it, it falls back to calling the deployed site,
 # which needs SITE_URL and CRON_SECRET.
@@ -59,3 +59,17 @@ jobs:
             skipped=$(echo "$out" | jq -r '.skipped // empty')
             if [ -n "$skipped" ] || [ "$remaining" = "0" ]; then break; fi
           done
+
+      # Alert emails go out through the site, which has the email key (RESEND_API_KEY) and
+      # BETTER_AUTH_SECRET (signs unsubscribe links). Needs SITE_URL and CRON_SECRET here.
+      # A failure here doesn't fail the collection.
+      - name: Send alert emails
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::notice::Skipping alert emails: set SITE_URL and CRON_SECRET repository secrets to send them."; exit 0
+          fi
+          curl -sS --fail-with-body --max-time 320 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_URL/api/cron/alerts"

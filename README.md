@@ -81,6 +81,17 @@ Sign-in uses [Better Auth](https://better-auth.com) inside this app (no per-user
 - On the first sign-in in a browser, what was saved there while signed out is copied into the account (the account wins on conflicts). Signing out clears this browser's copy.
 - Env vars: see `.env.example`. Locally without `RESEND_API_KEY`, the link is printed in the dev server's terminal.
 
+## Alert emails
+
+One email per person holding every alert that has new jobs (template: `lib/alert-email.ts`, sender: `lib/server/alerts.ts`).
+
+- After each `Collect jobs` run (every 2 hours) the workflow calls `/api/cron/alerts` on the site (needs `SITE_URL` + `CRON_SECRET` GitHub secrets). Instant alerts go every run; daily ones on the first run after 7:00 AM Eastern; weekly ones Monday after 7:00 AM.
+- "New" means first seen by the collector since the alert's last email, and posted in the last 14 days. No new jobs, no email.
+- Stays within Resend's free plan: at most `ALERT_EMAILS_PER_DAY` (80) a day and `ALERT_EMAILS_PER_MONTH` (2700) per 30 days; daily/weekly go first, the rest wait for the next run.
+- Links in the email: job pages, the alert's search, `/email/settings?f=…` (frequency / unsubscribe, confirmed with a button) and a one-click `List-Unsubscribe` header → `POST /api/email/unsubscribe`. Links are signed with `BETTER_AUTH_SECRET`.
+- Sender address: `ALERTS_FROM`, else `EMAIL_FROM` with `login@` swapped for `alerts@`.
+- Preview: `npm run preview:alert-email` writes `.preview/alert-email.html`. Dry run against a database: `DATABASE_URL=... npm run send-alerts -- --dry`.
+
 ## Tests
 
 ```bash

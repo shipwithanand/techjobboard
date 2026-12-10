@@ -66,7 +66,10 @@ interface Store extends Persisted {
   markApplied: (id: number) => void;
   hideCompany: (id: string) => void;
   unhideCompany: (id: string) => void;
+  /** Save a search as an alert. Logged-in users only; does nothing when signed out. */
   addAlert: (name: string, f: Filters) => void;
+  /** Remember a search a signed-out person tried to save; it becomes an alert when they sign in. */
+  setPendingAlert: (a: { name: string; filters: Filters } | null) => void;
   setAlertFrequency: (id: string, freq: AlertFrequency) => void;
   deleteAlert: (id: string) => void;
   toast: string;
@@ -87,6 +90,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // null = not chosen yet, which means newest first.
   const [sortChoice, setSort] = useState<SortKey | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingAlert = useRef<{ name: string; filters: Filters } | null>(null);
 
   // Load from localStorage after mount so server and client HTML match.
   useEffect(() => {
@@ -163,8 +167,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     // Mock auth: replace with a real provider (e.g. Auth.js or Supabase) later.
     signIn: (user) => {
-      setData((d) => ({ ...d, user }));
-      showToast(`Signed in as ${user.email}`);
+      const pending = pendingAlert.current;
+      pendingAlert.current = null;
+      setData((d) => ({
+        ...d,
+        user,
+        alerts: pending
+          ? [...d.alerts, { id: crypto.randomUUID(), name: pending.name, filters: structuredClone(pending.filters), frequency: "Daily digest" }]
+          : d.alerts,
+      }));
+      showToast(pending ? `Signed in · alert saved for "${pending.name}"` : `Signed in as ${user.email}`);
     },
     signOut: () => {
       // Forget the resume too, so the next person on this device can't see it.
@@ -201,11 +213,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     hideCompany: (id) => setData((d) => ({ ...d, hidden: d.hidden.includes(id) ? d.hidden : [...d.hidden, id] })),
     unhideCompany: (id) => setData((d) => ({ ...d, hidden: d.hidden.filter((x) => x !== id) })),
     addAlert: (name, f) => {
+      if (!data.user) return;
       setData((d) => ({ ...d, alerts: [...d.alerts, { id: crypto.randomUUID(), name, filters: structuredClone(f), frequency: "Daily digest" }] }));
       showToast("Alert saved");
     },
     setAlertFrequency: (id, freq) => setData((d) => ({ ...d, alerts: d.alerts.map((a) => (a.id === id ? { ...a, frequency: freq } : a)) })),
     deleteAlert: (id) => setData((d) => ({ ...d, alerts: d.alerts.filter((a) => a.id !== id) })),
+    setPendingAlert: (a) => {
+      pendingAlert.current = a ? { name: a.name, filters: structuredClone(a.filters) } : null;
+    },
   };
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

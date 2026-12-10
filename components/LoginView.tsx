@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
 
 type Mode = "login" | "signup";
@@ -31,6 +31,10 @@ export function LoginView() {
   const router = useRouter();
   const { signIn, user, hydrated, showToast } = useStore();
   const [mode, setMode] = useState<Mode>("signup");
+  // ?mode=login opens the Log in tab (e.g. from the alerts prompt).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mode") === "login") setMode("login");
+  }, []);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sentTo, setSentTo] = useState("");

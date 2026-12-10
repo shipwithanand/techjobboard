@@ -14,6 +14,8 @@ export interface SearchParams {
   sort: SortKey;
   limit: number;
   offset: number;
+  /** Alert emails: only jobs we first saw in [after, before). */
+  firstSeen?: { after: Date; before: Date };
 }
 
 export interface SearchResult {
@@ -158,6 +160,11 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.types.length) conds.push(sql`coalesce(j.employment_type, 'full_time') = any(${f.types}::text[])`);
   if (f.noClearance) conds.push(sql`not j.clearance_required`);
   if (p.hidden.length) conds.push(sql`not (c.slug = any(${p.hidden}::text[]))`);
+  if (p.firstSeen) {
+    conds.push(sql`j.first_seen_at >= ${p.firstSeen.after} and j.first_seen_at < ${p.firstSeen.before}`);
+    // A board we just added brings its old postings too; those aren't news.
+    conds.push(sql`j.posted_at > ${p.firstSeen.before}::timestamptz - interval '14 days'`);
+  }
   const where = conds.reduce((a, b) => sql`${a} and ${b}`);
   const order = p.sort === "pay" ? sql`j.pay_max desc nulls last, j.posted_at desc, j.id desc` : sql`j.posted_at desc, j.id desc`;
 

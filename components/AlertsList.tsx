@@ -15,7 +15,7 @@ export function AlertsList() {
   return (
     <section className="view">
       <h2>Alerts</h2>
-      <p className="sub">Alerts are saved to your account. Alert emails are being switched on next: instant alerts will arrive within about an hour of a job going live, daily digests at 7:30 AM.</p>
+      <p className="sub">Alerts are saved to your account. We email you when new jobs match: instant alerts within about 2 hours of a job going live, daily digests around 7:30 AM Eastern, weekly ones on Monday mornings. Every alert you have goes into one email.</p>
 
       {hydrated && authReady && !user && (
         <div className="locked">

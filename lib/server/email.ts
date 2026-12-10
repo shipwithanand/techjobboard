@@ -6,24 +6,32 @@ const FROM = process.env.EMAIL_FROM ?? "TechJobBoard <login@techjobboard.dev>";
 
 export const canSendEmail = () => !!process.env.RESEND_API_KEY;
 
-export async function sendEmail(msg: { to: string; subject: string; html: string; text: string }) {
+export async function sendEmail(msg: { to: string; subject: string; html: string; text: string; from?: string; headers?: Record<string, string> }): Promise<string | null> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     if (process.env.NODE_ENV !== "production") {
       console.log(`\n[email to ${msg.to}] ${msg.subject}\n${msg.text}\n`);
-      return;
+      return null;
     }
     throw new Error("Email sending is not set up (RESEND_API_KEY is missing)");
   }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: FROM, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
+    body: JSON.stringify({ from: msg.from ?? FROM, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text, ...(msg.headers ? { headers: msg.headers } : {}) }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     console.error("resend failed", res.status, body.slice(0, 300));
-    throw new Error(`Email provider error ${res.status}`);
+    throw new EmailError(res.status);
+  }
+  const data = (await res.json().catch(() => null)) as { id?: string } | null;
+  return data?.id ?? null;
+}
+
+export class EmailError extends Error {
+  constructor(readonly status: number) {
+    super(`Email provider error ${status}`);
   }
 }
 

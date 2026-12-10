@@ -33,9 +33,20 @@ create table if not exists user_alerts (
   filters      jsonb not null,
   frequency    text not null,              -- Instant | Daily digest | Weekly | Off
   created_at   timestamptz not null default now(),
-  last_sent_at timestamptz                 -- for alert emails (not sent yet)
+  last_sent_at timestamptz                 -- end of the window the last alert email covered
 );
 create index if not exists user_alerts_user on user_alerts (user_id);
+-- One row per alert email sent; also how we stay inside the email provider's daily limit.
+create table if not exists alert_emails (
+  id          bigserial primary key,
+  user_id     text not null references "auth_user" ("id") on delete cascade,
+  sent_at     timestamptz not null default now(),
+  frequency   text not null,
+  alerts      int not null,
+  jobs        int not null,
+  provider_id text
+);
+create index if not exists alert_emails_sent on alert_emails (sent_at);
 `;
 
 let ready: Promise<void> | null = null;

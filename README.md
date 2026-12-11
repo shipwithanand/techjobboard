@@ -98,7 +98,7 @@ PostHog, on only when `NEXT_PUBLIC_POSTHOG_KEY` is set (plus `NEXT_PUBLIC_POSTHO
 (`persistence: "memory"`), no session recordings, no surveys, nobody identified. The browser sends to `/ingest` on our own
 domain and `next.config.ts` forwards it, so ad blockers don't drop events.
 
-Events: `$pageview`, `apply`, `search` (`q`, `results`, `zero_results`), `save`, `hide`, `report` from the browser
+Events: `$pageview`, `apply`, `search` (`q` = filters summary, `raw_query` = typed text, `results`, `zero_results`), `save`, `hide`, `report` from the browser
 (`lib/track.ts`); `signup` and `alert` from the server (`lib/server/events.ts`). Alert email links carry
 `utm_source=alert_email` and `utm_content=job|search`, so clicks show up as page views with that source.
 

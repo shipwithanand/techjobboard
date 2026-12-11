@@ -394,3 +394,20 @@ test("a rate-limited ATS backs off, then is left for the next run; other ATSs ke
   const rip = rows.find((r) => r.board === "RipCo");
   assert.deepEqual([rip?.status, rip?.feed_jobs], ["few_jobs", 100], "3 of 100 is judged on the whole feed");
 });
+
+test("verifier: a board that throws inside the check is recorded, and the run goes on", async () => {
+  await addCandidates(sql, ["boom1", "ok1", "boom2", "ok2", "ok3"].map((b) => ({ ats: "lever" as const, board: b, name: b })), "test");
+  const jobs: Posting[] = Array.from({ length: 12 }, (_, i) => ({ ...gh[0], atsJobId: `ok${i}`, title: `Software Engineer ${i}`, locations: ["Boston, MA"] }));
+  const s = await runVerifier({
+    sql,
+    budgetMs: 60_000,
+    gaps: { lever: 0 },
+    // A broken posting makes normalize throw after the fetch succeeded.
+    fetcher: async (_a, board) => (board.startsWith("boom") ? [undefined as unknown as Posting] : jobs.map((j) => ({ ...j, atsJobId: `${board}-${j.atsJobId}` }))),
+  });
+  assert.equal(s.errors, 2);
+  assert.deepEqual(s.promoted.filter((x) => x.startsWith("ok")).sort(), ["ok1", "ok2", "ok3"]);
+  const rows = await sql`select board, status, last_error from board_candidates where board like 'boom%' order by board`;
+  assert.deepEqual(rows.map((r) => r.status), ["error", "error"]);
+  assert.match(rows[0].last_error, /^internal:/);
+});

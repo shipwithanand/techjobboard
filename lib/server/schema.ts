@@ -169,4 +169,13 @@ create table if not exists feedback (
 );
 create index if not exists feedback_recent on feedback (created_at desc);
 create index if not exists feedback_ip on feedback (ip_hash, created_at);
+
+-- Open tech jobs per company per day, written after each collector run (last run of the
+-- day wins). Company pages compare against it for "up 8 in the last 30 days".
+create table if not exists company_daily (
+  company_id  int not null references companies(id) on delete cascade,
+  day         date not null,
+  open_jobs   int not null,
+  primary key (company_id, day)
+);
 `;

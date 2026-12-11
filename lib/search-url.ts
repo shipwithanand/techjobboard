@@ -27,7 +27,7 @@ export const searchHref = (f: Filters, sort: PageSort = "new") => {
   return qs ? `/search?${qs}` : "/search";
 };
 
-const PAGE_KEYS = ["q", "family", "level", "setting", "stage", "include", "exclude", "minPay", "within", "visa", "type", "noClearance", "exp", "expStated", "sort"];
+const PAGE_KEYS = ["q", "family", "level", "setting", "stage", "include", "exclude", "minPay", "within", "visa", "type", "noClearance", "exp", "expStated", "company", "sort"];
 
 /** The search in a /search address, or null when the address has none. Unknown values are dropped. */
 export function searchFromUrl(p: URLSearchParams): SavedSearch | null {

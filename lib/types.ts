@@ -75,6 +75,8 @@ export interface Filters {
   yoe: YoeBucket[];
   /** With yoe set: drop jobs that don't say how many years. */
   yoeStated: boolean;
+  /** Only jobs at these companies (our slugs, e.g. "stripe"). Empty = any company. */
+  companies: string[];
   /** Only show jobs at or above this match %, when a resume is loaded. 0 = off. */
   minMatch: number;
 }

@@ -22,7 +22,7 @@ const search = (f: Partial<ReturnType<typeof emptyFilters>> = {}, sort: "new" | 
   searchJobs({ filters: { ...emptyFilters(), ...f }, hidden: [], sort, limit: 50, offset: 0 });
 
 before(async () => {
-  await sql`drop table if exists company_checks, collect_runs, jobs, companies, locks, board_candidates cascade`;
+  await sql`drop table if exists company_daily, company_checks, collect_runs, jobs, companies, locks, board_candidates cascade`;
   await ensureSetup(sql);
   // Only our test company should be collected in this test.
   await sql`update companies set active = false`;
@@ -315,4 +315,30 @@ test("a 429 is not the board's fault: no strike, retried in a few hours", async 
   assert.equal(r.ok, false);
   const [after] = await sql`select consecutive_failures, active, next_check_at > now() + interval '2 hours' as later from companies where id = ${co.id}`;
   assert.deepEqual({ ...after }, { consecutive_failures: 1, active: true, later: true });
+});
+
+test("company pages: list, page and daily snapshot", async () => {
+  const { listCompanies, getCompanyPage, sitemapCompanies } = await import("../lib/server/company-pages");
+  const { snapshotCompanies } = await import("../lib/server/collector");
+  await snapshotCompanies(sql);
+  await snapshotCompanies(sql); // same day: updates, no duplicate
+  const [snap] = await sql`select count(*)::int as n, max(open_jobs)::int as open from company_daily where company_id = ${company.id}`;
+  assert.equal(snap.n, 1);
+  const list = await listCompanies();
+  const acme = list.find((c) => c.slug === "acme-test")!;
+  assert.ok(acme);
+  assert.equal(acme.open, snap.open);
+  const page = await getCompanyPage("acme-test");
+  assert.ok(page);
+  assert.equal(page!.jobs.length, acme.open);
+  assert.equal(page!.stats.open, acme.open);
+  assert.equal(page!.trend, null);
+  assert.equal(await getCompanyPage("no-such-company"), null);
+  assert.equal(await getCompanyPage("Bad Slug!"), null);
+  assert.ok((await sitemapCompanies()).some((c) => c.slug === "acme-test"));
+  assert.equal((await search({ companies: ["acme-test"] })).total, acme.open);
+  assert.equal((await search({ companies: ["not-a-company"] })).total, 0);
+  // Alerts saved before the company filter existed have no companies key.
+  const { companies: _c, ...old } = emptyFilters();
+  assert.equal((await searchJobs({ filters: old as ReturnType<typeof emptyFilters>, hidden: [], sort: "new", limit: 5, offset: 0 })).total, (await search()).total);
 });

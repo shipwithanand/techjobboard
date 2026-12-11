@@ -1,5 +1,5 @@
 // Filters <-> URL query string for /api/jobs. Shared by the browser and the route.
-import { emptyFilters, isYoeBucket, YOE_BUCKETS } from "./filters";
+import { COMPANY_SLUG, emptyFilters, isYoeBucket, YOE_BUCKETS } from "./filters";
 import type { EmploymentType, Filters, Level, Stage, VisaFilter, WorkSetting } from "./types";
 
 export type ApiSort = "new" | "pay";
@@ -24,6 +24,7 @@ export function toSearchParams(f: Filters, hidden: string[], sort: ApiSort, limi
     list("exp", YOE_BUCKETS.map((b) => b.id).filter((b) => f.yoe.includes(b)));
     if (f.yoeStated) p.set("expStated", "1");
   }
+  list("company", f.companies ?? []);
   list("hidden", hidden);
   if (sort !== "new") p.set("sort", sort);
   p.set("limit", String(limit));
@@ -54,6 +55,7 @@ export function fromSearchParams(p: URLSearchParams) {
     // A hand-typed "8+" arrives as "8 ", trimmed to "8".
     yoe: [...new Set(list("exp").map((s) => (s === "8" ? "8+" : s)).filter(isYoeBucket))],
     yoeStated: p.get("expStated") === "1",
+    companies: list("company").map((s) => s.toLowerCase()).filter((s) => COMPANY_SLUG.test(s)).slice(0, 10),
   };
   return {
     filters,

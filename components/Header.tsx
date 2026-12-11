@@ -9,6 +9,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
   { href: "/search", label: "Search" },
+  { href: "/companies", label: "Companies" },
   { href: "/tracker", label: "Tracker" },
   { href: "/alerts", label: "Alerts" },
   ...(FEATURES.resumeMatch ? [{ href: "/resume", label: "Resume" }] : []),
@@ -37,7 +38,7 @@ export function Header() {
         <div className="top-right">
           <nav aria-label="Main">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className={path === n.href ? "on" : ""} aria-current={path === n.href ? "page" : undefined}>
+              <Link key={n.href} href={n.href} className={[path === n.href || path?.startsWith(`${n.href}/`) ? "on" : "", n.href === "/companies" ? "nav-co" : ""].join(" ").trim() || undefined} aria-current={path === n.href ? "page" : undefined}>
                 {n.label}
                 {n.href === "/tracker" && hydrated && count > 0 && <span className="n">{count}</span>}
               </Link>
@@ -81,6 +82,7 @@ function AccountMenu({ email, name, onSignOut }: { email: string; name: string; 
           <p className="acct-email">Signed in as <b>{email}</b></p>
           <Link href="/tracker" role="menuitem" onClick={() => setOpen(false)}>Your tracker</Link>
           <Link href="/alerts" role="menuitem" onClick={() => setOpen(false)}>Your alerts</Link>
+          <Link href="/companies" role="menuitem" onClick={() => setOpen(false)}>Companies</Link>
           <button role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}>Sign out</button>
         </div>
       )}

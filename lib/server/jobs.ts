@@ -29,7 +29,7 @@ const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever
 const H = 3_600_000;
 const SEED_SLUGS = new Set(SEED_COMPANIES.map((c) => c.slug));
 
-interface Row {
+export interface Row {
   id: string;
   title: string;
   family: string;
@@ -83,7 +83,7 @@ function summaryOf(r: Row): string[] {
   return s.slice(0, 2);
 }
 
-function toJob(r: Row, now = Date.now()): Job {
+export function toJob(r: Row, now = Date.now()): Job {
   const company: Company = {
     id: r.slug,
     name: r.company_name,
@@ -123,7 +123,7 @@ function toJob(r: Row, now = Date.now()): Job {
   };
 }
 
-const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
+export const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
   c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at`;
 
@@ -148,6 +148,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.postedWithinHours) conds.push(sql`j.posted_at > now() - ${f.postedWithinHours} * interval '1 hour'`);
   if (companyIds) conds.push(sql`j.company_id = any(${companyIds}::int[])`);
   else if (q) conds.push(sql`j.search @@ websearch_to_tsquery('english', ${q})`);
+  if (Array.isArray(f.companies) && f.companies.length) conds.push(sql`c.slug = any(${f.companies.map(String)}::text[])`);
   if (f.families.length) conds.push(sql`j.family = any(${f.families}::text[])`);
   if (f.level) conds.push(sql`j.level = ${f.level}`);
   if (f.setting) conds.push(sql`j.setting = ${f.setting}`);

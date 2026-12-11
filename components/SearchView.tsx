@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { LEVELS, SETTINGS } from "@/lib/constants";
-import { describeFilters, emptyFilters, payRange, postedLabel, typeLabel, yoeTag } from "@/lib/filters";
+import { describeFilters, emptyFilters, payRange, slugLabel, postedLabel, typeLabel, yoeTag } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
-import { searchQueryString } from "@/lib/search-url";
+import { searchFromUrl, searchQueryString } from "@/lib/search-url";
 import { useStore } from "@/lib/store";
 import type { Filters, Job, Level, WorkSetting } from "@/lib/types";
 import { FiltersPanel } from "./FiltersPanel";
@@ -26,12 +26,26 @@ export function SearchView() {
   const [view, setView] = useState<"cards" | "list">("cards");
   // The box shows the current search, also when it was restored from a link or the last visit.
   useEffect(() => setText(query), [query]);
+  // A link into search from elsewhere on the site (e.g. /search?company=stripe) carries the
+  // search in the address. The store only reads the address on the first page load, so
+  // apply it here on every visit, before the address is rewritten from the search below.
+  const [urlRead, setUrlRead] = useState(false);
+  useEffect(() => {
+    if (!hydrated || urlRead) return;
+    const s = searchFromUrl(new URLSearchParams(location.search));
+    if (s) {
+      setQuery(s.filters.q);
+      setFilters(s.filters);
+      if (s.sort !== "match") setSort(s.sort);
+    }
+    setUrlRead(true);
+  }, [hydrated, urlRead, setQuery, setFilters, setSort]);
   // Keep the address in step with the search, so it can be bookmarked or shared.
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !urlRead) return;
     const qs = searchQueryString(F, sort);
     if (qs !== location.search.replace(/^\?/, "")) history.replaceState(history.state, "", qs ? `/search?${qs}` : "/search");
-  }, [F, sort, hydrated]);
+  }, [F, sort, hydrated, urlRead]);
   // Remember Cards vs List between visits.
   useEffect(() => {
     if (localStorage.getItem("tjb-view") === "list") setView("list");
@@ -92,7 +106,9 @@ export function SearchView() {
   const moreCount = F.families.length + F.include.length + F.exclude.length + F.stages.length + (F.visa ? 1 : 0) + F.types.length + (F.noClearance ? 1 : 0) + (F.postedWithinHours ? 1 : 0) + F.yoe.length + (F.yoe.length && F.yoeStated ? 1 : 0);
 
   // Removable tags that show how we read the search.
+  const companyName = (slug: string) => search.jobs.find((j) => j.companyId === slug)?.company.name ?? slugLabel(slug);
   const tags: { label: string; remove: () => void }[] = [
+    ...(F.companies ?? []).map((v) => ({ label: companyName(v), remove: () => update({ companies: F.companies.filter((x) => x !== v) }) })),
     ...(F.q ? [{ label: `"${F.q}"`, remove: () => update({ q: "" }) }] : []),
     ...F.families.map((v) => ({ label: v, remove: () => update({ families: F.families.filter((x) => x !== v) }) })),
     ...(F.level ? [{ label: F.level, remove: () => update({ level: "" }) }] : []),

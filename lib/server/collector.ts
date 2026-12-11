@@ -467,9 +467,21 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
     // Keep two weeks of per-company history, and closed jobs for KEEP_CLOSED_DAYS.
     await sql`delete from company_checks where checked_at < now() - interval '14 days'`;
     await sql`delete from jobs where closed_at < now() - ${KEEP_CLOSED_DAYS}::int * interval '1 day'`;
+    await snapshotCompanies(sql).catch((e) => console.error("company snapshot failed", e));
     await releaseLock(sql, holder);
   }
   return summary;
+}
+
+/** Today's open-job count per company (one small row per company with open jobs), kept for 400 days. */
+export async function snapshotCompanies(sql: postgres.Sql): Promise<void> {
+  await sql`
+    insert into company_daily (company_id, day, open_jobs)
+    select c.id, (now() at time zone 'utc')::date, count(j.id)::int
+    from companies c join jobs j on j.company_id = c.id and j.closed_at is null and j.duplicate_of is null
+    where c.active group by c.id
+    on conflict (company_id, day) do update set open_jobs = excluded.open_jobs`;
+  await sql`delete from company_daily where day < (now() at time zone 'utc')::date - 400`;
 }
 
 const emptyResult = (slug: string): CompanyResult => ({ slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 });

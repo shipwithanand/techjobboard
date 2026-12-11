@@ -4,6 +4,8 @@ import { magicLink } from "better-auth/plugins/magic-link";
 import { Pool } from "pg";
 import { sendEmail, signInEmail } from "./email";
 import { logEvent } from "./events";
+import { notifySignup } from "./admin-notify";
+import { signupMethod } from "../admin-notice";
 
 // Better Auth (open source, runs inside this app, no per-user fees). Users, sessions and
 // sign-in tokens live in the same Postgres as the jobs (tables in schema.ts).
@@ -56,8 +58,20 @@ function create() {
       accountLinking: { enabled: true, trustedProviders: ["google"] },
     },
     verification: { modelName: "auth_verification" },
-    // Count sign-ups (anonymously: no id or email in the event).
-    databaseHooks: { user: { create: { after: async () => { await logEvent("signup"); } } } },
+    // Count sign-ups (anonymously: no id or email in the event), and email the owner
+    // (ADMIN_NOTIFY_EMAIL) after the response, so the sign-in never waits on it.
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (user, ctx) => {
+            // Google sign-ups come through /callback/:id with id "google".
+            const c = ctx as { path?: string; params?: { id?: string }; body?: { provider?: string } } | null;
+            notifySignup(user, signupMethod(`${c?.path ?? ""} ${c?.params?.id ?? ""} ${c?.body?.provider ?? ""}`));
+            await logEvent("signup");
+          },
+        },
+      },
+    },
     socialProviders: google,
     rateLimit: {
       enabled: true,

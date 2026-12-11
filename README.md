@@ -92,6 +92,10 @@ One email per person holding every alert that has new jobs (template: `lib/alert
 - Sender address: `ALERTS_FROM`, else `EMAIL_FROM` with `login@` swapped for `alerts@`.
 - Preview: `npm run preview:alert-email` writes `.preview/alert-email.html`. Dry run against a database: `DATABASE_URL=... npm run send-alerts -- --dry`.
 
+## Owner notices
+
+Set `ADMIN_NOTIFY_EMAIL` (Vercel env var, not in code: the repo is public) to get a short email on every new account (email, name, Google or email link, total accounts) and every new alert (who, name, criteria, frequency; alerts saved before sign-in come as one email at first sign-in). Repeat sign-ins don't send anything. Sent after the response (`after()`), so a failure never affects the person. At most `ADMIN_NOTIFY_PER_DAY` (10) a day and `ADMIN_NOTIFY_PER_MONTH` (150) per 30 days; past that, notices are only counted (`admin_notices` table) and the next email that goes out says how many were skipped. Code: `lib/admin-notice.ts`, `lib/server/admin-notify.ts`.
+
 ## Usage analytics
 
 PostHog, on only when `NEXT_PUBLIC_POSTHOG_KEY` is set (plus `NEXT_PUBLIC_POSTHOG_HOST`, default US cloud). Cookieless

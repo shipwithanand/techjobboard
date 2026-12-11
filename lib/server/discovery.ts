@@ -128,8 +128,35 @@ async function ccFetch(url: string, tries = 5): Promise<string> {
   }
 }
 
-export async function fromCommonCrawl(opts: { crawls?: number; maxPages?: number; patterns?: string[]; log?: (m: string) => void } = {}): Promise<Candidate[]> {
+export async function fromCommonCrawl(
+  opts: {
+    crawls?: number;
+    maxPages?: number;
+    patterns?: string[];
+    log?: (m: string) => void;
+    /** Called with the boards found since the last call, after each pattern and at the end, so a
+     *  crawl that is cut short (timeout, cancel) keeps what it already found. */
+    onBatch?: (list: Candidate[]) => Promise<unknown>;
+    /** Wall-clock time (ms) after which no new index pages are read; the crawl returns what it has. */
+    deadline?: number;
+  } = {},
+): Promise<Candidate[]> {
   const log = opts.log ?? (() => {});
+  const deadline = opts.deadline ?? Infinity;
+  const late = () => Date.now() >= deadline;
+  let unsaved: Candidate[] = [];
+  const flush = async () => {
+    if (!opts.onBatch || !unsaved.length) return;
+    const list = unsaved;
+    unsaved = [];
+    try {
+      await opts.onBatch(list);
+    } catch (e) {
+      // Keep them for the next flush rather than losing them.
+      unsaved = list.concat(unsaved);
+      log(`saving ${list.length} boards failed (${(e as Error).message}), will try again`);
+    }
+  };
   const crawls = (JSON.parse(await ccFetch("https://index.commoncrawl.org/collinfo.json")) as { id: string; "cdx-api": string }[]).slice(0, opts.crawls ?? 1);
   const found = new Map<string, Candidate>();
   const patterns = opts.patterns ?? CC_PATTERNS;
@@ -141,14 +168,23 @@ export async function fromCommonCrawl(opts: { crawls?: number; maxPages?: number
       if (!line) continue;
       try {
         const c = boardFromUrl((JSON.parse(line) as { url: string }).url);
-        if (c) found.set(`${c.ats}|${c.board.toLowerCase()}`, c);
+        const key = c && `${c.ats}|${c.board.toLowerCase()}`;
+        if (c && key && !found.has(key)) {
+          found.set(key, c);
+          unsaved.push(c);
+        }
       } catch {
         /* not JSON: skip */
       }
     }
   };
+  let skipped = 0;
   for (const crawl of crawls) {
     for (const pattern of patterns) {
+      if (late()) {
+        skipped++;
+        continue;
+      }
       const base = `${crawl["cdx-api"]}?url=${encodeURIComponent(pattern)}&output=json&fl=url`;
       let pages = 1;
       try {
@@ -161,7 +197,8 @@ export async function fromCommonCrawl(opts: { crawls?: number; maxPages?: number
       }
       const limit = Math.min(pages, opts.maxPages ?? 300);
       const before = found.size;
-      for (let p = 0; p < limit; p++) {
+      let p = 0;
+      for (; p < limit && !late(); p++) {
         try {
           read(await ccFetch(`${base}&page=${p}`));
         } catch (e) {
@@ -170,24 +207,35 @@ export async function fromCommonCrawl(opts: { crawls?: number; maxPages?: number
         }
         await sleep(1_000);
       }
-      log(`${crawl.id} ${pattern}: ${limit}/${pages} pages, ${found.size - before} new boards`);
+      log(`${crawl.id} ${pattern}: ${p}/${pages} pages, ${found.size - before} new boards${p < limit ? " (time budget used up)" : ""}`);
+      await flush();
     }
   }
-  if (lost.length) {
+  if (skipped) log(`time budget used up: skipped ${skipped} crawl/pattern pairs`);
+  // Retry pass: fewer tries than the first pass (each try can wait 2 minutes), and only while
+  // there is time left, so it can never hold up the verify step.
+  if (lost.length && Date.now() + 150_000 < deadline) {
     log(`retrying ${lost.length} lost pages in 2 minutes`);
     await sleep(120_000);
     let ok = 0;
+    let tried = 0;
     for (const l of lost) {
+      if (late()) break;
+      tried++;
       try {
-        read(await ccFetch(l.url, 6));
+        read(await ccFetch(l.url, 3));
         ok++;
       } catch (e) {
         log(`${l.label}: still failing (${(e as Error).message})`);
       }
       await sleep(2_000);
     }
-    log(`recovered ${ok} of ${lost.length} lost pages`);
+    log(`recovered ${ok} of ${lost.length} lost pages${tried < lost.length ? ` (time budget used up after ${tried})` : ""}`);
+    await flush();
+  } else if (lost.length) {
+    log(`not retrying ${lost.length} lost pages: time budget used up`);
   }
+  await flush();
   return [...found.values()];
 }
 

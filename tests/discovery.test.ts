@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readClearance, readEmploymentType, readVisa } from "../lib/server/classify";
-import { boardFromUrl, fromCsv } from "../lib/server/discovery";
+import { boardFromUrl, fromCommonCrawl, fromCsv, type Candidate } from "../lib/server/discovery";
 import { isUsLocation } from "../lib/server/location";
 import { normalize } from "../lib/server/normalize";
 
@@ -225,4 +225,42 @@ test("Rippling jobs", async () => {
   assert.match(p.html, /dbt[\s\S]*About Rippling/);
   assert.equal(p.postedAt?.toISOString(), "2026-12-09T18:24:55.955Z");
   assert.equal(readEmploymentType(p.employmentType, p.title), "full_time");
+});
+
+function stubCommonCrawl() {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    const json = (b: unknown) => new Response(typeof b === "string" ? b : JSON.stringify(b));
+    if (url.endsWith("collinfo.json")) return json([{ id: "CC-TEST", "cdx-api": "https://cc.test/index" }]);
+    if (url.includes("showNumPages")) return json({ pages: 1 });
+    if (url.includes(encodeURIComponent("jobs.gem.com/*"))) return json(`{"url":"https://jobs.gem.com/acme/1"}\n{"url":"https://jobs.gem.com/beta"}\n`);
+    if (url.includes(encodeURIComponent("jobs.lever.co/*"))) return json(`{"url":"https://jobs.lever.co/plaid/x"}\n{"url":"https://jobs.gem.com/acme/2"}\n`);
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+  return () => (globalThis.fetch = real);
+}
+
+test("Common Crawl: boards are handed over after each pattern, each board once", async () => {
+  const restore = stubCommonCrawl();
+  try {
+    const batches: Candidate[][] = [];
+    const all = await fromCommonCrawl({ patterns: ["jobs.gem.com/*", "jobs.lever.co/*"], onBatch: async (l) => batches.push(l) });
+    assert.deepEqual(batches.map((b) => b.map((c) => `${c.ats}/${c.board}`)), [["gem/acme", "gem/beta"], ["lever/plaid"]]);
+    assert.equal(all.length, 3);
+  } finally {
+    restore();
+  }
+});
+
+test("Common Crawl: past the deadline no index pages are read", async () => {
+  const restore = stubCommonCrawl();
+  try {
+    const batches: Candidate[][] = [];
+    const all = await fromCommonCrawl({ patterns: ["jobs.gem.com/*"], deadline: Date.now(), onBatch: async (l) => batches.push(l) });
+    assert.equal(all.length, 0);
+    assert.equal(batches.length, 0);
+  } finally {
+    restore();
+  }
 });

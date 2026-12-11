@@ -3,7 +3,7 @@
 // Set `show: false` to hide the banner everywhere.
 export const ANNOUNCEMENT = {
   show: true,
-  id: "2026-12-upcoming-1",
-  label: "Coming soon",
-  message: "Email alerts for your saved searches, and resume matching that shows how well you fit each job.",
+  id: "2026-12-alerts-live",
+  label: "New",
+  message: "Email alerts are here. Save a search and we'll send you new matching jobs. Resume matching is coming soon.",
 } as const;

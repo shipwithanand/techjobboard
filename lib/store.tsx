@@ -6,6 +6,8 @@ import { authClient } from "./auth-client";
 import { emptyFilters, parseQuery } from "./filters";
 import { FEATURES } from "./features";
 import { ruleMatcher } from "./match";
+import { companyOfJob } from "./jobs-client";
+import { track } from "./track";
 import { readLastSearch, saveLastSearch, searchFromUrl } from "./search-url";
 import type { Alert, AlertFrequency, Filters, Job, MatchResult, Profile, SavedJob, TrackerStage } from "./types";
 
@@ -258,6 +260,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     toggleSave: (id) => {
       const wasSaved = !!data.saved[id];
+      if (!wasSaved) track("save", { jobId: id, company: companyOfJob(id) });
       push({ op: "save", jobId: id, stage: wasSaved ? null : "Saved", since: Date.now() });
       setData((d) => {
         const saved = { ...d.saved };
@@ -287,6 +290,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       showToast("Opened the company's site · moved to Applied");
     },
     hideCompany: (id) => {
+      if (!data.hidden.includes(id)) track("hide", { company: id });
       push({ op: "hide", company: id, hidden: true });
       setData((d) => ({ ...d, hidden: d.hidden.includes(id) ? d.hidden : [...d.hidden, id] }));
     },

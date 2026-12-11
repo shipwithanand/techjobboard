@@ -138,3 +138,6 @@ export function useJobsById(ids: number[]): { jobs: Record<number, Job>; loading
   }, [key]);
   return { jobs, loading };
 }
+
+/** The company slug of a job loaded on this page, if any. */
+export const companyOfJob = (id: number): string | undefined => seen.get(id)?.companyId;

@@ -6,6 +6,7 @@ import { ago, checkedAgo, payRange, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { jobPath } from "@/lib/job-url";
 import { useStore } from "@/lib/store";
+import { track } from "@/lib/track";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
@@ -61,7 +62,10 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
           className={job.closed ? "btn" : "btn p"}
           onClick={(e) => {
             if (job.applyUrl === "#") e.preventDefault();
-            if (!job.closed) markApplied(id);
+            if (!job.closed) {
+              markApplied(id);
+              track("apply", { jobId: id, company: co.id });
+            }
           }}
         >
           {job.closed ? "See the original posting ↗" : <>Apply on {co.name}&apos;s site ↗</>}
@@ -130,7 +134,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
           </button>
         )}
         {onClose && job.id > 0 && <Link href={jobPath(job)} className="btn sm">Open job page</Link>}
-        <button className="btn sm" onClick={() => showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours.")}>
+        <button className="btn sm" onClick={() => { track("report", { jobId: id, company: co.id }); showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours."); }}>
           Report closed or fake
         </button>
       </div>

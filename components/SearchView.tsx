@@ -73,12 +73,13 @@ export function SearchView() {
     const q = describeFilters(F);
     if (q === "All tech jobs" || counted.current.has(q)) return;
     const n = search.total;
+    const raw = query;
     const t = setTimeout(() => {
       counted.current.add(q);
-      track("search", { q, n });
+      track("search", { q, n, raw });
     }, 2000);
     return () => clearTimeout(t);
-  }, [hydrated, search.loading, search.error, search.source, search.total, F]);
+  }, [hydrated, search.loading, search.error, search.source, search.total, F, query]);
   const results = useMemo(() => {
     let r = search.jobs;
     if (profile && F.minMatch) r = r.filter((j) => (matchFor(j)?.score ?? 0) >= F.minMatch);

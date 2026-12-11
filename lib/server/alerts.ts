@@ -140,13 +140,15 @@ const dateLabel = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Builds one person's email from their due alerts, or null when none has new jobs. */
-async function buildDigest(userId: string, email: string, alerts: AlertRow[], hidden: string[], now: Date): Promise<Digest | null> {
+async function buildDigest(userId: string, email: string, alerts: AlertRow[], hidden: string[], now: Date, test = false): Promise<Digest | null> {
   const site = siteUrl();
   const sections: DigestSection[] = [];
   for (const a of alerts) {
     const filters: Filters = { ...emptyFilters(), ...a.filters, minMatch: 0 };
     const after = new Date(Math.max((a.last_sent_at ?? a.created_at).getTime(), now.getTime() - MAX_WINDOW_H[a.frequency] * H));
-    const r = await searchJobs({ filters, hidden, sort: "new", limit: JOBS_PER_ALERT, offset: 0, firstSeen: { after, before: now } });
+    // A test email shows the newest jobs that match right now, not only ones that are new since the last email.
+    const firstSeen = test ? undefined : { after, before: now };
+    const r = await searchJobs({ filters, hidden, sort: "new", limit: JOBS_PER_ALERT, offset: 0, firstSeen });
     if (!r.total) continue;
     sections.push({
       alertName: a.name,
@@ -260,4 +262,65 @@ export async function runAlertEmails(opts: { budgetMs?: number; dryRun?: boolean
   }
   s.limitLeft = left;
   return s;
+}
+
+/* ---------- test email ---------- */
+
+/** Test emails one person may send per hour (they also count toward the daily email limit). */
+export const TEST_EMAILS_PER_HOUR = Number(process.env.ALERT_TEST_EMAILS_PER_HOUR ?? 3);
+
+export type TestAlertResult =
+  | { ok: true; jobs: number; alerts: number }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Sends the person's alert email right now, as a test: the same combined email (all their alerts
+ * in one, same template and links) the scheduled run sends, but filled with the newest jobs that
+ * match each alert now instead of only jobs new since the last email. Alerts set to Off are left
+ * out unless every alert is Off. Doesn't touch last_sent_at, so scheduled emails carry on as before.
+ */
+export async function sendTestAlert(userId: string, now = new Date()): Promise<TestAlertResult> {
+  if (!canSendEmail()) return { ok: false, status: 503, error: "Email sending isn't set up yet." };
+  await ensureUserTables();
+  const sql = await readyDb();
+  const rows = await sql<(Omit<AlertRow, "frequency"> & { frequency: AlertFrequency; verified: boolean })[]>`
+    select a.id, a.user_id, u.email, a.name, a.filters, a.frequency, a.created_at, a.last_sent_at, u."emailVerified" as verified
+    from user_alerts a join "auth_user" u on u.id = a.user_id
+    where a.user_id = ${userId}
+    order by a.created_at`;
+  if (!rows.length) return { ok: false, status: 404, error: "You have no alerts yet. Save a search as an alert first." };
+  if (!rows[0].verified) return { ok: false, status: 403, error: "Confirm your email address first." };
+
+  const perDay = Number(process.env.ALERT_EMAILS_PER_DAY ?? 80);
+  const [{ mine, day }] = await sql<{ mine: number; day: number }[]>`
+    select count(*) filter (where user_id = ${userId} and frequency = 'Test' and sent_at > now() - interval '1 hour')::int as mine,
+           count(*) filter (where sent_at > now() - interval '24 hours')::int as day
+    from alert_emails`;
+  if (mine >= TEST_EMAILS_PER_HOUR) return { ok: false, status: 429, error: `You can send ${TEST_EMAILS_PER_HOUR} test emails an hour. Try again later.` };
+  if (day >= perDay) return { ok: false, status: 429, error: "We've hit today's email limit. Try again tomorrow." };
+
+  const on = rows.filter((a) => a.frequency !== "Off");
+  const alerts: AlertRow[] = (on.length ? on : rows).map((a) => ({ ...a, frequency: a.frequency === "Off" ? "Daily digest" : a.frequency }));
+  const hidden = (await sql<{ company: string }[]>`select company from user_hidden_companies where user_id = ${userId}`).map((r) => r.company);
+  const digest = await buildDigest(userId, alerts[0].email, alerts, hidden, now, true);
+  if (!digest) return { ok: false, status: 422, error: "No live jobs match your alerts right now, so there's nothing to send." };
+  const msg = renderDigest(digest);
+  const jobs = digest.sections.reduce((n, x) => n + x.total, 0);
+  try {
+    const providerId = await sendEmail({
+      to: alerts[0].email,
+      from: process.env.ALERTS_FROM || process.env.EMAIL_FROM?.replace(/<login@/, "<alerts@"),
+      ...msg,
+      subject: `[Test] ${msg.subject}`,
+      headers: {
+        "List-Unsubscribe": `<${oneClickUrl(userId)}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    });
+    await sql`insert into alert_emails (user_id, frequency, alerts, jobs, provider_id) values (${userId}, 'Test', ${digest.sections.length}, ${jobs}, ${providerId})`;
+  } catch (e) {
+    console.error("test alert email failed", userId, e instanceof Error ? e.message : e);
+    return { ok: false, status: 502, error: "The email didn't send. Try again in a minute." };
+  }
+  return { ok: true, jobs, alerts: digest.sections.length };
 }

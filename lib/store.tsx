@@ -86,7 +86,7 @@ interface Store extends Omit<Persisted, "syncedUser" | "pendingAlert"> {
   setAlertFrequency: (id: string, freq: AlertFrequency) => void;
   deleteAlert: (id: string) => void;
   toast: string;
-  showToast: (t: string) => void;
+  showToast: (t: string, ms?: number) => void;
 }
 
 export type SortKey = "new" | "pay" | "match";

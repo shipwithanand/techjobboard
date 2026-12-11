@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { companyName, useJobCount } from "@/lib/jobs-client";
 import { useStore } from "@/lib/store";
@@ -10,7 +11,21 @@ const FREQS: AlertFrequency[] = ["Instant", "Daily digest", "Weekly", "Off"];
 
 export function AlertsList() {
   const router = useRouter();
-  const { alerts, hidden, hydrated, authReady, user, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery } = useStore();
+  const { alerts, hidden, hydrated, authReady, user, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery, showToast } = useStore();
+  const [testing, setTesting] = useState(false);
+
+  async function sendTest() {
+    setTesting(true);
+    try {
+      const r = await fetch("/api/alerts/test", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const body = await r.json().catch(() => ({}));
+      showToast(r.ok ? `Test email sent to ${body.email ?? "your inbox"}` : body.error ?? "The test email didn't send.", 3500);
+    } catch {
+      showToast("The test email didn't send. Check your connection.", 3500);
+    } finally {
+      setTesting(false);
+    }
+  }
 
   return (
     <section className="view">
@@ -35,6 +50,14 @@ export function AlertsList() {
         </div>
       )}
       {hydrated && user && alerts.length === 0 && <p className="c">No alerts yet. Search, then tap &quot;Save as alert&quot;.</p>}
+      {user && alerts.length > 0 && (
+        <div className="al-test">
+          <button className="btn sm" disabled={testing} onClick={sendTest}>
+            {testing ? "Sending…" : "Send test email"}
+          </button>
+          <span className="c">Emails you now what your alert email looks like, with the newest jobs for each alert.</span>
+        </div>
+      )}
       {user && alerts.map((a) => (
         <div className="al" key={a.id}>
           <div>

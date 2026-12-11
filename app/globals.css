@@ -556,3 +556,6 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .co-dir .co-card:hover { box-shadow: none; transform: none; }
 .co-dir .co-prof { align-self: flex-start; margin: 0 0 0.625rem 4.375rem; font-size: 0.8125rem; padding: 0; text-decoration: none; }
 .co-alert-hint { margin: -0.5rem 0 1rem; }
+
+/* Alerts page: "Send test email" row above the list */
+.al-test { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }

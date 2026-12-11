@@ -204,6 +204,10 @@ test("experience filter groups by minimum years; unstated jobs kept unless the t
   assert.equal((await search({ yoe: ["0-1", "2-4", "5-7", "8+"] })).total, 5);
   // A saved alert with junk in it is ignored rather than breaking the query.
   assert.equal((await search({ yoe: ["junk" as never] })).total, 5);
+  // "Quoted" text must be in the title as whole words.
+  assert.deepEqual((await search({ q: '"staff backend"' })).jobs.map((j) => j.title), ["Staff Backend Engineer"]);
+  assert.equal((await search({ q: '"backend engineer"' })).total, 5);
+  assert.equal((await search({ q: '"backend eng"' })).total, 0);
 });
 
 test("a repost keeps its first posted date; closed jobs are purged after 14 days", async () => {
@@ -215,6 +219,24 @@ test("a repost keeps its first posted date; closed jobs are purged after 14 days
   await collectCompany(company, null, sql, async () => [repost]);
   const [n] = await sql`select posted_at < now() - interval '8 days' as kept from jobs where ats_job_id = 'h1-again'`;
   assert.equal(n.kept, true);
+  // The trust line counts the repost.
+  const [r] = await sql`select id from jobs where ats_job_id = 'h1-again'`;
+  const [shown] = await getJobsByIds([Number(r.id)]);
+  assert.equal(shown?.reposts, 1);
+  // Same role open as two reqs at once: req churn, not a repost. No count, no pulled-back date.
+  const twin: Posting = { ...repost, atsJobId: "h1-twin", postedAt: new Date() };
+  await collectCompany(company, null, sql, async () => [repost, twin]);
+  const [t] = await sql`select posted_at > now() - interval '1 day' as fresh, id from jobs where ats_job_id = 'h1-twin'`;
+  assert.equal(t.fresh, true);
+  const [again] = await getJobsByIds([Number(r.id)]);
+  assert.equal(again?.reposts, 0);
+  // An old req that closed long before this one appeared is not a repost either.
+  await collectCompany(company, null, sql, async () => [repost]);
+  await sql`update jobs set closed_at = now() - interval '5 days' where ats_job_id = 'h1-twin'`;
+  await sql`update jobs set first_seen_at = now() - interval '10 days' where ats_job_id = 'h1-twin'`;
+  await sql`update jobs set closed_at = now() - interval '6 days' where ats_job_id = 'h1'`;
+  const [later] = await getJobsByIds([Number(r.id)]);
+  assert.equal(later?.reposts, 0);
   await sql`update jobs set closed_at = now() - interval '15 days' where ats_job_id = 'h2'`;
   await runCollector({ trigger: "test", budgetMs: 40_000, only: ["nobody"] });
   const [gone] = await sql`select count(*)::int as n from jobs where ats_job_id = 'h2'`;

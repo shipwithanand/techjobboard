@@ -4,7 +4,9 @@ import { ago, checkedAgo, payRange } from "@/lib/filters";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
+import { FEATURES } from "@/lib/features";
 import { MatchBadge } from "./MatchBadge";
+import { TrustLine } from "./TrustLine";
 
 export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => void }) {
   const { saved, toggleSave, matchFor } = useStore();
@@ -28,6 +30,7 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => voi
         </div>
         <div className="c">
           {co.name} · {job.location}
+          {FEATURES.trustLine && <> · {job.level}</>}
         </div>
         <div className={`pay ${job.pay ? "" : "none"}`}>{payRange(job.pay)}</div>
         <div className="sk">
@@ -39,8 +42,14 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => voi
           ))}
         </div>
         <div className="f">
-          <span className="dot" />
-          Verified {checkedAgo(job.checkedMinutesAgo)} · {job.level} · posted {ago(job.postedHoursAgo)}
+          {FEATURES.trustLine ? (
+            <TrustLine job={job} />
+          ) : (
+            <>
+              <span className="dot" />
+              Verified {checkedAgo(job.checkedMinutesAgo)} · {job.level} · posted {ago(job.postedHoursAgo)}
+            </>
+          )}
           {st && <span className="stt">{st.stage}</span>}
         </div>
       </button>

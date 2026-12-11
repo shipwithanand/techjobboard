@@ -130,6 +130,11 @@ h2 { font: 900 1.75rem/1.15 var(--font); margin: 1rem 0 0.375rem; }
 .f { font-size: 0.8125rem; color: var(--mute); margin-top: 0.375rem; }
 .dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--good); margin-right: 0.375rem; }
 .new { display: inline-block; background: var(--sun); border-radius: 0.375rem; font-size: 0.7188rem; font-weight: 900; padding: 0 0.375rem; margin-left: 0.375rem; vertical-align: 0.125rem; }
+.trust .repost { color: var(--warn); font-weight: 800; cursor: help; }
+.trust.closed .dot { background: var(--bad); }
+.trust.closed .live { color: var(--bad); }
+.row-main .row-trust { font-size: 0.75rem; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-trust .dot { width: 0.4375rem; height: 0.4375rem; }
 .stt { display: inline-block; margin-left: 0.375rem; font-size: 0.75rem; font-weight: 900; color: var(--pink); }
 .empty { background: var(--card); border: 0.1562rem dashed var(--edge); border-radius: 1.25rem; padding: 2.5rem; text-align: center; grid-column: 1 / -1; }
 
@@ -168,6 +173,8 @@ h2 { font: 900 1.75rem/1.15 var(--font); margin: 1rem 0 0.375rem; }
 .opt.ex { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); text-decoration: line-through; }
 .opt.soon { opacity: 0.5; cursor: default; display: inline-flex; align-items: center; }
 .inp { width: 100%; border: 0.125rem solid var(--edge); border-radius: 0.75rem; padding: 0.5625rem 0.75rem; background: var(--card); font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; }
+/* Text fields: a soft lilac ring instead of the thick pink outline used for buttons and links. */
+.inp:focus, .inp:focus-visible { outline: none; border-color: var(--lilink); box-shadow: 0 0 0 0.1875rem var(--lil-soft); }
 .hint { font-size: 0.7812rem; color: var(--mute); }
 
 /* Tracker */

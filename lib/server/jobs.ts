@@ -1,6 +1,6 @@
 // Read side: what the site shows. Only open, verified, non-duplicate jobs.
 // Falls back to the sample data when DATABASE_URL is not set.
-import { emptyFilters, levelsForYoe, matches, YOE_BUCKETS } from "../filters";
+import { emptyFilters, levelsForYoe, matches, splitQuery, titlePhraseRegex, YOE_BUCKETS } from "../filters";
 import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
 import { SEED_COMPANIES, seedDomain } from "./companies";
@@ -62,6 +62,7 @@ export interface Row {
   domain: string | null;
   open_jobs: number;
   last_ok_at: Date | null;
+  reposts: number;
 }
 
 /** "About Acme: Acme's mission is ..." reads as the company, not the role. */
@@ -111,6 +112,7 @@ export function toJob(r: Row, now = Date.now()): Job {
     postedHoursAgo: Math.max(0, Math.floor((now - r.posted_at.getTime()) / H)),
     checkedMinutesAgo: verified ? Math.max(0, Math.floor((now - verified.getTime()) / 60_000)) : 0,
     closed: !!r.closed_at,
+    reposts: r.reposts ?? 0,
     mustHave: r.skills_must,
     niceToHave: r.skills_nice,
     onCall: r.on_call,
@@ -123,9 +125,20 @@ export function toJob(r: Row, now = Date.now()): Job {
   };
 }
 
+/**
+ * Times this role was taken down and put up again: closed rows with the same title + location
+ * that closed within a day of a same-key row first appearing. Roles a company has open as several
+ * reqs at once (Capital One, Perplexity) count as 0: req churn there is not a repost.
+ */
+const REPOSTS_SQL = `(case when exists (select 1 from jobs d where d.company_id = j.company_id and d.dedupe_key = j.dedupe_key and d.closed_at is null and d.id <> j.id) then 0
+  else (select count(*)::int from jobs r where r.company_id = j.company_id and r.dedupe_key = j.dedupe_key and r.closed_at is not null and r.id <> j.id
+    and exists (select 1 from jobs s where s.company_id = r.company_id and s.dedupe_key = r.dedupe_key and s.id <> r.id
+      and s.first_seen_at between r.closed_at - interval '1 day' and r.closed_at + interval '1 day')) end)`;
+
 export const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
-  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at`;
+  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at,
+  ${REPOSTS_SQL} as reposts`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };
@@ -134,8 +147,9 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
 
   // A query that is exactly a company name means "jobs at that company".
   let companyIds: number[] | null = null;
-  const q = f.q.trim();
-  if (q) {
+  // "Quoted text" must appear in the job title as whole words; the rest is full-text search.
+  const { phrases, words: q } = splitQuery(f.q.trim());
+  if (q && !phrases.length) {
     const hits = await sql<{ id: number }[]>`select id from companies where lower(name) = lower(${q}) or slug = lower(${q.replace(/\s+/g, "")})`;
     if (hits.length) companyIds = hits.map((h) => h.id);
   }
@@ -148,6 +162,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.postedWithinHours) conds.push(sql`j.posted_at > now() - ${f.postedWithinHours} * interval '1 hour'`);
   if (companyIds) conds.push(sql`j.company_id = any(${companyIds}::int[])`);
   else if (q) conds.push(sql`j.search @@ websearch_to_tsquery('english', ${q})`);
+  for (const p of phrases) conds.push(sql`j.title ~* ${titlePhraseRegex(p)}`);
   if (Array.isArray(f.companies) && f.companies.length) conds.push(sql`c.slug = any(${f.companies.map(String)}::text[])`);
   if (f.families.length) conds.push(sql`j.family = any(${f.families}::text[])`);
   if (f.level) conds.push(sql`j.level = ${f.level}`);

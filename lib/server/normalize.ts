@@ -41,7 +41,7 @@ const MAX_DESCRIPTION = 20_000;
  * Part of every job's content hash. Bump it after changing what normalize() reads,
  * and the next collector run rewrites every open job with the new fields.
  */
-export const NORMALIZE_VERSION = 7;
+export const NORMALIZE_VERSION = 8; // 8: rewrite every job once so posted_at dates pulled back by req churn are fixed
 
 export const normTitle = (t: string) =>
   t

@@ -50,6 +50,22 @@ test("experience survives the URL round trip", () => {
   assert.deepEqual(searchFromUrl(new URLSearchParams("exp=8+,abc,2-4"))?.filters.yoe, ["8+", "2-4"]);
 });
 
+test("quoted text is an exact title phrase; the rest is still parsed", async () => {
+  const { parseQuery, splitQuery, titleHasPhrase } = await import("../lib/filters");
+  assert.deepEqual(splitQuery('"Backend Engineer" remote'), { phrases: ["Backend Engineer"], words: "remote" });
+  assert.deepEqual(splitQuery("“Data  Engineer”"), { phrases: ["Data Engineer"], words: "" });
+  const p = parseQuery('"Backend Engineer" remote');
+  assert.equal(p.rest, '"Backend Engineer"');
+  assert.equal(p.setting, "Remote");
+  assert.deepEqual(p.families, []); // "backend" inside quotes is not turned into a filter
+  assert.equal(titleHasPhrase("Senior Backend Engineer, Payments", "backend engineer"), true);
+  assert.equal(titleHasPhrase("Backend Platform Engineer", "backend engineer"), false);
+  assert.equal(titleHasPhrase("JavaScript Engineer", "java"), false);
+  assert.equal(titleHasPhrase("C++ Engineer", "c++"), true);
+  const titles = SAMPLE.filter((j) => matches(j, { ...emptyFilters(), q: '"backend engineer"' })).map((j) => j.title);
+  assert.ok(titles.length > 0 && titles.every((t) => /backend engineer/i.test(t)), titles.join(", "));
+});
+
 test("company filter: in the address, in matches(), and in the alert name", async () => {
   const { fromSearchParams, toSearchParams } = await import("../lib/search-params");
   const { searchFromUrl } = await import("../lib/search-url");

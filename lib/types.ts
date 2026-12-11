@@ -41,6 +41,8 @@ export interface Job {
   checkedMinutesAgo: number;
   /** True once the job has gone from the company's board. */
   closed?: boolean;
+  /** Times the same role (title + location) was posted again in the last 2 weeks; first posted date is kept. */
+  reposts?: number;
   mustHave: string[];
   niceToHave: string[];
   onCall: boolean;

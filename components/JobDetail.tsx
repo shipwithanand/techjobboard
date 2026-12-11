@@ -9,6 +9,7 @@ import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
+import { TrustLine } from "./TrustLine";
 
 /** A job's details: in the search page's side sheet (with onClose), or on its own page at /jobs/[slug]. */
 export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) {
@@ -33,10 +34,14 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
         {onClose ? <h2 className="dt">{job.title}</h2> : <h1 className="dt">{job.title}</h1>}
         {m && <MatchBadge score={m.score} size="lg" />}
       </div>
+      {FEATURES.trustLine ? (
+        <div className="f"><TrustLine job={job} ats={co.ats} /></div>
+      ) : (
       <div className="f">
         <span className="dot" />
         {job.closed ? `Closed: gone from ${co.ats} ${checkedAgo(job.checkedMinutesAgo)}` : `Verified live on ${co.ats} ${checkedAgo(job.checkedMinutesAgo)}`} · posted {ago(job.postedHoursAgo)}
       </div>
+      )}
 
       <div className="acts">
         <a

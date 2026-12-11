@@ -62,6 +62,7 @@ interface Row {
   domain: string | null;
   open_jobs: number;
   last_ok_at: Date | null;
+  reposts: number;
 }
 
 /** "About Acme: Acme's mission is ..." reads as the company, not the role. */
@@ -111,6 +112,7 @@ function toJob(r: Row, now = Date.now()): Job {
     postedHoursAgo: Math.max(0, Math.floor((now - r.posted_at.getTime()) / H)),
     checkedMinutesAgo: verified ? Math.max(0, Math.floor((now - verified.getTime()) / 60_000)) : 0,
     closed: !!r.closed_at,
+    reposts: r.reposts ?? 0,
     mustHave: r.skills_must,
     niceToHave: r.skills_nice,
     onCall: r.on_call,
@@ -125,7 +127,8 @@ function toJob(r: Row, now = Date.now()): Job {
 
 const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
-  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at`;
+  c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at,
+  (select count(*)::int from jobs r where r.company_id = j.company_id and r.dedupe_key = j.dedupe_key and r.id <> j.id) as reposts`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };

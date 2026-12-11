@@ -215,6 +215,10 @@ test("a repost keeps its first posted date; closed jobs are purged after 14 days
   await collectCompany(company, null, sql, async () => [repost]);
   const [n] = await sql`select posted_at < now() - interval '8 days' as kept from jobs where ats_job_id = 'h1-again'`;
   assert.equal(n.kept, true);
+  // The trust line counts the repost.
+  const [r] = await sql`select id from jobs where ats_job_id = 'h1-again'`;
+  const [shown] = await getJobsByIds([Number(r.id)]);
+  assert.equal(shown?.reposts, 1);
   await sql`update jobs set closed_at = now() - interval '15 days' where ats_job_id = 'h2'`;
   await runCollector({ trigger: "test", budgetMs: 40_000, only: ["nobody"] });
   const [gone] = await sql`select count(*)::int as n from jobs where ats_job_id = 'h2'`;

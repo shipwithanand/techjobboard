@@ -132,6 +132,8 @@ alter table jobs add column if not exists posting_url text;                     
 alter table companies drop constraint if exists companies_ats_check;
 alter table companies add constraint companies_ats_check check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'workday'));
 create index if not exists jobs_closed on jobs (closed_at) where closed_at is not null;
+-- Repost count for the trust line: other rows (closed or duplicate) with the same title + location.
+create index if not exists jobs_company_dedupe on jobs (company_id, dedupe_key);
 
 -- Every job board we have heard of, from open data and (later) suggestions. The verifier
 -- checks each one and promotes boards with enough open tech jobs into companies.

@@ -4,7 +4,9 @@ import { ago, payRange } from "@/lib/filters";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
+import { FEATURES } from "@/lib/features";
 import { MatchBadge } from "./MatchBadge";
+import { TrustLine } from "./TrustLine";
 
 /** Compact one-line version of a job for the List view. */
 export function JobRow({ job, onOpen }: { job: Job; onOpen: (id: number) => void }) {
@@ -28,6 +30,7 @@ export function JobRow({ job, onOpen }: { job: Job; onOpen: (id: number) => void
           <span className="c">
             {co.name} · {job.location} · {job.level}
           </span>
+          {FEATURES.trustLine && <TrustLine job={job} className="row-trust" />}
         </span>
         <span className="row-skills sk">
           {skills.map((s) => (

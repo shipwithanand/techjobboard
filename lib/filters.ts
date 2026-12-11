@@ -17,8 +17,13 @@ export const emptyFilters = (): Filters => ({
   noClearance: false,
   yoe: [],
   yoeStated: false,
+  companies: [],
   minMatch: 0,
 });
+
+/** A company slug as words, for when we don't have its name: "scale-ai" -> "Scale Ai". */
+export const slugLabel = (slug: string) => slug.split("-").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+export const COMPANY_SLUG = /^[a-z0-9-]{1,80}$/;
 
 export const EMPLOYMENT_TYPES: [EmploymentType, string][] = [
   ["full_time", "Full-time"],
@@ -81,6 +86,7 @@ export function matches(job: Job, f: Filters, hiddenCompanies: string[] = []): b
   const co = job.company;
   const skills = [...job.mustHave, ...job.niceToHave];
   if (hiddenCompanies.includes(job.companyId)) return false;
+  if (f.companies?.length && !f.companies.includes(job.companyId)) return false;
   if (f.families.length && !f.families.includes(job.family)) return false;
   if (f.level && f.level !== job.level) return false;
   if (f.setting && f.setting !== job.setting) return false;
@@ -181,7 +187,7 @@ export function parseQuery(q: string): ParsedQuery {
 
 export function describeFilters(f: Filters): string {
   return (
-    [f.q ? (/["“”]/.test(f.q) ? f.q : `"${f.q}"`) : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
+    [...(f.companies ?? []).map(slugLabel), f.q ? (/["“”]/.test(f.q) ? f.q : `"${f.q}"`) : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
       f.visa === "yes" ? "Sponsors visas" : f.visa === "open" ? "Visa not ruled out" : "", ...f.types.map(typeLabel), f.noClearance ? "No clearance" : "",
       (f.yoe ?? []).length ? (f.yoe ?? []).map(yoeTag).join(" or ") + (f.yoeStated ? " (stated)" : "") : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
       .filter(Boolean)

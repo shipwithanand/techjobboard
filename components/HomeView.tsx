@@ -98,7 +98,7 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
       <section>
         <div className="rh">
           <h2 style={{ margin: 0 }}>Just posted</h2>
-          <Link href="/search" className="lnk" onClick={() => runQuery("")}>See all jobs →</Link>
+          <span><Link href="/companies" className="lnk">Companies</Link> <Link href="/search" className="lnk" onClick={() => runQuery("")}>See all jobs →</Link></span>
         </div>
         <div className="grid">
           {latest.map((j) => {
@@ -133,6 +133,7 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
         <p>Make a free account only when you want to save jobs, track applications or get alerts.</p>
         <div className="acts center">
           <Link href="/search" className="btn p" onClick={() => runQuery("")}>Browse all jobs</Link>
+          <Link href="/companies" className="btn">Browse companies</Link>
           <Link href="/login" className="btn">Create free account</Link>
         </div>
       </section>

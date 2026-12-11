@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/classify.test.ts tests/normalize.test.ts tests/discovery.test.ts tests/seo.test.ts tests/alert-email.test.ts tests/workday.test.ts tests/filters.test.ts tests/feedback.test.ts tests/trust.test.ts",
+    "test": "node --import tsx --test tests/classify.test.ts tests/normalize.test.ts tests/discovery.test.ts tests/seo.test.ts tests/alert-email.test.ts tests/workday.test.ts tests/filters.test.ts tests/feedback.test.ts tests/company-stats.test.ts tests/trust.test.ts",
     "test:db": "node --import tsx --test tests/collector.db.test.ts",
     "collect": "node --import tsx scripts/collect.ts",
     "discover": "node --import tsx scripts/discover.ts",

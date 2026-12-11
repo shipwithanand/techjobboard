@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ago, checkedAgo, payRange, typeLabel } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { jobPath } from "@/lib/job-url";
@@ -13,11 +14,20 @@ import { TrustLine } from "./TrustLine";
 
 /** A job's details: in the search page's side sheet (with onClose), or on its own page at /jobs/[slug]. */
 export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) {
-  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user } = useStore();
+  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user, filters, setFilters } = useStore();
   const id = job.id;
   const co = job.company;
   const st = saved[id];
   const m = matchFor(job);
+  const companySearch = `/search?company=${encodeURIComponent(co.id)}`;
+  // In search's side sheet, narrow the current search to this company (other filters kept).
+  // On a job page, open search for all of this company's jobs.
+  const companyLink = (children: ReactNode, className: string) =>
+    onClose ? (
+      <button className={className} onClick={() => { setFilters({ ...filters, companies: [co.id] }); onClose(); }}>{children}</button>
+    ) : (
+      <Link href={companySearch} className={className}>{children}</Link>
+    );
   const about = [co.stage, co.size && `${co.size} people`, co.industry].filter(Boolean).join(" · ");
 
   return (
@@ -26,7 +36,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
       <div className="sh">
         <CompanyLogo company={co} big />
         <div>
-          <b>{co.name}</b>
+          <b>{co.openRoles > 0 ? companyLink(co.name, "co-link") : co.name}</b>
           {about && <div className="c">{about}</div>}
         </div>
       </div>
@@ -97,6 +107,12 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
       <section className="box">
         <h3>About {co.name}</h3>
         <div className="c">{[about, `${co.openRoles} open tech role${co.openRoles === 1 ? "" : "s"} here`].filter(Boolean).join(" · ")}</div>
+        {co.openRoles > 0 && (
+          <div className="co-more">
+            {companyLink(<>See all {co.openRoles} {co.name} jobs →</>, "lnk")}
+            <Link href={`/companies/${co.id}`} className="lnk">Pay and locations</Link>
+          </div>
+        )}
       </section>
 
       <div className="acts">

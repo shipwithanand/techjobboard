@@ -65,3 +65,21 @@ test("quoted text is an exact title phrase; the rest is still parsed", async () 
   const titles = SAMPLE.filter((j) => matches(j, { ...emptyFilters(), q: '"backend engineer"' })).map((j) => j.title);
   assert.ok(titles.length > 0 && titles.every((t) => /backend engineer/i.test(t)), titles.join(", "));
 });
+
+test("company filter: in the address, in matches(), and in the alert name", async () => {
+  const { fromSearchParams, toSearchParams } = await import("../lib/search-params");
+  const { searchFromUrl } = await import("../lib/search-url");
+  const { describeFilters, emptyFilters: empty, matches: fits } = await import("../lib/filters");
+  const { SAMPLE } = await import("../lib/sample-data");
+  const f = { ...empty(), companies: ["scale-ai"], level: "Senior" as const };
+  const p = toSearchParams(f, [], "new", 20);
+  assert.equal(p.get("company"), "scale-ai");
+  assert.deepEqual(fromSearchParams(p).filters.companies, ["scale-ai"]);
+  // Junk slugs are dropped; a company-only link counts as a search.
+  assert.deepEqual(fromSearchParams(new URLSearchParams("company=Stripe,bad slug!")).filters.companies, ["stripe"]);
+  assert.deepEqual(searchFromUrl(new URLSearchParams("company=stripe"))?.filters.companies, ["stripe"]);
+  assert.equal(describeFilters(f), "Scale Ai · Senior");
+  const job = SAMPLE[0];
+  assert.equal(fits(job, { ...empty(), companies: [job.companyId] }), true);
+  assert.equal(fits(job, { ...empty(), companies: ["someone-else"] }), false);
+});

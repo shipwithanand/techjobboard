@@ -3,6 +3,7 @@
 //   DATABASE_URL=... npm run discover -- verify           check due candidates, promote boards with 3+ US tech jobs
 //   DATABASE_URL=... npm run discover -- import file.csv  add boards from a CSV (columns: ats, board, name)
 // Env: VERIFY_BUDGET_MINUTES (default 20), VERIFY_LIMIT (default 3000), CC_CRAWLS (1), CC_MAX_PAGES (300), MAX_DB_MB (700),
+//      CC_BUDGET_MINUTES (150: stop reading the index after this and keep what was found),
 //      CC_PATTERNS (comma-separated URL patterns, e.g. "jobs.gem.com/*,ats.rippling.com/*", to crawl only those).
 import { readFileSync } from "node:fs";
 import { db } from "../lib/server/db";
@@ -21,8 +22,17 @@ async function main() {
       log(`open-jobs-data failed: ${(e as Error).message}`);
     }
     const patterns = process.env.CC_PATTERNS?.split(",").map((s) => s.trim()).filter(Boolean);
-    const cc = await fromCommonCrawl({ crawls: Number(process.env.CC_CRAWLS || 1), maxPages: Number(process.env.CC_MAX_PAGES || 300), patterns: patterns?.length ? patterns : undefined, log });
-    log(`common crawl: ${cc.length} boards, ${await addCandidates(sql, cc, "common-crawl")} new`);
+    // Boards are saved after each crawl/pattern, so a run cut short keeps what it found.
+    let added = 0;
+    const cc = await fromCommonCrawl({
+      crawls: Number(process.env.CC_CRAWLS || 1),
+      maxPages: Number(process.env.CC_MAX_PAGES || 300),
+      patterns: patterns?.length ? patterns : undefined,
+      deadline: Date.now() + Number(process.env.CC_BUDGET_MINUTES || 150) * 60_000,
+      onBatch: async (list) => (added += await addCandidates(sql, list, "common-crawl")),
+      log,
+    });
+    log(`common crawl: ${cc.length} boards, ${added} new`);
   } else if (cmd === "import") {
     if (!arg) throw new Error("usage: npm run discover -- import file.csv [source]");
     const list = fromCsv(readFileSync(arg, "utf8"));

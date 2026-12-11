@@ -44,10 +44,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Crawl for board names
         if: github.event.schedule == '10 3 2 * *' || inputs.crawl
+        # Boards are saved as the crawl goes, so a crawl that fails or times out still feeds verify.
+        continue-on-error: true
+        timeout-minutes: 170
         env:
           # Scheduled runs read the 2 newest snapshots; a hand run reads what you pick (default 3).
           CC_CRAWLS: ${{ inputs.crawls || '2' }}
           CC_PATTERNS: ${{ inputs.patterns }}
+          CC_BUDGET_MINUTES: "150"
         run: npm run discover -- crawl
       - name: Verify candidates
         env:

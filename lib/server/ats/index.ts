@@ -1,6 +1,9 @@
 import { fetchAshby } from "./ashby";
+import { fetchGem } from "./gem";
 import { fetchGreenhouse } from "./greenhouse";
 import { fetchLever } from "./lever";
+import { fetchRecruitee } from "./recruitee";
+import { fetchRippling } from "./rippling";
 import { fetchSmartRecruiters } from "./smartrecruiters";
 import { fetchWorkable } from "./workable";
 import { fetchWorkday } from "./workday";
@@ -13,6 +16,9 @@ export const FETCHERS: Record<AtsName, (board: string, ctx?: FetchContext) => Pr
   workable: fetchWorkable,
   smartrecruiters: fetchSmartRecruiters,
   workday: fetchWorkday,
+  gem: fetchGem,
+  rippling: fetchRippling,
+  recruitee: fetchRecruitee,
 };
 
 export { AtsError, type AtsName, type FetchContext, type Posting } from "./types";

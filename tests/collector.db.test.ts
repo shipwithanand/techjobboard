@@ -364,3 +364,33 @@ test("company pages: list, page and daily snapshot", async () => {
   const { companies: _c, ...old } = emptyFilters();
   assert.equal((await searchJobs({ filters: old as ReturnType<typeof emptyFilters>, hidden: [], sort: "new", limit: 5, offset: 0 })).total, (await search()).total);
 });
+
+test("a rate-limited ATS backs off, then is left for the next run; other ATSs keep going", async () => {
+  await addCandidates(sql, ["gh1", "gh2", "gh3", "gh4", "gh5", "gh6"].map((b) => ({ ats: "greenhouse" as const, board: b, name: b })), "test");
+  await addCandidates(sql, [{ ats: "lever", board: "leverco", name: "Lever Co" }, { ats: "rippling", board: "RipCo", name: "Rip Co" }], "test");
+  const { AtsError } = await import("../lib/server/ats/types");
+  const jobs = (n: number): Posting[] => Array.from({ length: n }, (_, i) => ({ ...gh[0], atsJobId: `lv${i}`, title: `Software Engineer ${i}`, locations: ["Denver, CO"] }));
+  const calls: string[] = [];
+  const s = await runVerifier({
+    sql,
+    budgetMs: 60_000,
+    gaps: { greenhouse: 0, lever: 0, rippling: 0 },
+    backoffMs: 20,
+    fetcher: async (ats, board) => {
+      calls.push(board);
+      if (ats === "greenhouse") throw new AtsError("HTTP 429 from boards-api.greenhouse.io", 429);
+      // Rippling's list reader drops non-tech postings and says how big the feed was.
+      if (ats === "rippling") return Object.assign(jobs(3), { feedSize: 100 });
+      return jobs(12);
+    },
+  });
+  assert.deepEqual(s.paused, ["greenhouse"]);
+  assert.equal(s.rateLimited, 4);
+  assert.equal(calls.filter((b) => b.startsWith("gh")).length, 4, "stops calling Greenhouse after 4 429s in a row");
+  assert.ok(s.promoted.includes("lever-co"));
+  const rows = await sql<{ board: string; status: string; feed_jobs: number | null }[]>`select board, status, feed_jobs from board_candidates where board like 'gh%' or board = 'RipCo'`;
+  assert.equal(rows.filter((r) => r.board.startsWith("gh") && r.status === "error").length, 4);
+  assert.equal(rows.filter((r) => r.board.startsWith("gh") && r.status === "new").length, 2, "the rest wait untouched");
+  const rip = rows.find((r) => r.board === "RipCo");
+  assert.deepEqual([rip?.status, rip?.feed_jobs], ["few_jobs", 100], "3 of 100 is judged on the whole feed");
+});

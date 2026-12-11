@@ -4,6 +4,8 @@
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
 import { getJson } from "./ats/types";
+import { recruiteeName } from "./ats/recruitee";
+import { listRipplingPostings, ripplingName } from "./ats/rippling";
 import { workableName } from "./ats/workable";
 import { listWorkdayPostings, parseWorkdayBoard } from "./ats/workday";
 import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles } from "./collector";
@@ -16,9 +18,9 @@ export interface Candidate {
   name?: string | null;
 }
 
-const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday"];
+const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday", "gem", "rippling", "recruitee"];
 // Boards whose names are case-sensitive in their API; the rest are stored lowercase.
-const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters", "workday"]);
+const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters", "workday", "rippling"]);
 const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,6 +34,10 @@ const WORKABLE_HOSTS = new Set(["www.workable.com", "apply.workable.com", "jobs.
 // Workday paths that are not career sites.
 const WORKDAY_RESERVED = new Set(["wday", "refreshfacet", "robots.txt", "favicon.ico", "sitemap.xml", "assets", "static"]);
 const BOARD_RX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+// {company}.recruitee.com hosts that are not company boards.
+const RECRUITEE_HOSTS = new Set(["www", "app", "api", "blog", "support", "help", "careers", "status", "docs", "cdn", "assets", "static", "partners", "developers", "auth", "login"]);
+// Paths on ats.rippling.com and jobs.gem.com that are not boards.
+const PATH_RESERVED = new Set(["api", "internal", "static", "assets", "_next", "favicon.ico", "robots.txt", "sitemap.xml", "jobs", "embed", "login", "careers", "search"]);
 
 /** "https://boards.greenhouse.io/stripe/jobs/123" -> { ats: "greenhouse", board: "stripe" }. */
 export function boardFromUrl(raw: string): Candidate | null {
@@ -78,6 +84,18 @@ export function boardFromUrl(raw: string): Candidate | null {
     // Older boards: {account}.workable.com
     ats = "workable";
     board = host.slice(0, -".workable.com".length);
+  } else if (host === "jobs.gem.com") {
+    ats = "gem";
+    board = PATH_RESERVED.has((segs[0] ?? "").toLowerCase()) ? null : segs[0]?.toLowerCase();
+  } else if (host === "ats.rippling.com") {
+    // ats.rippling.com/[en-GB/]{board}/jobs/{uuid}
+    ats = "rippling";
+    const rest = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(segs[0] ?? "") ? segs.slice(1) : segs;
+    board = PATH_RESERVED.has((rest[0] ?? "").toLowerCase()) ? null : rest[0];
+  } else if (host.endsWith(".recruitee.com") && host.split(".").length === 3) {
+    ats = "recruitee";
+    board = host.slice(0, -".recruitee.com".length);
+    if (RECRUITEE_HOSTS.has(board)) return null;
   } else if (host === "jobs.smartrecruiters.com" || host === "careers.smartrecruiters.com") {
     ats = "smartrecruiters";
     board = segs[0] === "oneclick-ui" || segs[0] === "ni" ? null : segs[0];
@@ -93,7 +111,7 @@ export function boardFromUrl(raw: string): Candidate | null {
  * Common Crawl's URL index (free, monthly): every crawled page on the ATS hosts.
  * https://index.commoncrawl.org — one request at a time, with pauses, as they ask.
  */
-const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*", "*.myworkdayjobs.com"];
+const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*", "*.myworkdayjobs.com", "jobs.gem.com/*", "ats.rippling.com/*", "*.recruitee.com"];
 
 async function ccFetch(url: string, tries = 5): Promise<string> {
   for (let i = 0; ; i++) {
@@ -110,43 +128,65 @@ async function ccFetch(url: string, tries = 5): Promise<string> {
   }
 }
 
-export async function fromCommonCrawl(opts: { crawls?: number; maxPages?: number; log?: (m: string) => void } = {}): Promise<Candidate[]> {
+export async function fromCommonCrawl(opts: { crawls?: number; maxPages?: number; patterns?: string[]; log?: (m: string) => void } = {}): Promise<Candidate[]> {
   const log = opts.log ?? (() => {});
   const crawls = (JSON.parse(await ccFetch("https://index.commoncrawl.org/collinfo.json")) as { id: string; "cdx-api": string }[]).slice(0, opts.crawls ?? 1);
   const found = new Map<string, Candidate>();
+  const patterns = opts.patterns ?? CC_PATTERNS;
+  // The index often answers 502/504 under load. Pages that still fail after ccFetch's own
+  // retries are tried once more at the end, after a pause.
+  const lost: { label: string; url: string }[] = [];
+  const read = (body: string) => {
+    for (const line of body.split("\n")) {
+      if (!line) continue;
+      try {
+        const c = boardFromUrl((JSON.parse(line) as { url: string }).url);
+        if (c) found.set(`${c.ats}|${c.board.toLowerCase()}`, c);
+      } catch {
+        /* not JSON: skip */
+      }
+    }
+  };
   for (const crawl of crawls) {
-    for (const pattern of CC_PATTERNS) {
+    for (const pattern of patterns) {
       const base = `${crawl["cdx-api"]}?url=${encodeURIComponent(pattern)}&output=json&fl=url`;
       let pages = 1;
       try {
         pages = Number(JSON.parse((await ccFetch(`${base}&showNumPages=true`)) || "{}").pages ?? 1);
       } catch (e) {
-        log(`${crawl.id} ${pattern}: page count failed (${(e as Error).message}), skipping`);
+        // Page count unknown: read page 0 at the end, which is better than nothing.
+        log(`${crawl.id} ${pattern}: page count failed (${(e as Error).message}), will retry page 0`);
+        lost.push({ label: `${crawl.id} ${pattern} page 0`, url: `${base}&page=0` });
         continue;
       }
       const limit = Math.min(pages, opts.maxPages ?? 300);
       const before = found.size;
       for (let p = 0; p < limit; p++) {
-        let body = "";
         try {
-          body = await ccFetch(`${base}&page=${p}`);
+          read(await ccFetch(`${base}&page=${p}`));
         } catch (e) {
-          log(`${crawl.id} ${pattern} page ${p}: ${(e as Error).message}`);
-          continue;
-        }
-        for (const line of body.split("\n")) {
-          if (!line) continue;
-          try {
-            const c = boardFromUrl((JSON.parse(line) as { url: string }).url);
-            if (c) found.set(`${c.ats}|${c.board.toLowerCase()}`, c);
-          } catch {
-            /* not JSON: skip */
-          }
+          log(`${crawl.id} ${pattern} page ${p}: ${(e as Error).message} (will retry)`);
+          lost.push({ label: `${crawl.id} ${pattern} page ${p}`, url: `${base}&page=${p}` });
         }
         await sleep(1_000);
       }
       log(`${crawl.id} ${pattern}: ${limit}/${pages} pages, ${found.size - before} new boards`);
     }
+  }
+  if (lost.length) {
+    log(`retrying ${lost.length} lost pages in 2 minutes`);
+    await sleep(120_000);
+    let ok = 0;
+    for (const l of lost) {
+      try {
+        read(await ccFetch(l.url, 6));
+        ok++;
+      } catch (e) {
+        log(`${l.label}: still failing (${(e as Error).message})`);
+      }
+      await sleep(2_000);
+    }
+    log(`recovered ${ok} of ${lost.length} lost pages`);
   }
   return [...found.values()];
 }
@@ -245,6 +285,18 @@ const VERIFY_CONCURRENCY = Number(process.env.VERIFY_CONCURRENCY ?? 4);
 const VERIFY_PAUSE_MS = Number(process.env.VERIFY_PAUSE_MS ?? 250);
 /** Failures (not 404s) before a board is called dead. */
 const MAX_ERROR_ATTEMPTS = 4;
+/**
+ * Minimum gap between two requests to the same ATS, across all workers. Greenhouse answered
+ * HTTP 429 to ~800 boards when four workers checked it back to back (Dec 10), so it gets its own
+ * slow lane; the other ATSs keep the per-worker pause only.
+ */
+const ATS_GAP_MS: Partial<Record<AtsName, number>> = {
+  greenhouse: Number(process.env.VERIFY_GREENHOUSE_GAP_MS ?? 1500),
+  lever: Number(process.env.VERIFY_LEVER_GAP_MS ?? 500),
+  rippling: Number(process.env.VERIFY_RIPPLING_GAP_MS ?? 1000),
+};
+/** After a 429 an ATS waits 1, 2, 4 ... minutes; after this many 429s in a row it is left for the next run. */
+const MAX_RATE_LIMITS = Number(process.env.VERIFY_MAX_429 ?? 4);
 
 export interface VerifySummary {
   checked: number;
@@ -256,6 +308,8 @@ export interface VerifySummary {
   dbMb: number;
   stopped?: string;
   rateLimited?: number;
+  /** ATSs that kept answering 429 and were left for the next run. */
+  paused?: string[];
   ms: number;
 }
 
@@ -299,6 +353,14 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
       /* fall through */
     }
   }
+  if (!c.name?.trim() && c.ats === "recruitee") {
+    const n = await recruiteeName(c.board).catch(() => null);
+    if (n) return n;
+  }
+  if (!c.name?.trim() && c.ats === "rippling") {
+    const n = await ripplingName(c.board).catch(() => null);
+    if (n) return n;
+  }
   return c.name?.trim() || titleCase(c.board);
 }
 
@@ -328,35 +390,66 @@ interface CandidateRow {
  * Check candidates that are new or due for a retry. Boards that look like tech employers
  * (isTechEmployer: 3+ US software jobs and 10+ of them or 10% of the feed) go live right away and get their first collection.
  */
-export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?: postgres.Sql; fetcher?: (ats: AtsName, board: string) => Promise<Posting[]> }): Promise<VerifySummary> {
+export async function runVerifier(opts: {
+  budgetMs: number;
+  limit?: number;
+  sql?: postgres.Sql;
+  fetcher?: (ats: AtsName, board: string) => Promise<Posting[]>;
+  /** Tests: per-ATS gaps and the first 429 back-off, in ms. */
+  gaps?: Partial<Record<AtsName, number>>;
+  backoffMs?: number;
+}): Promise<VerifySummary> {
   const sql = opts.sql ?? db();
   const t0 = Date.now();
   await ensureSetup(sql);
   const s: VerifySummary = { checked: 0, promoted: [], fewJobs: 0, dead: 0, errors: 0, remaining: 0, dbMb: await dbSizeMb(sql), ms: 0 };
-  // Workday reads one page per description, so boards are judged from the list alone.
-  const fetchBoard = opts.fetcher ?? ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : FETCHERS[ats](board)));
+  // Workday and Rippling read one page per description, so boards are judged from the list alone.
+  const fetchBoard =
+    opts.fetcher ??
+    ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : FETCHERS[ats](board)));
   const deadline = t0 + opts.budgetMs - 30_000;
-  let pauseUntil = 0;
   let budgetLeft = opts.limit ?? 3000;
+
+  // Per-ATS lanes: when each ATS may be called next, and how many 429s in a row it gave.
+  const nextAt = new Map<AtsName, number>();
+  const strikes = new Map<AtsName, number>();
+  const paused = new Set<AtsName>();
+  const gapFor = (ats: AtsName) => opts.gaps?.[ats] ?? ATS_GAP_MS[ats] ?? 0;
+  /** Wait for this ATS's turn. False if the ATS was paused meanwhile or time ran out. */
+  const takeTurn = async (ats: AtsName): Promise<boolean> => {
+    const at = Math.max(Date.now(), nextAt.get(ats) ?? 0);
+    nextAt.set(ats, at + gapFor(ats));
+    if (at > Date.now()) await sleep(Math.min(at - Date.now(), Math.max(0, deadline - Date.now())));
+    return !paused.has(ats) && Date.now() < deadline;
+  };
+  const rateLimited = (ats: AtsName) => {
+    s.rateLimited = (s.rateLimited ?? 0) + 1;
+    const n = (strikes.get(ats) ?? 0) + 1;
+    strikes.set(ats, n);
+    if (n >= MAX_RATE_LIMITS) paused.add(ats);
+    else nextAt.set(ats, Math.max(nextAt.get(ats) ?? 0, Date.now() + (opts.backoffMs ?? 60_000) * 2 ** (n - 1)));
+  };
 
   const due = (n: number) => sql<CandidateRow[]>`
     select id, ats, board, name, attempts from board_candidates
     where ats in ${sql(ATS_NAMES)}
+      and not (ats = any(${[...paused]}::text[]))
       and (status = 'new' or (status in ('few_jobs', 'dead', 'error', 'blocked') and next_check_at <= now()))
     order by (status = 'new') desc, first_seen_at, id
     limit ${n}`;
 
   const check = async (c: CandidateRow) => {
+    if (!(await takeTurn(c.ats))) return;
     s.checked++;
     let postings: Posting[];
     try {
       postings = await fetchBoard(c.ats, c.board);
+      strikes.set(c.ats, 0);
     } catch (e) {
       const status = e instanceof AtsError ? e.status : null;
       if (status === 429) {
-        // Rate limited: everyone waits, and this board is tried again later without a strike.
-        s.rateLimited = (s.rateLimited ?? 0) + 1;
-        pauseUntil = Math.max(pauseUntil, Date.now() + 30_000);
+        // Rate limited: this ATS slows down (or stops for this run); the board is tried again without a strike.
+        rateLimited(c.ats);
         await sql`update board_candidates set status = 'error', checked_at = now(), last_error = 'HTTP 429 (rate limited)', next_check_at = now() + interval '2 hours' where id = ${c.id}`;
         return;
       }
@@ -382,10 +475,12 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
       ids.add(p.atsJobId);
       if (normalize(p, "candidate")) tech++;
     }
-    if (!isTechEmployer(tech, postings.length)) {
+    // Readers that drop non-tech postings early (Workday, Rippling, SmartRecruiters) say how big the feed was.
+    const feed = (postings as { feedSize?: number }).feedSize ?? postings.length;
+    if (!isTechEmployer(tech, feed)) {
       s.fewJobs++;
       await sql`
-        update board_candidates set status = 'few_jobs', feed_jobs = ${postings.length}, tech_jobs = ${tech}, attempts = 0,
+        update board_candidates set status = 'few_jobs', feed_jobs = ${feed}, tech_jobs = ${tech}, attempts = 0,
           checked_at = now(), last_error = null, next_check_at = now() + ${RETRY_DAYS}::int * interval '1 day'
         where id = ${c.id}`;
       return;
@@ -395,23 +490,26 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
       s.stopped = `database is ${s.dbMb} MB (cap ${MAX_DB_MB} MB): not promoting`;
       return;
     }
+    // Greenhouse names come from one more call to the same API: wait for its turn.
+    if (c.ats === "greenhouse" && !c.name?.trim()) await takeTurn("greenhouse");
     const name = await companyName(c);
     const slug = await uniqueSlug(sql, name, c.ats);
     const [co] = await sql`
       insert into companies (slug, name, ats, board, color, source, strict_titles, next_check_at)
-      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', ${needsStrictTitles(tech, postings.length)}, now() + interval '1 hour')
+      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', ${needsStrictTitles(tech, feed)}, now() + interval '1 hour')
       -- A discovered company switched off earlier comes back on when it qualifies again.
       on conflict (ats, board) do update set active = true where companies.source = 'discovered' and not companies.active
       returning id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source`;
     await sql`
-      update board_candidates set status = 'live', feed_jobs = ${postings.length}, tech_jobs = ${tech}, attempts = 0,
+      update board_candidates set status = 'live', feed_jobs = ${feed}, tech_jobs = ${tech}, attempts = 0,
         checked_at = now(), last_error = null, next_check_at = null
       where id = ${c.id}`;
     if (!co) return; // already a company
     s.promoted.push(co.slug as string);
     // First collection with the postings we already have: the company is live now, not in 2 hours.
-    // (Workday postings here have no descriptions yet: collect it for real.)
-    await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, c.ats === "workday" ? undefined : async () => postings);
+    // (Workday and Rippling postings here have no descriptions yet: collect them for real.)
+    const listOnly = c.ats === "workday" || c.ats === "rippling";
+    await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, listOnly ? undefined : async () => postings);
   };
 
   while (Date.now() < deadline && budgetLeft > 0 && !s.stopped) {
@@ -421,8 +519,8 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
     let i = 0;
     const worker = async () => {
       while (i < batch.length && Date.now() < deadline && !s.stopped) {
-        if (pauseUntil > Date.now()) await sleep(pauseUntil - Date.now());
         const c = batch[i++];
+        if (paused.has(c.ats)) continue; // left as it is for the next run
         await check(c).catch(async (e) => {
           s.errors++;
           await sql`update board_candidates set status = 'error', attempts = attempts + 1, checked_at = now(), last_error = ${`internal: ${String(e?.message ?? e)}`.slice(0, 200)}, next_check_at = now() + interval '1 day' where id = ${c.id}`;
@@ -436,6 +534,7 @@ export async function runVerifier(opts: { budgetMs: number; limit?: number; sql?
   }
   const [{ n }] = await sql`select count(*)::int as n from board_candidates where status = 'new' or (status in ('few_jobs', 'dead', 'error', 'blocked') and next_check_at <= now())`;
   s.remaining = n;
+  if (paused.size) s.paused = [...paused];
   s.ms = Date.now() - t0;
   return s;
 }

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readClearance, readEmploymentType, readVisa } from "../lib/server/classify";
 import { boardFromUrl, fromCsv } from "../lib/server/discovery";
 import { isUsLocation } from "../lib/server/location";
+import { normalize } from "../lib/server/normalize";
 
 test("board names from ATS URLs", () => {
   assert.deepEqual(boardFromUrl("https://boards.greenhouse.io/Stripe/jobs/123"), { ats: "greenhouse", board: "stripe" });
@@ -131,4 +132,97 @@ test("company blurbs are not role summaries", async () => {
   assert.ok(isCompanyBlurb("Attentive® is the AI marketing platform for 1:1 personalization.", "Attentive"));
   assert.ok(!isCompanyBlurb("Build and operate backend services and APIs for the cloud platform.", "Lambda"));
   assert.ok(!isCompanyBlurb("Design evaluation frameworks for generative model outputs.", "Hearst"));
+});
+
+test("board names for Gem, Rippling and Recruitee", () => {
+  assert.deepEqual(boardFromUrl("https://jobs.gem.com/11x-ai/am9icG9zdDq8"), { ats: "gem", board: "11x-ai" });
+  assert.equal(boardFromUrl("https://jobs.gem.com/_offboarded_309046_1792432879"), null);
+  assert.equal(boardFromUrl("https://jobs.gem.com/api/x"), null);
+  assert.deepEqual(boardFromUrl("https://ats.rippling.com/rippling/jobs/96601a74"), { ats: "rippling", board: "rippling" });
+  assert.deepEqual(boardFromUrl("https://ats.rippling.com/en-GB/Acme-Co/jobs"), { ats: "rippling", board: "Acme-Co" });
+  assert.equal(boardFromUrl("https://ats.rippling.com/internal/x"), null);
+  assert.deepEqual(boardFromUrl("https://12build.recruitee.com/o/med-sr-product-designer"), { ats: "recruitee", board: "12build" });
+  assert.equal(boardFromUrl("https://www.recruitee.com/pricing"), null);
+  assert.equal(boardFromUrl("https://recruitee.com/"), null);
+});
+
+test("Gem postings", async () => {
+  const { mapGem } = await import("../lib/server/ats/gem");
+  const p = mapGem({
+    id: "am9i",
+    title: " Senior Backend Engineer ",
+    absolute_url: "https://jobs.gem.com/acme/am9i",
+    content: "<p>Build APIs in Go</p>",
+    departments: [{ name: "Engineering" }],
+    location: { name: "" },
+    offices: [{ name: "San Francisco (On-Site) OR Remote", location: { name: "" } }, { name: "New York", location: { name: "New York, NY" } }],
+    location_type: "in_office",
+    employment_type: "full_time",
+    first_published_at: "2026-12-01T10:00:00Z",
+  });
+  assert.equal(p.title, "Senior Backend Engineer");
+  assert.deepEqual(p.locations, ["San Francisco (On-Site) OR Remote", "New York", "New York, NY"]);
+  const canada = mapGem({ id: "c", title: "Software Engineer [REMOTE - Canada]", absolute_url: "u", location: { name: "Canada - Remote" }, offices: [{ name: "Remote - Canada", location: { name: "Canada - Remote" } }, { name: "REMOTE", location: { name: "" } }] });
+  assert.deepEqual(canada.locations, ["Remote - Canada", "Canada - Remote"]);
+  assert.equal(normalize(canada, "acme"), null, "Canada-only remote job is not open to the US");
+  const sf = mapGem({ id: "s", title: "Software Engineer, Agents", absolute_url: "u", location: { name: "United States" }, offices: [{ name: "San Francisco (On-Site)", location: { name: "United States" } }] });
+  assert.deepEqual(sf.locations, ["San Francisco (On-Site)", "United States"]);
+  assert.equal(p.workplace, "Onsite");
+  assert.equal(p.department, "Engineering");
+  assert.equal(p.applyUrl, "https://jobs.gem.com/acme/am9i");
+  assert.equal(p.postedAt?.toISOString(), "2026-12-01T10:00:00.000Z");
+  assert.equal(readEmploymentType(p.employmentType, p.title), "full_time");
+});
+
+test("Recruitee offers", async () => {
+  const { mapRecruitee } = await import("../lib/server/ats/recruitee");
+  const p = mapRecruitee({
+    id: 42,
+    title: "Software Engineer",
+    description: "<p>Ship features</p>",
+    requirements: "<ul><li>TypeScript</li></ul>",
+    locations: [{ city: "Austin", state_code: "TX", country: "United States", country_code: "US" }],
+    department: "Engineering",
+    remote: false,
+    hybrid: true,
+    on_site: true,
+    careers_url: "https://acme.recruitee.com/o/software-engineer",
+    careers_apply_url: "https://acme.recruitee.com/o/software-engineer/c/new",
+    published_at: "2026-12-07 15:29:38 UTC",
+    employment_type_code: "fulltime_permanent",
+    salary: { min: "120000", max: "150000", period: "year", currency: "USD" },
+  });
+  assert.deepEqual(p.locations, ["Austin, TX, USA"]);
+  assert.ok(isUsLocation(p.locations[0]));
+  assert.equal(p.workplace, "Hybrid");
+  assert.deepEqual(p.pay, [120, 150]);
+  assert.match(p.html, /Ship features[\s\S]*TypeScript/);
+  assert.equal(p.postedAt?.toISOString(), "2026-12-07T15:29:38.000Z");
+  assert.equal(p.applyUrl, "https://acme.recruitee.com/o/software-engineer/c/new");
+  const remote = mapRecruitee({ id: 1, title: "x", careers_url: "u", remote: true, salary: { min: 4000, max: 5000, period: "month", currency: "EUR" } });
+  assert.deepEqual(remote.locations, ["Remote"]);
+  assert.equal(remote.pay, null);
+});
+
+test("Rippling jobs", async () => {
+  const { mapRippling } = await import("../lib/server/ats/rippling");
+  const p = mapRippling(
+    {
+      uuid: "b175",
+      name: "Analytics Engineer",
+      description: { role: "<p>Model data in SQL and dbt</p>", company: "<p>About Rippling</p>" },
+      workLocations: ["San Francisco, CA", "New York, NY"],
+      department: { name: "Accounting Data", base_department: "Finance" },
+      employmentType: { label: "SALARIED_FT", id: "Salaried, full-time" },
+      createdOn: "2026-12-09T10:24:55.955000-08:00",
+      url: "https://ats.rippling.com/rippling/jobs/b175",
+      payRangeDetails: [{ location: "US Tier 1", currency: "USD", frequency: "YEAR", rangeStart: 130000, rangeEnd: 160000 }],
+    },
+    ["New York, NY", "Remote (US)"],
+  );
+  assert.deepEqual(p.locations, ["San Francisco, CA", "New York, NY", "Remote (US)"]);
+  assert.deepEqual(p.pay, [130, 160]);
+  assert.match(p.html, /dbt[\s\S]*About Rippling/);
+  assert.equal(p.postedAt?.toISOString(), "2026-12-09T18:24:55.955Z");
+  assert.equal(readEmploymentType(p.employmentType, p.title), "full_time");
 });

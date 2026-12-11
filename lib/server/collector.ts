@@ -99,7 +99,7 @@ interface CompanyRow {
   domain?: string | null;
 }
 
-const ATS_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|workable\.com|smartrecruiters\.com|bamboohr\.com|icims\.com|jobvite\.com|linkedin\.com)$/i;
+const ATS_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|workable\.com|smartrecruiters\.com|gem\.com|rippling\.com|recruitee\.com|bamboohr\.com|icims\.com|jobvite\.com|linkedin\.com)$/i;
 
 /** The company's own site, when its apply links point there (e.g. stripe.com/jobs/...). */
 export function domainFromLinks(urls: string[]): string | null {
@@ -180,8 +180,8 @@ export async function collectCompany(
   const res: CompanyResult = { slug: c.slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 };
   let postings: Posting[];
   try {
-    // Fetchers that read one page per job (Workday) skip the jobs we already hold.
-    const known = c.ats === "workday" && !refresh
+    // Fetchers that read one page per job (Workday, Rippling) skip the jobs we already hold.
+    const known = (c.ats === "workday" || c.ats === "rippling") && !refresh
       ? new Set((await sql`select ats_job_id from jobs where company_id = ${c.id} and closed_at is null`).map((r) => r.ats_job_id as string))
       : undefined;
     postings = await (fetcher ?? FETCHERS[c.ats])(c.board, { known });

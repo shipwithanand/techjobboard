@@ -14,6 +14,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderDigest, JOBS_PER_ALERT, type Digest, type DigestFrequency, type DigestSection } from "../alert-email";
 import { describeFilters, emptyFilters } from "../filters";
+import { emailLink } from "../events";
 import { jobPath } from "../job-url";
 import { searchHref } from "../search-url";
 import type { AlertFrequency, Filters } from "../types";
@@ -154,9 +155,9 @@ async function buildDigest(userId: string, email: string, alerts: AlertRow[], hi
       alertName: a.name,
       summary: describeFilters(filters),
       total: r.total,
-      searchUrl: site + searchHref(filters),
+      searchUrl: emailLink(site, searchHref(filters), "search"),
       jobs: r.jobs.map((j) => ({
-        url: site + jobPath(j),
+        url: emailLink(site, jobPath(j), "job"),
         title: j.title,
         company: j.company.name,
         color: j.company.color,
@@ -177,7 +178,6 @@ async function buildDigest(userId: string, email: string, alerts: AlertRow[], hi
     siteUrl: site,
     manageUrl: `${site}/alerts`,
     unsubscribeUrl: emailSettingsUrl(userId, "Off"),
-    frequencyUrl: (f) => emailSettingsUrl(userId, f),
     email,
     dateLabel: dateLabel(now),
   };

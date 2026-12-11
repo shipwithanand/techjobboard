@@ -92,6 +92,16 @@ One email per person holding every alert that has new jobs (template: `lib/alert
 - Sender address: `ALERTS_FROM`, else `EMAIL_FROM` with `login@` swapped for `alerts@`.
 - Preview: `npm run preview:alert-email` writes `.preview/alert-email.html`. Dry run against a database: `DATABASE_URL=... npm run send-alerts -- --dry`.
 
+## Usage analytics
+
+PostHog, on only when `NEXT_PUBLIC_POSTHOG_KEY` is set (plus `NEXT_PUBLIC_POSTHOG_HOST`, default US cloud). Cookieless
+(`persistence: "memory"`), no session recordings, no surveys, nobody identified. The browser sends to `/ingest` on our own
+domain and `next.config.ts` forwards it, so ad blockers don't drop events.
+
+Events: `$pageview`, `apply`, `search` (`q`, `results`, `zero_results`), `save`, `hide`, `report` from the browser
+(`lib/track.ts`); `signup` and `alert` from the server (`lib/server/events.ts`). Alert email links carry
+`utm_source=alert_email` and `utm_content=job|search`, so clicks show up as page views with that source.
+
 ## Tests
 
 ```bash

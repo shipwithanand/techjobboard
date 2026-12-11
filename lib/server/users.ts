@@ -1,4 +1,5 @@
 import { readyDb } from "./db";
+import { logEvent } from "./events";
 import type { Alert, AlertFrequency, SavedJob, TrackerStage } from "../types";
 import { TRACKER_STAGES } from "../types";
 
@@ -111,6 +112,7 @@ export async function mergeUserData(userId: string, input: Partial<Record<keyof 
   const hidden = Array.isArray(input.hidden) ? input.hidden.slice(0, MAX_HIDDEN) : [];
   const alerts = Array.isArray(input.alerts) ? input.alerts.slice(0, MAX_ALERTS) : [];
 
+  let added = 0;
   await sql.begin(async (tx) => {
     for (const [id, v] of saved) {
       const n = jobId(id);
@@ -137,8 +139,11 @@ export async function mergeUserData(userId: string, input: Partial<Record<keyof 
         where not exists (select 1 from user_alerts where user_id = ${userId} and (id = ${id} or (name = ${name} and filters = ${sql.json(filters as never)})))
         on conflict (id) do nothing`;
       room -= r.count;
+      added += r.count;
     }
   });
+  // Alerts saved while signed out (or before signing in) count as created now.
+  await Promise.all(Array.from({ length: added }, () => logEvent("alert", { from: "first_sign_in" })));
   return getUserData(userId);
 }
 
@@ -185,6 +190,7 @@ export async function applyUserOp(userId: string, o: UserOp): Promise<boolean> {
         select ${id}, ${userId}, ${name}, ${sql.json(filters as never)}, ${isFreq(a.frequency) ? a.frequency : "Daily digest"}
         where (select count(*) from user_alerts where user_id = ${userId}) < ${MAX_ALERTS}
         on conflict (id) do nothing`;
+      if (r.count > 0) await logEvent("alert");
       return r.count > 0;
     }
     case "alert.update": {

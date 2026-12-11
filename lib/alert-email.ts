@@ -39,7 +39,6 @@ export interface Digest {
   manageUrl: string;
   unsubscribeUrl: string;
   /** Link that switches every alert in this email to the given frequency (after a confirm tap). */
-  frequencyUrl: (f: DigestFrequency | "Off") => string;
   email: string;
   /** Shown at the top, e.g. "Thursday, Dec 10". */
   dateLabel: string;
@@ -152,12 +151,6 @@ function section(s: DigestSection): string {
 
 export function digestHtml(d: Digest): string {
   const total = digestTotal(d);
-  const freqBtn = (f: DigestFrequency | "Off", label: string) => {
-    const on = f === d.frequency;
-    return `<a href="${esc(d.frequencyUrl(f))}" style="display:inline-block;margin:0 6px 8px 0;border:2px solid ${C.ink};border-radius:999px;padding:6px 14px;font-weight:900;font-size:13px;text-decoration:none;background-color:${on ? C.ink : "#ffffff"};color:${on ? "#ffffff" : C.ink}">${on ? "✓ " : ""}${label}</a>`;
-  };
-  const when =
-    d.frequency === "Instant" ? "as soon as new jobs match (we check every 2 hours)" : d.frequency === "Weekly" ? "every Monday morning" : "every morning";
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -181,15 +174,7 @@ export function digestHtml(d: Digest): string {
 
 ${d.sections.map(section).join("\n")}
 
-<tr><td style="padding:24px 0 0">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="background-color:#ffffff;border:2px solid ${C.ink};border-radius:16px"><tr><td style="padding:16px 16px 10px">
-<div style="font-size:15px;font-weight:900;margin-bottom:4px">How often should we email you?</div>
-<div style="font-size:13px;color:${C.mute};line-height:19px;margin-bottom:10px">You get this ${when}. Tap to change it for all your alerts.</div>
-${freqBtn("Instant", "Instant")}${freqBtn("Daily digest", "Daily")}${freqBtn("Weekly", "Weekly")}${freqBtn("Off", "Pause")}
-</td></tr></table>
-</td></tr>
-
-<tr><td style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${C.mute};text-align:center">
+<tr><td style="padding:24px 4px 0;font-size:12px;line-height:18px;color:${C.mute};text-align:center">
 <a href="${esc(d.manageUrl)}" style="color:${C.ink};font-weight:800">Manage alerts</a> &nbsp;·&nbsp;
 <a href="${esc(d.unsubscribeUrl)}" style="color:${C.ink};font-weight:800">Unsubscribe</a><br>
 Sent to ${esc(d.email)} because you saved job alerts on TechJobBoard.<br>

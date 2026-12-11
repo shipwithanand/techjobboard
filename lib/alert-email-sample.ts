@@ -14,7 +14,6 @@ export function sampleDigest(site: string, frequency: DigestFrequency = "Daily d
     siteUrl: site,
     manageUrl: `${site}/alerts`,
     unsubscribeUrl: `${site}/alerts`,
-    frequencyUrl: () => `${site}/alerts`,
     sections: [
       {
         alertName: "Senior backend, remote",

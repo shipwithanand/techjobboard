@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { LEVELS, SETTINGS } from "@/lib/constants";
 import { describeFilters, emptyFilters, payRange, slugLabel, postedLabel, typeLabel, yoeTag } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
 import { searchFromUrl, searchQueryString } from "@/lib/search-url";
 import { useStore } from "@/lib/store";
+import { track } from "@/lib/track";
 import type { Filters, Job, Level, WorkSetting } from "@/lib/types";
 import { FiltersPanel } from "./FiltersPanel";
 import { JobCard } from "./JobCard";
@@ -64,6 +65,20 @@ export function SearchView() {
 
   // Search runs on the server (Postgres). Match % sorting and the 70%+ filter run here, over the loaded page.
   const search = useJobSearch(F, hidden, sort === "pay" ? "pay" : "new", hydrated);
+  // Count each search once it has settled for 2 seconds (not every keystroke or filter click on
+  // the way), and the same search only once per visit. The plain "all jobs" list isn't a search.
+  const counted = useRef(new Set<string>());
+  useEffect(() => {
+    if (!hydrated || search.loading || search.error || search.source !== "db") return;
+    const q = describeFilters(F);
+    if (q === "All tech jobs" || counted.current.has(q)) return;
+    const n = search.total;
+    const t = setTimeout(() => {
+      counted.current.add(q);
+      track("search", { q, n });
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [hydrated, search.loading, search.error, search.source, search.total, F]);
   const results = useMemo(() => {
     let r = search.jobs;
     if (profile && F.minMatch) r = r.filter((j) => (matchFor(j)?.score ?? 0) >= F.minMatch);

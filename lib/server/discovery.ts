@@ -519,11 +519,18 @@ export async function runVerifier(opts: {
     let i = 0;
     const worker = async () => {
       while (i < batch.length && Date.now() < deadline && !s.stopped) {
+        // Take the next board before any wait: another worker may take the last one meanwhile.
+        // (Before PR 24 the 429 pause came first, so a worker could wake up past the end of the
+        // batch and crash the whole run with "reading 'id' of undefined".)
         const c = batch[i++];
+        if (!c) break;
         if (paused.has(c.ats)) continue; // left as it is for the next run
+        // One bad board never stops the run: its error is recorded, and if even that fails, logged.
         await check(c).catch(async (e) => {
           s.errors++;
-          await sql`update board_candidates set status = 'error', attempts = attempts + 1, checked_at = now(), last_error = ${`internal: ${String(e?.message ?? e)}`.slice(0, 200)}, next_check_at = now() + interval '1 day' where id = ${c.id}`;
+          await sql`update board_candidates set status = 'error', attempts = attempts + 1, checked_at = now(), last_error = ${`internal: ${String(e?.message ?? e)}`.slice(0, 200)}, next_check_at = now() + interval '1 day' where id = ${c.id}`.catch(
+            (e2) => console.error(`verifier: could not record error for ${c.ats}/${c.board}: ${(e2 as Error).message}`),
+          );
         });
         await sleep(VERIFY_PAUSE_MS);
       }

@@ -274,7 +274,8 @@ export async function collectCompany(
         clearance_required: j.clearanceRequired,
         content_hash: j.contentHash,
       }));
-      // Insert new jobs; rewrite changed ones; re-open ones that came back. posted_at never moves.
+      // Insert new jobs; rewrite changed ones; re-open ones that came back. A rewrite takes the feed's
+      // posted_at again; the repost step below moves it back for genuine reposts.
       for (let i = 0; i < rows.length; i += 200) {
         const batch = rows.slice(i, i + 200);
         const out = await tx`
@@ -288,7 +289,7 @@ export async function collectCompany(
             description = excluded.description, apply_url = excluded.apply_url, posting_url = excluded.posting_url, dedupe_key = excluded.dedupe_key,
             visa_sponsorship = excluded.visa_sponsorship, employment_type = excluded.employment_type,
             clearance_required = excluded.clearance_required,
-            content_hash = excluded.content_hash, updated_at = now(), closed_at = null
+            content_hash = excluded.content_hash, updated_at = now(), closed_at = null, posted_at = excluded.posted_at
           where jobs.content_hash <> excluded.content_hash or jobs.closed_at is not null or ${refresh}
           returning (xmax = 0) as inserted`;
         for (const r of out) r.inserted ? res.new++ : res.updated++;
@@ -303,15 +304,20 @@ export async function collectCompany(
       returning id`;
     res.closed = closed.length;
 
-    // A role closed and posted again within KEEP_CLOSED_DAYS keeps its first posted date,
-    // so a repost doesn't jump to the top of "newest".
+    // A role taken down and put up again (old one closed within a day of the new one appearing)
+    // keeps its first posted date, so a repost doesn't jump to the top of "newest". Not for roles
+    // the company has open as several reqs at once: there a closed req is churn, not a repost.
     await tx`
       update jobs n set posted_at = o.first_posted
       from (
-        select dedupe_key, min(posted_at) as first_posted from jobs
-        where company_id = ${c.id} and closed_at is not null group by dedupe_key
+        select r.dedupe_key, min(r.posted_at) as first_posted from jobs r
+        where r.company_id = ${c.id} and r.closed_at is not null
+          and exists (select 1 from jobs s where s.company_id = r.company_id and s.dedupe_key = r.dedupe_key and s.id <> r.id
+            and s.first_seen_at between r.closed_at - interval '1 day' and r.closed_at + interval '1 day')
+        group by r.dedupe_key
       ) o
-      where n.company_id = ${c.id} and n.closed_at is null and n.dedupe_key = o.dedupe_key and n.posted_at > o.first_posted`;
+      where n.company_id = ${c.id} and n.closed_at is null and n.dedupe_key = o.dedupe_key and n.posted_at > o.first_posted
+        and not exists (select 1 from jobs d where d.company_id = n.company_id and d.dedupe_key = n.dedupe_key and d.closed_at is null and d.id <> n.id)`;
 
     // Reposts: among open jobs with the same title + location, keep the oldest.
     await tx`

@@ -125,10 +125,20 @@ function toJob(r: Row, now = Date.now()): Job {
   };
 }
 
+/**
+ * Times this role was taken down and put up again: closed rows with the same title + location
+ * that closed within a day of a same-key row first appearing. Roles a company has open as several
+ * reqs at once (Capital One, Perplexity) count as 0: req churn there is not a repost.
+ */
+const REPOSTS_SQL = `(case when exists (select 1 from jobs d where d.company_id = j.company_id and d.dedupe_key = j.dedupe_key and d.closed_at is null and d.id <> j.id) then 0
+  else (select count(*)::int from jobs r where r.company_id = j.company_id and r.dedupe_key = j.dedupe_key and r.closed_at is not null and r.id <> j.id
+    and exists (select 1 from jobs s where s.company_id = r.company_id and s.dedupe_key = r.dedupe_key and s.id <> r.id
+      and s.first_seen_at between r.closed_at - interval '1 day' and r.closed_at + interval '1 day')) end)`;
+
 const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
   c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at,
-  (select count(*)::int from jobs r where r.company_id = j.company_id and r.dedupe_key = j.dedupe_key and r.id <> j.id) as reposts`;
+  ${REPOSTS_SQL} as reposts`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };

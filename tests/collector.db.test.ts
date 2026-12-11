@@ -204,6 +204,10 @@ test("experience filter groups by minimum years; unstated jobs kept unless the t
   assert.equal((await search({ yoe: ["0-1", "2-4", "5-7", "8+"] })).total, 5);
   // A saved alert with junk in it is ignored rather than breaking the query.
   assert.equal((await search({ yoe: ["junk" as never] })).total, 5);
+  // "Quoted" text must be in the title as whole words.
+  assert.deepEqual((await search({ q: '"staff backend"' })).jobs.map((j) => j.title), ["Staff Backend Engineer"]);
+  assert.equal((await search({ q: '"backend engineer"' })).total, 5);
+  assert.equal((await search({ q: '"backend eng"' })).total, 0);
 });
 
 test("a repost keeps its first posted date; closed jobs are purged after 14 days", async () => {

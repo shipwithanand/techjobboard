@@ -95,8 +95,10 @@ export function matches(job: Job, f: Filters, hiddenCompanies: string[] = []): b
   if (f.noClearance && job.clearance) return false;
   if (!fitsYoe(job, f.yoe ?? [], f.yoeStated)) return false;
   if (f.q) {
+    const { phrases, words } = splitQuery(f.q);
+    if (!phrases.every((p) => titleHasPhrase(job.title, p))) return false;
     const hay = `${job.title} ${co.name} ${job.family} ${job.summary.join(" ")}`.toLowerCase();
-    if (!f.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
+    if (!words.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
   }
   return true;
 }
@@ -120,9 +122,33 @@ const FAMILY_WORDS: Record<string, string> = {
 const LEVEL_WORDS: Record<string, Level> = { intern: "Intern", internship: "Intern", "new grad": "New grad", junior: "New grad", mid: "Mid", senior: "Senior", staff: "Staff+" };
 const ALIASES: Record<string, string> = { golang: "go", k8s: "kubernetes", ts: "typescript", js: "node.js" };
 
-/** Turns a free-text query like "senior go backend remote 150k" into filters. */
+const QUOTED = /["“”]([^"“”]+)["“”]/g;
+
+/** Splits search text into "quoted phrases" (exact title match) and loose words. */
+export function splitQuery(q: string): { phrases: string[]; words: string } {
+  const phrases: string[] = [];
+  const words = q.replace(QUOTED, (_, p: string) => {
+    const t = p.trim().replace(/\s+/g, " ");
+    if (t) phrases.push(t);
+    return " ";
+  });
+  return { phrases, words: words.replace(/["“”]/g, " ").replace(/\s+/g, " ").trim() };
+}
+
+/** Regex for a phrase as whole words, for JS and Postgres (~*): "java" doesn't match "JavaScript". */
+export function titlePhraseRegex(phrase: string): string {
+  const esc = phrase.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+  return `(^|[^a-z0-9])${esc}($|[^a-z0-9])`;
+}
+
+export const titleHasPhrase = (title: string, phrase: string) => new RegExp(titlePhraseRegex(phrase)).test(title.toLowerCase());
+
+/** Turns a free-text query like "senior go backend remote 150k" into filters.
+ *  Text in quotes ("backend engineer") is kept as-is and matched against job titles only. */
 export function parseQuery(q: string): ParsedQuery {
-  const s = " " + q.toLowerCase().replace(/[,]/g, " ") + " ";
+  const { phrases, words } = splitQuery(q);
+  const quoted = phrases.map((p) => `"${p}"`).join(" ");
+  const s = " " + words.toLowerCase().replace(/[,]/g, " ") + " ";
   const has = (w: string) => s.includes(" " + w + " ");
   const r: ParsedQuery = { families: [], include: [], level: "", setting: "", minPay: 0, rest: "" };
   const used: string[] = [];
@@ -149,12 +175,13 @@ export function parseQuery(q: string): ParsedQuery {
     .split(/\s+/)
     .filter((w) => w && !["and", "or", "jobs", "job", "roles", "role", "engineer", "engineering", "developer", "in", "at", "/", "+"].includes(w))
     .join(" ");
+  if (quoted) r.rest = (quoted + " " + r.rest).trim();
   return r;
 }
 
 export function describeFilters(f: Filters): string {
   return (
-    [f.q ? `"${f.q}"` : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
+    [f.q ? (/["“”]/.test(f.q) ? f.q : `"${f.q}"`) : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
       f.visa === "yes" ? "Sponsors visas" : f.visa === "open" ? "Visa not ruled out" : "", ...f.types.map(typeLabel), f.noClearance ? "No clearance" : "",
       (f.yoe ?? []).length ? (f.yoe ?? []).map(yoeTag).join(" or ") + (f.yoeStated ? " (stated)" : "") : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
       .filter(Boolean)

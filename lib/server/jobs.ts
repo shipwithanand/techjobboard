@@ -1,6 +1,6 @@
 // Read side: what the site shows. Only open, verified, non-duplicate jobs.
 // Falls back to the sample data when DATABASE_URL is not set.
-import { emptyFilters, levelsForYoe, matches, YOE_BUCKETS } from "../filters";
+import { emptyFilters, levelsForYoe, matches, splitQuery, titlePhraseRegex, YOE_BUCKETS } from "../filters";
 import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
 import { SEED_COMPANIES, seedDomain } from "./companies";
@@ -137,8 +137,9 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
 
   // A query that is exactly a company name means "jobs at that company".
   let companyIds: number[] | null = null;
-  const q = f.q.trim();
-  if (q) {
+  // "Quoted text" must appear in the job title as whole words; the rest is full-text search.
+  const { phrases, words: q } = splitQuery(f.q.trim());
+  if (q && !phrases.length) {
     const hits = await sql<{ id: number }[]>`select id from companies where lower(name) = lower(${q}) or slug = lower(${q.replace(/\s+/g, "")})`;
     if (hits.length) companyIds = hits.map((h) => h.id);
   }
@@ -151,6 +152,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.postedWithinHours) conds.push(sql`j.posted_at > now() - ${f.postedWithinHours} * interval '1 hour'`);
   if (companyIds) conds.push(sql`j.company_id = any(${companyIds}::int[])`);
   else if (q) conds.push(sql`j.search @@ websearch_to_tsquery('english', ${q})`);
+  for (const p of phrases) conds.push(sql`j.title ~* ${titlePhraseRegex(p)}`);
   if (f.families.length) conds.push(sql`j.family = any(${f.families}::text[])`);
   if (f.level) conds.push(sql`j.level = ${f.level}`);
   if (f.setting) conds.push(sql`j.setting = ${f.setting}`);

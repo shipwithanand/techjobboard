@@ -117,7 +117,7 @@ export function SearchView() {
       <form className="pillbar" role="search" onSubmit={submit}>
         <div className="pf grow">
           <label htmlFor="qi">Role or skill</label>
-          <input id="qi" placeholder="e.g. senior go backend" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+          <input id="qi" placeholder={`e.g. senior go backend, or "data engineer" for that exact title`} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
         </div>
         <div className="pf">
           <label htmlFor="ws">Where</label>

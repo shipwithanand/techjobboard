@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<style>.e{fill:#1d1a2b}.o{stroke:#1d1a2b}@media (prefers-color-scheme:dark){.e{fill:#e8dfcf}.o{stroke:#e8dfcf}}</style>
+<rect class="e" x="5" y="8" width="56" height="54" rx="15"/>
+<rect class="o" x="3" y="2.5" width="56" height="54" rx="15" fill="#ffd43b" stroke-width="5"/>
+<path fill="#1d1a2b" transform="translate(20.18 45.43) scale(0.05191 -0.05191)" d="M310 -11Q235 -11 186.5 12.0Q138 35 114.0 81.5Q90 128 90 198V361H56Q24 361 6.5 378.0Q-11 395 -11 427Q-11 459 6.5 475.5Q24 492 56 492H90V554Q90 598 113.0 621.0Q136 644 179 644Q222 644 245.0 621.0Q268 598 268 554V492H350Q383 492 400.5 475.5Q418 459 418 427Q418 395 400.5 378.0Q383 361 350 361H268V204Q268 167 285.5 149.5Q303 132 341 132Q355 132 368.0 135.0Q381 138 392 138Q408 139 418.0 128.5Q428 118 428 81Q428 51 419.0 30.5Q410 10 387 1Q373 -4 349.0 -7.5Q325 -11 310 -11Z"/>
+</svg>

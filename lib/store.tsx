@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { authClient } from "./auth-client";
 import { emptyFilters, parseQuery } from "./filters";
 import { FEATURES } from "./features";
@@ -85,7 +86,7 @@ interface Store extends Omit<Persisted, "syncedUser" | "pendingAlert"> {
   setAlertFrequency: (id: string, freq: AlertFrequency) => void;
   deleteAlert: (id: string) => void;
   toast: string;
-  showToast: (t: string) => void;
+  showToast: (t: string, ms?: number) => void;
 }
 
 export type SortKey = "new" | "pay" | "match";
@@ -93,6 +94,7 @@ export type SortKey = "new" | "pay" | "match";
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [data, setData] = useState<Persisted>(seed);
   const session = authClient.useSession();
   const sessionUser = session.data?.user;
@@ -251,6 +253,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setFilters((f) => ({ ...f, minMatch: 0 }));
       setSort((s) => (s === "match" ? null : s));
       showToast("Signed out");
+      // Account pages (tracker, alerts) make no sense signed out, so go home.
+      router.push("/");
     },
     toggleSave: (id) => {
       const wasSaved = !!data.saved[id];

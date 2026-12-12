@@ -15,6 +15,7 @@ import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
 import { JobRow } from "./JobRow";
 import { AlertGate } from "./AlertGate";
+import { EmailAlertBox, EmailAlertModal } from "./EmailAlertBox";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
 
@@ -88,6 +89,16 @@ export function SearchView() {
   }, [search.jobs, profile, F.minMatch, sort, matchFor]);
   const total = profile && F.minMatch ? results.length : search.total;
   const companyCount = search.companies;
+  // MOCKUP switches: ?mock=strip|card&sent=1
+  const [mock, setMock] = useState<{ v: "strip" | "card" | "modal" | ""; sent: string }>({ v: "", sent: "" });
+  useEffect(() => {
+    const p = new URLSearchParams(location.search);
+    const v = p.get("mock");
+    setMock({ v: v === "strip" || v === "card" || v === "modal" ? v : "", sent: p.get("sent") ? "dana@gmail.com" : "" });
+  }, []);
+  const newThisWeek = search.jobs.filter((j) => j.postedHoursAgo <= 168).length;
+  const showBox = mock.v && mock.v !== "modal" && !user;
+  const box = (v: "strip" | "card") => <EmailAlertBox key="ea" variant={v} searchName={describeFilters(F)} newThisWeek={newThisWeek} sentTo={mock.sent || undefined} />;
   // Highest matches among loaded jobs, shown above the list.
   const topMatches = useMemo(() => {
     if (!profile) return [];
@@ -232,6 +243,8 @@ export function SearchView() {
         )}
       </div>
 
+      {showBox && mock.v === "strip" && box("strip")}
+
       {topMatches.length > 0 && sort !== "match" && (
         <section className="top-matches" aria-label="Top matches for you">
           <div className="tm-head">
@@ -281,7 +294,10 @@ export function SearchView() {
               {results.map((j) => <JobRow key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)}
             </ul>
           ) : (
-            results.map((j) => <JobCard key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)
+            results.flatMap((j, i) => {
+              const c = <JobCard key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />;
+              return showBox && mock.v === "card" && i === 2 ? [c, box("card")] : [c];
+            })
           )
         ) : search.error ? (
           <div className="empty">
@@ -314,6 +330,7 @@ export function SearchView() {
       </p>
 
       <AlertGate pending={gate} onClose={closeGate} />
+      <EmailAlertModal open={mock.v === "modal"} onClose={() => setMock({ v: "", sent: "" })} searchName={describeFilters(F)} newThisWeek={newThisWeek} sentTo={mock.sent || undefined} />
 
       <Sheet open={!!open} onClose={close} label={open?.kind === "filters" ? "More filters" : open ? `Job at ${open.job.company.name}` : "Details"}>
         {open?.kind === "job" && <JobDetail job={open.job} onClose={close} />}

@@ -12,7 +12,7 @@ import { recruiteeName } from "./ats/recruitee";
 import { listRipplingPostings, ripplingName } from "./ats/rippling";
 import { workableName } from "./ats/workable";
 import { listWorkdayPostings, parseWorkdayBoard } from "./ats/workday";
-import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles } from "./collector";
+import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles, notAnEmployer } from "./collector";
 import { db } from "./db";
 import { normalize } from "./normalize";
 
@@ -546,7 +546,9 @@ export async function runVerifier(opts: {
     where ats in ${sql(ATS_NAMES)}
       and not (ats = any(${[...paused]}::text[]))
       and (status = 'new' or (status in ('few_jobs', 'dead', 'error', 'blocked') and next_check_at <= now()))
-    order by (status = 'new') desc, first_seen_at, id
+    -- New boards first; within them, take turns between hiring systems so every lane keeps
+    -- working (a new source's boards don't wait behind thousands from an older one).
+    order by (status = 'new') desc, row_number() over (partition by ats, (status = 'new') order by first_seen_at, id), id
     limit ${n}`;
 
   const check = async (c: CandidateRow) => {
@@ -619,6 +621,15 @@ export async function runVerifier(opts: {
     // Greenhouse names come from one more call to the same API: wait for its turn.
     if (c.ats === "greenhouse" && !c.name?.trim()) await takeTurn("greenhouse");
     const name = await companyName(c);
+    const notEmployer = notAnEmployer(c.board, name);
+    if (notEmployer) {
+      s.dead++;
+      await sql`
+        update board_candidates set status = 'dead', feed_jobs = ${feed}, tech_jobs = ${tech}, checked_at = now(),
+          last_error = ${notEmployer}, next_check_at = null
+        where id = ${c.id}`;
+      return;
+    }
     const slug = await uniqueSlug(sql, name, c.ats);
     const [co] = await sql`
       insert into companies (slug, name, ats, board, color, source, strict_titles, next_check_at)

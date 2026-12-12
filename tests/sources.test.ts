@@ -180,3 +180,18 @@ test("BambooHR board names and jobs", () => {
   assert.equal(p.workplace, "Hybrid");
   assert.equal(p.postingUrl, "https://acme.bamboohr.com/careers/105");
 });
+
+import { notAnEmployer } from "../lib/server/collector";
+
+test("boards that are not one employer hiring", () => {
+  assert.match(notAnEmployer("prolificacademic", "Prolific Academic Ltd")!, /gig/);
+  assert.match(notAnEmployer("signalfire", "SignalFire")!, /portfolio/);
+  assert.match(notAnEmployer("pear-vc", "Pear VC")!, /portfolio/);
+  assert.match(notAnEmployer("acme-ventures", "Acme Ventures")!, /investor/);
+  assert.match(notAnEmployer("gitlabprospects", "GitLab Prospects")!, /second board/);
+  assert.match(notAnEmployer("idmeuniversityrecruiting", "IDMe University Recruiting")!, /second board/);
+  assert.match(notAnEmployer("designworkstalent", "Designworkstalent")!, /staffing/);
+  for (const [b, n] of [["akunacapital", "Akuna Capital"], ["waabi", "Waabi"], ["vatic-labs", "Vatic Labs"], ["livekit", "LiveKit"], ["prolificdynamics", "Prolific Dynamics"]]) {
+    assert.equal(notAnEmployer(b, n), null, n);
+  }
+});

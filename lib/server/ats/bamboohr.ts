@@ -65,7 +65,7 @@ export function bamboohrLocation(j: Pick<BhListItem, "location" | "atsLocation" 
   const country = (j.atsLocation?.country || "").trim();
   const remote = j.locationType === "1" || j.isRemote === true || /^remote$/i.test(city);
   const stateUs = !!state && (US_STATES.test(state) || STATE_NAMES.test(state));
-  const us = country ? /^(united states|usa|us)$/i.test(country) : stateUs ? true : null;
+  const us = country ? /^(united states|usa|us)$/i.test(country) : state ? stateUs : null;
   const parts = [/^remote$/i.test(city) ? "" : city, state, us ? "USA" : country].filter(Boolean);
   const place = parts.join(", ");
   return { text: remote ? (place ? `Remote - ${place}` : "Remote") : place, us, remote };

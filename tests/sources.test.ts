@@ -128,3 +128,55 @@ test("Amazon jobs", () => {
   assert.equal(r.remote, true);
   assert.deepEqual(amazonLocations({ ...AMZN, locations: [] }).locations, ["East Palo Alto, CA, USA"]);
 });
+
+import { mapOracle, oracleJobUrl, parseOracleBoard } from "../lib/server/ats/oracle";
+import { bamboohrLocation, mapBamboohr } from "../lib/server/ats/bamboohr";
+
+test("Oracle board names", () => {
+  assert.deepEqual(boardFromUrl("https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/job/353365"), { ats: "oracle", board: "eeho.fa.us2.oraclecloud.com|CX_45001" });
+  assert.deepEqual(boardFromUrl("https://ebuu.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/requisitions"), { ats: "oracle", board: "ebuu.fa.ap1.oraclecloud.com|CX" });
+  assert.equal(boardFromUrl("https://eeho.fa.us2.oraclecloud.com/fscmUI/faces/FuseWelcome"), null);
+  assert.equal(parseOracleBoard("evil.com|CX"), null);
+  assert.deepEqual(parseOracleBoard("eeho.fa.us2.oraclecloud.com|CX_45001"), { host: "eeho.fa.us2.oraclecloud.com", site: "CX_45001" });
+});
+
+test("Oracle jobs", () => {
+  const b = parseOracleBoard("eeho.fa.us2.oraclecloud.com|CX_45001")!;
+  const item = {
+    Id: "353768",
+    Title: " Platform Software Engineer ",
+    PostedDate: "2026-12-12",
+    PrimaryLocation: "Santa Clara, CA, United States",
+    PrimaryLocationCountry: "US",
+    WorkplaceTypeCode: "ORA_HYBRID",
+    secondaryLocations: [{ Name: "Austin, TX, United States", CountryCode: "US" }],
+  };
+  const listOnly = mapOracle(b, item, null);
+  assert.equal(listOnly.title, "Platform Software Engineer");
+  assert.equal(listOnly.html, "");
+  assert.equal(listOnly.workplace, "Hybrid");
+  assert.deepEqual(listOnly.locations, ["Santa Clara, CA, United States", "Austin, TX, United States"]);
+  assert.equal(listOnly.applyUrl, oracleJobUrl(b, "353768"));
+  const full = mapOracle(b, item, { ...item, ExternalDescriptionStr: "<p>Build things</p>", ExternalQualificationsStr: "<ul><li>Go</li></ul>", JobFamily: "Software Engineering" });
+  assert.match(full.html, /Build things[\s\S]*Qualifications[\s\S]*Go/);
+  assert.equal(full.department, "Software Engineering");
+});
+
+test("BambooHR locations", () => {
+  assert.deepEqual(bamboohrLocation({ location: { city: "Austin", state: "Texas" }, atsLocation: { country: null, state: null, city: null }, locationType: "0", isRemote: null }), { text: "Austin, Texas, USA", us: true, remote: false });
+  assert.equal(bamboohrLocation({ location: { city: "Warrington", state: "Cheshire" }, atsLocation: { country: null, state: null, city: null }, locationType: "0", isRemote: null }).us, false);
+  assert.deepEqual(bamboohrLocation({ location: { city: null, state: null }, atsLocation: { country: "United States", state: null, city: null }, locationType: "1", isRemote: null }), { text: "Remote - USA", us: true, remote: true });
+  assert.equal(bamboohrLocation({ location: { city: "REMOTE", state: "Pennsylvania" }, atsLocation: null, locationType: "0", isRemote: null }).remote, true);
+  assert.equal(bamboohrLocation({ location: { city: null, state: null }, atsLocation: null, locationType: "0", isRemote: null }).us, null);
+});
+
+test("BambooHR board names and jobs", () => {
+  assert.deepEqual(boardFromUrl("https://acme.bamboohr.com/careers/105"), { ats: "bamboohr", board: "acme" });
+  assert.deepEqual(boardFromUrl("https://acme.bamboohr.com/jobs/"), { ats: "bamboohr", board: "acme" });
+  assert.equal(boardFromUrl("https://www.bamboohr.com/careers"), null);
+  const p = mapBamboohr("acme", { id: "105", jobOpeningName: "Backend Engineer", departmentLabel: "Engineering", employmentStatusLabel: "Full-Time", location: { city: "Denver", state: "CO" }, atsLocation: null, locationType: "2", isRemote: null }, null);
+  assert.equal(p.atsJobId, "105");
+  assert.deepEqual(p.locations, ["Denver, CO, USA"]);
+  assert.equal(p.workplace, "Hybrid");
+  assert.equal(p.postingUrl, "https://acme.bamboohr.com/careers/105");
+});

@@ -177,7 +177,7 @@ export async function fetchOracle(board: string, ctx: FetchContext = {}): Promis
 
 const UNSEEN: Posting = { atsJobId: "", title: "", html: "", locations: [], department: null, workplace: null, postedAt: null, applyUrl: "", postingUrl: "", pay: null, employmentType: null };
 
-const GENERIC_TITLE = /^(careers?|jobs?|candidate experience|job search|search jobs|home|oracle)$/i;
+const GENERIC_TITLE = /^(careers?|jobs?|candidate experience( site)?|job search|search jobs|home|oracle)$/i;
 
 /** The employer's name from the career site's page title, when it has one. */
 export async function oracleName(board: string): Promise<string | null> {

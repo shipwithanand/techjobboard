@@ -447,6 +447,12 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
   return c.name?.trim() || titleCase(c.ats === "icims" ? (c.board.split("-").pop() ?? c.board) : c.board);
 }
 
+/** The employer's own domain when the board name carries it (Eightfold: "{host}|{domain}"). */
+export function boardDomain(ats: AtsName, board: string): string | null {
+  if (ats === "eightfold") return board.split("|")[1]?.toLowerCase() || null;
+  return null;
+}
+
 async function uniqueSlug(sql: postgres.Sql, name: string, ats: string): Promise<string> {
   const base = slugify(name);
   for (const s of [base, `${base}-${ats}`, `${base}-2`, `${base}-3`, `${base}-${Date.now().toString(36)}`]) {
@@ -572,6 +578,21 @@ export async function runVerifier(opts: {
       // Over the size cap: leave it as 'new' for a later run.
       s.stopped = `database is ${s.dbMb} MB (cap ${MAX_DB_MB} MB): not promoting`;
       return;
+    }
+    // Big employers move between hiring systems and leave both online (Micron: Workday and
+    // Eightfold). When the board names the employer's domain, skip it if that company is listed.
+    const ownDomain = boardDomain(c.ats, c.board);
+    if (ownDomain) {
+      const stem = ownDomain.split(".").slice(-2)[0];
+      const [dup] = await sql`select slug from companies where active and (domain = ${ownDomain} or slug = ${stem}) limit 1`;
+      if (dup) {
+        s.dead++;
+        await sql`
+          update board_candidates set status = 'dead', feed_jobs = ${feed}, tech_jobs = ${tech}, checked_at = now(),
+            last_error = ${`same employer as ${dup.slug}`}, next_check_at = null
+          where id = ${c.id}`;
+        return;
+      }
     }
     // Greenhouse names come from one more call to the same API: wait for its turn.
     if (c.ats === "greenhouse" && !c.name?.trim()) await takeTurn("greenhouse");

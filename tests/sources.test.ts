@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { amazonLocations, mapAmazon, type AmazonJob } from "../lib/server/ats/amazon";
 import { efLocation, eightfoldName, mapEightfold, parseEightfoldBoard } from "../lib/server/ats/eightfold";
 import { parseRobotsRules, robotsAllowsPath } from "../lib/server/ats/robots";
-import { boardFromUrl } from "../lib/server/discovery";
+import { boardDomain, boardFromUrl } from "../lib/server/discovery";
 import { normalize } from "../lib/server/normalize";
 
 test("robots.txt with Allow lines: longest rule wins", () => {
@@ -43,6 +43,8 @@ test("Eightfold board names", () => {
   assert.equal(boardFromUrl("https://app.eightfold.ai/careers?domain=x.com"), null);
   assert.equal(boardFromUrl("https://acme.eightfold.ai/careers?domain=eightfold.ai"), null);
   assert.equal(eightfoldName("ralliant.eightfold.ai|ralliant.com"), "Ralliant");
+  assert.equal(boardDomain("eightfold", "micron.eightfold.ai|micron.com"), "micron.com");
+  assert.equal(boardDomain("greenhouse", "stripe"), null);
 });
 
 test("Eightfold positions", () => {

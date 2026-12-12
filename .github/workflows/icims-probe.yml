@@ -1,0 +1,22 @@
+# Temporary one-off check: can GitHub Actions read public iCIMS career pages? (delete after)
+name: iCIMS probe
+on:
+  push:
+    branches: [claude/project-thread-wprir9]
+    paths: [.github/workflows/icims-probe.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="TechJobBoardBot/1.0 (+https://techjobboard.dev)"
+          for h in careers-australia-atlassian careers-asurion careers-application-racker careers-axway; do
+            for p in robots.txt sitemap.xml "jobs/search?ss=1&in_iframe=1"; do
+              code=$(curl -s -A "$UA" -o /tmp/o -w "%{http_code} %{size_download}B %{time_total}s" "https://$h.icims.com/$p")
+              echo "$h /$p -> $code"
+              sleep 2
+            done
+          done
+          J=$(curl -s -A "$UA" https://careers-asurion.icims.com/sitemap.xml | grep -o '<loc>[^<]*/job</loc>' | head -3 | sed 's/<[^>]*>//g')
+          for u in $J; do curl -s -A "$UA" -o /tmp/j -w "$u?in_iframe=1 -> %{http_code} " "$u?in_iframe=1"; grep -c 'application/ld+json' /tmp/j; sleep 2; done
+          echo "sitemap job count asurion: $(curl -s -A "$UA" https://careers-asurion.icims.com/sitemap.xml | grep -c '/job</loc>')"

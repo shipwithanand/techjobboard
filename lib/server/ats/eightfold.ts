@@ -174,7 +174,7 @@ export async function listEightfold(board: string, usOnly = US_ONLY): Promise<{ 
       if (page.length < PAGE || start + PAGE >= n) break;
     }
     count += n;
-    if (start + PAGE < n) truncated = true;
+    if (start + PAGE < n || (items.length >= MAX_LIST && !n)) truncated = true;
   }
   // Eightfold adds remote jobs from anywhere to a location search: keep the US ones.
   const seen = new Set<string>();

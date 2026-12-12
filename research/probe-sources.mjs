@@ -20,7 +20,7 @@ async function get(url, opts = {}) {
 
 async function cc(crawl, params) {
   const qs = new URLSearchParams(params).toString();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 3; i++) {
     const r = await get(`https://index.commoncrawl.org/${crawl}-index?${qs}`, { timeout: 90000 });
     if (r.status === 200 || r.status === 404) return r;
     await sleep(8000 * 2 ** i);
@@ -40,7 +40,7 @@ const SOURCES = [
   ["oracle-orc", "*.oraclecloud.com", "~url:.*CandidateExperience.*", (u) => { const m = u.match(/\/\/([^\/]+oraclecloud\.com)\/.*?\/sites\/([^\/?#]+)/i); return m ? `${m[1]}|${m[2]}` : null; },
     (t) => { const [h, s] = t.split("|"); return `https://${h}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList&finder=findReqs;siteNumber=${s},limit=5`; }],
   ["taleo", "*.taleo.net", "~url:.*careersection.*", (u) => u.match(/\/\/([a-z0-9-]+)\.taleo\.net/i)?.[1], null],
-  ["successfactors", "*.successfactors.com", "~url:.*career.*company=.*", (u) => u.match(/company=([^&#]+)/i)?.[1]?.toLowerCase(), null],
+  ["successfactors", "*.successfactors.com", null, (u) => u.match(/company=([^&#]+)/i)?.[1]?.toLowerCase(), null],
   ["ukg-ultipro", "recruiting.ultipro.com/*", null, (u) => u.match(/ultipro\.com\/([^\/?#]+)/i)?.[1]?.toUpperCase(), null],
   ["ukg-ultipro2", "recruiting2.ultipro.com/*", null, (u) => u.match(/ultipro\.com\/([^\/?#]+)/i)?.[1]?.toUpperCase(), null],
   ["paylocity", "recruiting.paylocity.com/*", null, (u) => u.match(/jobs\/(?:all|details)\/([0-9a-f-]{6,})/i)?.[1], null],

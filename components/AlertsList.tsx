@@ -40,7 +40,7 @@ export function AlertsList() {
         <div className="locked">
           <div className="modal-ic" aria-hidden="true">🔔</div>
           <div>
-            <b style={{ fontSize: "1.125rem" }}>No alerts in this browser yet</b>
+            <b style={{ fontSize: "1.125rem" }}>No alerts yet</b>
             <p className="c">
               Search for jobs, then tap &quot;Save as alert&quot;. All we need is your email, no account or password.
               We&apos;ll tell you when new jobs match: instantly, once a day, or once a week.
@@ -88,7 +88,7 @@ export function AlertsList() {
 
       {guestShown.length > 0 && (
         <>
-          {user && <h2 style={{ fontSize: "1.25rem" }}>Also made in this browser</h2>}
+          {user && <h2 style={{ fontSize: "1.25rem" }}>More alerts</h2>}
           {guestShown.map((a) => (
             <div className={`al ${a.status === "on" ? "" : "off"}`} key={a.id}>
               <div>

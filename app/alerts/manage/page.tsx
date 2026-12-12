@@ -21,7 +21,7 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
       <section className="view">
         <div className="ok-box">
           <h1>This link doesn&apos;t work</h1>
-          <p className="c">It may be cut off. Open &quot;Manage alerts&quot; from your latest alert email, or see the alerts made in this browser.</p>
+          <p className="c">It may be cut off. Open &quot;Manage alerts&quot; from your latest alert email.</p>
           <div className="modal-acts left"><Link href="/alerts" className="btn p">Go to Alerts</Link></div>
         </div>
       </section>

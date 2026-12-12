@@ -34,7 +34,7 @@ export function AlertsList() {
   return (
     <section className="view">
       <h2>Alerts</h2>
-      <p className="sub">{user ? "Alerts are saved to your account." : "No account needed: each alert emails the address you gave."} We email you when new jobs match: instant alerts within about 2 hours of a job going live, daily digests around 7:30 AM Eastern, weekly ones on Monday mornings. Every alert you have goes into one email.</p>
+      <p className="sub">We email you new jobs that match. Instant, daily, or weekly.</p>
 
       {hydrated && authReady && !user && guest.loaded && guest.list.length === 0 && (
         <div className="locked">
@@ -89,7 +89,6 @@ export function AlertsList() {
       {guestShown.length > 0 && (
         <>
           {user && <h2 style={{ fontSize: "1.25rem" }}>Also made in this browser</h2>}
-          {!user && <p className="c" style={{ margin: "0 0 0.875rem" }}>Alerts made in this browser. Each one emails the address shown.</p>}
           {guestShown.map((a) => (
             <div className={`al ${a.status === "on" ? "" : "off"}`} key={a.id}>
               <div>

@@ -232,6 +232,7 @@ export const SEED_COMPANIES: SeedCompany[] = [
   { slug: "amazon", name: "Amazon", ats: "amazon", board: "amazon", stage: "Public", industry: "Cloud & e-commerce" },
   // Eightfold: board is "{host}|{employer domain}".
   { slug: "microsoft", name: "Microsoft", ats: "eightfold", board: "apply.careers.microsoft.com|microsoft.com", stage: "Public", industry: "Cloud & software" },
+  { slug: "oracle", name: "Oracle", ats: "oracle", board: "eeho.fa.us2.oraclecloud.com|CX_45001", stage: "Public", industry: "Cloud & software" },
 ];
 
 /**

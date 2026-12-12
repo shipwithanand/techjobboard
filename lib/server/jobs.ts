@@ -25,7 +25,7 @@ export interface SearchResult {
   source: "db" | "sample";
 }
 
-const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable", smartrecruiters: "SmartRecruiters", workday: "Workday", gem: "Gem", rippling: "Rippling", recruitee: "Recruitee", icims: "iCIMS", eightfold: "Eightfold", amazon: "Amazon" };
+const ATS_LABEL: Record<string, Ats> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable", smartrecruiters: "SmartRecruiters", workday: "Workday", gem: "Gem", rippling: "Rippling", recruitee: "Recruitee", icims: "iCIMS", eightfold: "Eightfold", amazon: "Amazon", oracle: "Oracle", bamboohr: "BambooHR" };
 const H = 3_600_000;
 const SEED_SLUGS = new Set(SEED_COMPANIES.map((c) => c.slug));
 

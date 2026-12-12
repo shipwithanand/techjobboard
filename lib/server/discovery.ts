@@ -4,7 +4,9 @@
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
 import { getJson } from "./ats/types";
+import { listBamboohrPostings } from "./ats/bamboohr";
 import { eightfoldName, listEightfoldPostings } from "./ats/eightfold";
+import { listOraclePostings, oracleName } from "./ats/oracle";
 import { icimsName, listIcimsPostings } from "./ats/icims";
 import { recruiteeName } from "./ats/recruitee";
 import { listRipplingPostings, ripplingName } from "./ats/rippling";
@@ -20,9 +22,9 @@ export interface Candidate {
   name?: string | null;
 }
 
-const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday", "gem", "rippling", "recruitee", "icims", "eightfold"];
+const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday", "gem", "rippling", "recruitee", "icims", "eightfold", "oracle", "bamboohr"];
 // Boards whose names are case-sensitive in their API; the rest are stored lowercase.
-const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters", "workday", "rippling"]);
+const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters", "workday", "rippling", "oracle"]);
 const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,6 +42,8 @@ const BOARD_RX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const RECRUITEE_HOSTS = new Set(["www", "app", "api", "blog", "support", "help", "careers", "status", "docs", "cdn", "assets", "static", "partners", "developers", "auth", "login"]);
 // {x}.icims.com hosts that are iCIMS's own sites, not employer portals.
 const ICIMS_HOSTS = new Set(["developer-community", "careers-icims", "cdn-icims", "login-icims"]);
+// {x}.bamboohr.com hosts that are BambooHR's own, not employer career sites.
+const BAMBOOHR_HOSTS = new Set(["www", "app", "api", "help", "support", "status", "partners", "marketplace", "documentation", "login", "secure", "careers", "jobs", "static", "cdn"]);
 // {x}.eightfold.ai hosts that are Eightfold's own sites, not employer career sites.
 const EIGHTFOLD_HOSTS = new Set(["www", "app", "api", "app-wu", "app-eu", "demo", "static", "docs", "help", "support", "status", "careers", "eightfold", "login"]);
 // Paths on ats.rippling.com and jobs.gem.com that are not boards.
@@ -83,6 +87,18 @@ export function boardFromUrl(raw: string): Candidate | null {
     const domain = (u.searchParams.get("domain") ?? "").toLowerCase().trim();
     if (EIGHTFOLD_HOSTS.has(ef[1]) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || domain.endsWith("eightfold.ai")) return null;
     return { ats: "eightfold", board: `${host}|${domain}` };
+  }
+  // Oracle Recruiting Cloud: {pod}.fa.{dc}.oraclecloud.com/hcmUI/CandidateExperience/{lang}/sites/{site}/...
+  if (/^[a-z0-9-]+\.fa(\.[a-z0-9-]+)?\.oraclecloud\.com$/.test(host)) {
+    const i = segs.findIndex((s) => s.toLowerCase() === "sites");
+    const site = i > 0 && segs[0]?.toLowerCase() === "hcmui" ? segs[i + 1] : undefined;
+    return site && /^[A-Za-z0-9_-]{1,40}$/.test(site) ? { ats: "oracle", board: `${host}|${site}` } : null;
+  }
+  // BambooHR: {company}.bamboohr.com/careers... (or /jobs/ on old sites) -> "{company}".
+  if (host.endsWith(".bamboohr.com") && host.split(".").length === 3) {
+    const sub = host.slice(0, -".bamboohr.com".length);
+    const page = segs[0]?.toLowerCase();
+    return !BAMBOOHR_HOSTS.has(sub) && (page === "careers" || page === "jobs") ? { ats: "bamboohr", board: sub } : null;
   }
   if (host === "boards.greenhouse.io" || host === "job-boards.greenhouse.io" || host === "boards.eu.greenhouse.io" || host === "job-boards.eu.greenhouse.io") {
     ats = "greenhouse";
@@ -129,7 +145,7 @@ export function boardFromUrl(raw: string): Candidate | null {
  * Common Crawl's URL index (free, monthly): every crawled page on the ATS hosts.
  * https://index.commoncrawl.org — one request at a time, with pauses, as they ask.
  */
-const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*", "*.myworkdayjobs.com", "jobs.gem.com/*", "ats.rippling.com/*", "*.recruitee.com", "*.icims.com", "*.eightfold.ai"];
+const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*", "*.myworkdayjobs.com", "jobs.gem.com/*", "ats.rippling.com/*", "*.recruitee.com", "*.icims.com", "*.eightfold.ai", "*.oraclecloud.com", "*.bamboohr.com"];
 
 /** Index pages read between two saves of the boards found so far. */
 const FLUSH_EVERY_PAGES = Number(process.env.CC_FLUSH_EVERY_PAGES ?? 5);
@@ -368,6 +384,8 @@ const ATS_GAP_MS: Partial<Record<AtsName, number>> = {
   rippling: Number(process.env.VERIFY_RIPPLING_GAP_MS ?? 1000),
   icims: Number(process.env.VERIFY_ICIMS_GAP_MS ?? 1000),
   eightfold: Number(process.env.VERIFY_EIGHTFOLD_GAP_MS ?? 1000),
+  oracle: Number(process.env.VERIFY_ORACLE_GAP_MS ?? 1000),
+  bamboohr: Number(process.env.VERIFY_BAMBOOHR_GAP_MS ?? 500),
 };
 /** After a 429 an ATS waits 1, 2, 4 ... minutes; after this many 429s in a row it is left for the next run. */
 const MAX_RATE_LIMITS = Number(process.env.VERIFY_MAX_429 ?? 4);
@@ -435,6 +453,10 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
     const n = await icimsName(c.board).catch(() => null);
     if (n) return n;
   }
+  if (!c.name?.trim() && c.ats === "oracle") {
+    const n = await oracleName(c.board).catch(() => null);
+    if (n) return n;
+  }
   if (!c.name?.trim() && c.ats === "eightfold") {
     const n = eightfoldName(c.board);
     if (n) return n;
@@ -445,6 +467,12 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
   }
   // iCIMS: "careers-australia-atlassian" -> the customer, "Atlassian".
   return c.name?.trim() || titleCase(c.ats === "icims" ? (c.board.split("-").pop() ?? c.board) : c.board);
+}
+
+/** The employer's own domain when the board name carries it (Eightfold: "{host}|{domain}"). */
+export function boardDomain(ats: AtsName, board: string): string | null {
+  if (ats === "eightfold") return board.split("|")[1]?.toLowerCase() || null;
+  return null;
 }
 
 async function uniqueSlug(sql: postgres.Sql, name: string, ats: string): Promise<string> {
@@ -486,10 +514,10 @@ export async function runVerifier(opts: {
   const t0 = Date.now();
   await ensureSetup(sql);
   const s: VerifySummary = { checked: 0, promoted: [], fewJobs: 0, dead: 0, errors: 0, remaining: 0, dbMb: await dbSizeMb(sql), ms: 0 };
-  // Workday, Rippling, iCIMS and Eightfold read one page per description, so boards are judged from the list alone.
+  // Workday, Rippling, iCIMS, Eightfold, Oracle and BambooHR read one page per description, so boards are judged from the list alone.
   const fetchBoard =
     opts.fetcher ??
-    ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : ats === "icims" ? listIcimsPostings(board) : ats === "eightfold" ? listEightfoldPostings(board) : FETCHERS[ats](board)));
+    ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : ats === "icims" ? listIcimsPostings(board) : ats === "eightfold" ? listEightfoldPostings(board) : ats === "oracle" ? listOraclePostings(board) : ats === "bamboohr" ? listBamboohrPostings(board) : FETCHERS[ats](board)));
   const deadline = t0 + opts.budgetMs - 30_000;
   let budgetLeft = opts.limit ?? 3000;
 
@@ -573,6 +601,21 @@ export async function runVerifier(opts: {
       s.stopped = `database is ${s.dbMb} MB (cap ${MAX_DB_MB} MB): not promoting`;
       return;
     }
+    // Big employers move between hiring systems and leave both online (Micron: Workday and
+    // Eightfold). When the board names the employer's domain, skip it if that company is listed.
+    const ownDomain = boardDomain(c.ats, c.board);
+    if (ownDomain) {
+      const stem = ownDomain.split(".").slice(-2)[0];
+      const [dup] = await sql`select slug from companies where active and (domain = ${ownDomain} or slug = ${stem}) limit 1`;
+      if (dup) {
+        s.dead++;
+        await sql`
+          update board_candidates set status = 'dead', feed_jobs = ${feed}, tech_jobs = ${tech}, checked_at = now(),
+            last_error = ${`same employer as ${dup.slug}`}, next_check_at = null
+          where id = ${c.id}`;
+        return;
+      }
+    }
     // Greenhouse names come from one more call to the same API: wait for its turn.
     if (c.ats === "greenhouse" && !c.name?.trim()) await takeTurn("greenhouse");
     const name = await companyName(c);
@@ -590,8 +633,8 @@ export async function runVerifier(opts: {
     if (!co) return; // already a company
     s.promoted.push(co.slug as string);
     // First collection with the postings we already have: the company is live now, not in 2 hours.
-    // (Workday, Rippling, iCIMS and Eightfold postings here have no descriptions yet: collect them for real.)
-    const listOnly = c.ats === "workday" || c.ats === "rippling" || c.ats === "icims" || c.ats === "eightfold";
+    // (Workday, Rippling, iCIMS, Eightfold, Oracle and BambooHR postings here have no descriptions yet: collect them for real.)
+    const listOnly = ["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr"].includes(c.ats);
     await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, listOnly ? undefined : async () => postings);
   };
 

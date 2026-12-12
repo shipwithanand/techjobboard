@@ -224,23 +224,27 @@ export async function getJobsByIds(ids: number[]): Promise<Job[]> {
 
 export interface Stats {
   openJobs: number;
+  /** Open jobs posted in the last 24 hours (same rule as the "Posted today" search chip). */
+  newToday: number;
   companies: number;
   lastRunAt: string | null;
   source: "db" | "sample";
 }
 
 export async function getStats(): Promise<Stats> {
-  if (!hasDb()) return { openJobs: SAMPLE.length, companies: new Set(SAMPLE.map((j) => j.companyId)).size, lastRunAt: null, source: "sample" };
+  if (!hasDb()) return { openJobs: SAMPLE.length, newToday: SAMPLE.filter((j) => !j.closed && j.postedHoursAgo <= 24).length, companies: new Set(SAMPLE.map((j) => j.companyId)).size, lastRunAt: null, source: "sample" };
   const sql = await readyDb();
   try {
-    const [s] = await sql<{ open_jobs: number; companies: number; last_run: Date | null }[]>`
+    const [s] = await sql<{ open_jobs: number; new_today: number; companies: number; last_run: Date | null }[]>`
       select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active) as open_jobs,
+             (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active
+                and j.posted_at > now() - interval '24 hours') as new_today,
              (select count(*)::int from companies where active and open_jobs > 0) as companies,
              (select max(finished_at) from collect_runs) as last_run`;
-    return { openJobs: s.open_jobs, companies: s.companies, lastRunAt: s.last_run?.toISOString() ?? null, source: "db" };
+    return { openJobs: s.open_jobs, newToday: s.new_today, companies: s.companies, lastRunAt: s.last_run?.toISOString() ?? null, source: "db" };
   } catch (e) {
     // Tables don't exist until the first collector run.
-    if ((e as { code?: string }).code === "42P01") return { openJobs: 0, companies: 0, lastRunAt: null, source: "db" };
+    if ((e as { code?: string }).code === "42P01") return { openJobs: 0, newToday: 0, companies: 0, lastRunAt: null, source: "db" };
     throw e;
   }
 }

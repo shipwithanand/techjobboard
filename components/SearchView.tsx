@@ -14,8 +14,7 @@ import { FiltersPanel } from "./FiltersPanel";
 import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
 import { JobRow } from "./JobRow";
-import { AlertGate } from "./AlertGate";
-import { EmailAlertBox, EmailAlertModal } from "./EmailAlertBox";
+import { EmailAlertModal } from "./EmailAlertModal";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
 
@@ -59,7 +58,7 @@ export function SearchView() {
     } catch {}
   };
   const close = useCallback(() => setOpen(null), []);
-  // Alerts are for logged-in users. Signed out, "Save as alert" explains that instead.
+  // Signed in, alerts save to the account. Signed out, "Save as alert" asks only for an email.
   const [gate, setGate] = useState<{ name: string; filters: Filters } | null>(null);
   const closeGate = useCallback(() => setGate(null), []);
   const saveAlert = () => (user ? addAlert(describeFilters(F), F) : setGate({ name: describeFilters(F), filters: F }));
@@ -89,16 +88,6 @@ export function SearchView() {
   }, [search.jobs, profile, F.minMatch, sort, matchFor]);
   const total = profile && F.minMatch ? results.length : search.total;
   const companyCount = search.companies;
-  // MOCKUP switches: ?mock=strip|card&sent=1
-  const [mock, setMock] = useState<{ v: "strip" | "card" | "modal" | ""; sent: string }>({ v: "", sent: "" });
-  useEffect(() => {
-    const p = new URLSearchParams(location.search);
-    const v = p.get("mock");
-    setMock({ v: v === "strip" || v === "card" || v === "modal" ? v : "", sent: p.get("sent") ? "dana@gmail.com" : "" });
-  }, []);
-  const newThisWeek = search.jobs.filter((j) => j.postedHoursAgo <= 168).length;
-  const showBox = mock.v && mock.v !== "modal" && !user;
-  const box = (v: "strip" | "card") => <EmailAlertBox key="ea" variant={v} searchName={describeFilters(F)} newThisWeek={newThisWeek} sentTo={mock.sent || undefined} />;
   // Highest matches among loaded jobs, shown above the list.
   const topMatches = useMemo(() => {
     if (!profile) return [];
@@ -237,13 +226,11 @@ export function SearchView() {
                 <button onClick={t.remove} aria-label={`Remove ${t.label}`}>×</button>
               </span>
             ))}
-            <button className="lnk" onClick={saveAlert}>Save as alert</button>
+            <button className="lnk save-alert" onClick={saveAlert}>🔔 Save as alert</button>
             <button className="lnk" onClick={clear}>Clear filters</button>
           </>
         )}
       </div>
-
-      {showBox && mock.v === "strip" && box("strip")}
 
       {topMatches.length > 0 && sort !== "match" && (
         <section className="top-matches" aria-label="Top matches for you">
@@ -294,10 +281,7 @@ export function SearchView() {
               {results.map((j) => <JobRow key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)}
             </ul>
           ) : (
-            results.flatMap((j, i) => {
-              const c = <JobCard key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />;
-              return showBox && mock.v === "card" && i === 2 ? [c, box("card")] : [c];
-            })
+            results.map((j) => <JobCard key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)
           )
         ) : search.error ? (
           <div className="empty">
@@ -329,8 +313,7 @@ export function SearchView() {
         {user ? "Your saved jobs and alerts sync to your account." : "Saved jobs stay in this browser until you log in."}
       </p>
 
-      <AlertGate pending={gate} onClose={closeGate} />
-      <EmailAlertModal open={mock.v === "modal"} onClose={() => setMock({ v: "", sent: "" })} searchName={describeFilters(F)} newThisWeek={newThisWeek} sentTo={mock.sent || undefined} />
+      <EmailAlertModal pending={gate} onClose={closeGate} />
 
       <Sheet open={!!open} onClose={close} label={open?.kind === "filters" ? "More filters" : open ? `Job at ${open.job.company.name}` : "Details"}>
         {open?.kind === "job" && <JobDetail job={open.job} onClose={close} />}

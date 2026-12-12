@@ -23,6 +23,12 @@ const PER_IP_HOUR = 6;
 /** Unconfirmed alerts (so confirm emails) one email address may get per day. */
 const PENDING_PER_EMAIL_DAY = 3;
 const MAX_ALERTS = 25;
+/**
+ * Off (Anand, Dec 12): an alert starts the moment it's submitted, with no confirm email, so more
+ * people stick with it. Set ALERT_CONFIRM_EMAIL=1 to require the confirm email again. Every alert
+ * email still has one-click unsubscribe, so someone signed up by mistake can stop it.
+ */
+const confirmFirst = () => process.env.ALERT_CONFIRM_EMAIL === "1";
 
 function secret() {
   const s = process.env.ALERT_TOKEN_SECRET || process.env.BETTER_AUTH_SECRET;
@@ -59,7 +65,7 @@ export interface GuestAlertView {
   status: GuestStatus;
 }
 
-export type CreateResult = { ok: true; alert: GuestAlertView; emailed: boolean } | { ok: false; status: number; error: string };
+export type CreateResult = { ok: true; alert: GuestAlertView; emailed: boolean; created: boolean } | { ok: false; status: number; error: string };
 
 const cleanFilters = (f: unknown): Partial<Filters> | null =>
   f && typeof f === "object" && !Array.isArray(f) && JSON.stringify(f).length < 4000 ? (f as Partial<Filters>) : null;
@@ -110,7 +116,24 @@ export async function createGuestAlert(input: { email: unknown; name: unknown; f
   const [dupe] = await sql<Row[]>`
     select a.id, a.name, a.filters, a.frequency, a.confirmed, ${email} as email from user_alerts a
     where a.user_id = ${u.id} and a.filters = ${sql.json(filters as never)} limit 1`;
-  if (dupe?.confirmed) return { ok: true, alert: view(dupe), emailed: false };
+  if (dupe?.confirmed) return { ok: true, alert: view(dupe), emailed: false, created: false };
+
+  if (!confirmFirst()) {
+    let id = dupe?.id;
+    if (id) {
+      // Left waiting from when confirm emails were on: switch it on now.
+      await sql`update user_alerts set confirmed = true, frequency = ${frequency} where id = ${id}`;
+    } else {
+      const [{ total }] = await sql<{ total: number }[]>`select count(*)::int as total from user_alerts where user_id = ${u.id}`;
+      if (total >= MAX_ALERTS) return { ok: false, status: 409, error: `This email already has ${MAX_ALERTS} alerts. Delete one from the link in any alert email first.` };
+      id = randomUUID();
+      await sql`insert into user_alerts (id, user_id, name, filters, frequency, confirmed, ip_hash)
+                values (${id}, ${u.id}, ${name}, ${sql.json(filters as never)}, ${frequency}, true, ${ipH})`;
+    }
+    notifyAlerts(u.id, [{ name, filters, frequency }]);
+    await logEvent("alert", { from: "email_only" });
+    return { ok: true, alert: view({ id, name, filters, frequency, confirmed: true, email }), emailed: false, created: true };
+  }
 
   let id = dupe?.id;
   if (!id) {
@@ -138,7 +161,7 @@ export async function createGuestAlert(input: { email: unknown; name: unknown; f
     const status = e instanceof EmailError && e.status === 429 ? 429 : 502;
     return { ok: false, status, error: "We couldn't send the email. Try again in a minute." };
   }
-  return { ok: true, alert: view({ id, name, filters, frequency, confirmed: false, email }), emailed: true };
+  return { ok: true, alert: view({ id, name, filters, frequency, confirmed: false, email }), emailed: true, created: !dupe };
 }
 
 /** Turns an alert on from its confirm link. Returns its name, or null for a bad or old link. */

@@ -52,15 +52,15 @@ async function call(body: Record<string, unknown>) {
   return data;
 }
 
-/** Save a search for an email address. The server sends the confirm email. */
-export async function createGuestAlert(input: { email: string; name: string; filters: Filters; frequency: AlertFrequency; website?: string }): Promise<{ alert: GuestAlert; emailed: boolean }> {
+/** Save a search for an email address. */
+export async function createGuestAlert(input: { email: string; name: string; filters: Filters; frequency: AlertFrequency; website?: string }): Promise<{ alert: GuestAlert; emailed: boolean; created: boolean }> {
   const data = await call({ op: "create", ...input });
   const alert = data.alert as GuestAlert;
   write([alert, ...readGuestAlerts().filter((a) => a.id !== alert.id)]);
   try {
     localStorage.setItem(EMAIL_KEY, alert.email);
   } catch {}
-  return { alert, emailed: !!data.emailed };
+  return { alert, emailed: !!data.emailed, created: !!data.created };
 }
 
 /** This browser's email-only alerts, refreshed from the server on load. */

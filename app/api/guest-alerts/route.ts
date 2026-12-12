@@ -9,7 +9,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status, head
 
 /**
  * Job alerts without an account. One JSON POST, by op:
- *   { op: "create", email, name, filters, frequency }   save + send the confirm email
+ *   { op: "create", email, name, filters, frequency }   save it (and send a confirm email if ALERT_CONFIRM_EMAIL=1)
  *   { op: "status", alerts: [{ id, key }] }              this browser's alerts as they are now
  *   { op: "update", id, key, frequency }
  *   { op: "delete", id, key }
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       const h = await headers();
       const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
       const r = await createGuestAlert({ email: b.email, name: b.name, filters: b.filters, frequency: b.frequency }, ip);
-      return r.ok ? json({ alert: r.alert, emailed: r.emailed }) : json({ error: r.error }, r.status);
+      return r.ok ? json({ alert: r.alert, emailed: r.emailed, created: r.created }) : json({ error: r.error }, r.status);
     }
     case "status":
       return json({ alerts: await guestAlertStatus(b.alerts) });

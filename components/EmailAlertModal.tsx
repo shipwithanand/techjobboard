@@ -7,6 +7,12 @@ import { useStore } from "@/lib/store";
 import type { AlertFrequency, Filters } from "@/lib/types";
 import { Modal } from "./Modal";
 
+const WHEN: Partial<Record<AlertFrequency, string>> = {
+  Instant: "You'll hear within about 2 hours of new ones going live.",
+  "Daily digest": "Your first email comes tomorrow morning, around 7:30 AM Eastern.",
+  Weekly: "Your first email comes next Monday morning.",
+};
+
 const FREQS: { label: string; value: AlertFrequency }[] = [
   { label: "Daily", value: "Daily digest" },
   { label: "Instant", value: "Instant" },
@@ -29,7 +35,7 @@ export function EmailAlertModal({ pending, onClose, next = "/search" }: Props) {
   const [hp, setHp] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [done, setDone] = useState<{ email: string; on: boolean } | null>(null);
+  const [done, setDone] = useState<{ email: string; kind: "new" | "dupe" | "pending"; freq: AlertFrequency } | null>(null);
 
   useEffect(() => {
     if (!pending) return;
@@ -45,7 +51,7 @@ export function EmailAlertModal({ pending, onClose, next = "/search" }: Props) {
     setErr("");
     try {
       const r = await createGuestAlert({ email, name: pending.name, filters: pending.filters, frequency: freq, website: hp });
-      setDone({ email: r.alert.email, on: r.alert.status !== "pending" });
+      setDone({ email: r.alert.email, kind: r.alert.status === "pending" ? "pending" : r.created ? "new" : "dupe", freq: r.alert.frequency });
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Something went wrong. Try again.");
     } finally {
@@ -58,7 +64,21 @@ export function EmailAlertModal({ pending, onClose, next = "/search" }: Props) {
     <Modal open={!!pending} onClose={onClose} label="Get these jobs by email">
       <button className="x modal-x" onClick={onClose} aria-label="Close">×</button>
       {done ? (
-        done.on ? (
+        done.kind === "new" ? (
+          <>
+            <div className="modal-ic" aria-hidden="true">🎉</div>
+            <h2>You&apos;re all set</h2>
+            <p className="c">We&apos;ll email <b style={ink}>{done.email}</b> new jobs for <b style={ink}>{pending?.name}</b>. {WHEN[done.freq] ?? ""}</p>
+            <ul className="perks sm">
+              <li><span className="ic" style={{ background: "var(--mint)" }} aria-hidden="true">✉️</span>Every email has a one-tap unsubscribe</li>
+              <li><span className="ic" style={{ background: "var(--lil)" }} aria-hidden="true">✎</span>Change or delete it any time under Alerts</li>
+            </ul>
+            <div className="modal-acts">
+              <button className="btn p" onClick={onClose} data-autofocus>Keep browsing</button>
+              <Link href="/alerts" className="btn" onClick={onClose}>My alerts</Link>
+            </div>
+          </>
+        ) : done.kind === "dupe" ? (
           <>
             <div className="modal-ic" aria-hidden="true">✅</div>
             <h2>You already have this alert</h2>
@@ -102,7 +122,7 @@ export function EmailAlertModal({ pending, onClose, next = "/search" }: Props) {
           </div>
           {err && <p className="ea-err" role="alert">{err}</p>}
           <p className="fine">
-            Free, no account needed. We&apos;ll send one link to confirm it&apos;s you. Have an account?{" "}
+            Free, no account or password. Unsubscribe in one tap. Have an account?{" "}
             <Link className="lnk" style={{ padding: 0 }} href={`/login?mode=login&next=${encodeURIComponent(next)}`} onClick={() => pending && setPendingAlert(pending)}>Log in</Link>
           </p>
         </form>

@@ -180,4 +180,27 @@ create table if not exists company_daily (
   open_jobs   int not null,
   primary key (company_id, day)
 );
+
+-- AI matching (FEATURES.aiMatch). What the AI read from each job, once per version of the posting
+-- (content_hash): a changed posting is read again. Deleted with the job.
+create table if not exists job_ai (
+  job_id        bigint primary key references jobs(id) on delete cascade,
+  content_hash  text not null,
+  skills_must   text[] not null default '{}',
+  skills_nice   text[] not null default '{}',
+  years_min     int,
+  model         text not null,
+  read_at       timestamptz not null default now()
+);
+
+-- AI calls and tokens per day, for the daily cap (AI_DAILY_CALLS) and to see what it costs:
+--   select * from ai_usage order by day desc, kind;
+create table if not exists ai_usage (
+  day            date not null,
+  kind           text not null,                       -- job | resume | explain
+  calls          int not null default 0,
+  input_tokens   bigint not null default 0,
+  output_tokens  bigint not null default 0,
+  primary key (day, kind)
+);
 `;

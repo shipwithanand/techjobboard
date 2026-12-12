@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { companyName, useJobCount } from "@/lib/jobs-client";
+import { useGuestAlerts } from "@/lib/guest-alerts";
 import { useStore } from "@/lib/store";
 import type { AlertFrequency, Filters } from "@/lib/types";
 
@@ -13,6 +14,9 @@ export function AlertsList() {
   const router = useRouter();
   const { alerts, hidden, hydrated, authReady, user, setAlertFrequency, deleteAlert, unhideCompany, setFilters, setQuery, showToast } = useStore();
   const [testing, setTesting] = useState(false);
+  const guest = useGuestAlerts(hydrated);
+  // Signed in with the same email, those alerts are already in the account list above.
+  const guestShown = guest.list.filter((a) => !user || a.email !== user.email.toLowerCase());
 
   async function sendTest() {
     setTesting(true);
@@ -30,21 +34,20 @@ export function AlertsList() {
   return (
     <section className="view">
       <h2>Alerts</h2>
-      <p className="sub">Alerts are saved to your account. We email you when new jobs match: instant alerts within about 2 hours of a job going live, daily digests around 7:30 AM Eastern, weekly ones on Monday mornings. Every alert you have goes into one email.</p>
+      <p className="sub">We email you new jobs that match. Instant, daily, or weekly.</p>
 
-      {hydrated && authReady && !user && (
+      {hydrated && authReady && !user && guest.loaded && guest.list.length === 0 && (
         <div className="locked">
           <div className="modal-ic" aria-hidden="true">🔔</div>
           <div>
-            <b style={{ fontSize: "1.125rem" }}>Log in to get job alerts</b>
+            <b style={{ fontSize: "1.125rem" }}>No alerts yet</b>
             <p className="c">
-              Save any search as an alert and we&apos;ll tell you when new jobs match it: instantly, once a day, or once a week.
-              Alerts need a free account so we know where to send them.
+              Search for jobs, then tap &quot;Save as alert&quot;. All we need is your email, no account or password.
+              We&apos;ll tell you when new jobs match: instantly, once a day, or once a week.
             </p>
             <div className="modal-acts left">
-              <Link href="/login?mode=signup&next=%2Falerts" className="btn p">Sign up free</Link>
-              <Link href="/login?mode=login&next=%2Falerts" className="btn">Log in</Link>
-              <Link href="/search" className="lnk">Keep browsing →</Link>
+              <Link href="/search" className="btn p">Search jobs</Link>
+              <Link href="/login?mode=login&next=%2Falerts" className="lnk">Have an account? Log in</Link>
             </div>
           </div>
         </div>
@@ -82,6 +85,45 @@ export function AlertsList() {
           </div>
         </div>
       ))}
+
+      {guestShown.length > 0 && (
+        <>
+          {user && <h2 style={{ fontSize: "1.25rem" }}>More alerts</h2>}
+          {guestShown.map((a) => (
+            <div className={`al ${a.status === "on" ? "" : "off"}`} key={a.id}>
+              <div>
+                <b style={{ fontSize: "1rem" }}>{a.name}</b>
+                <span className={`st ${a.status}`}>{a.status === "pending" ? "Check your email" : a.status === "off" ? "Paused" : "On"}</span>
+                <div className="c">
+                  ✉️ <span className="mail">{a.email}</span>
+                  {a.status === "pending" ? " · Tap the link we sent to turn it on" : ""}
+                </div>
+                <AlertCount filters={a.filters} hidden={hidden} />
+              </div>
+              <div className="al-actions">
+                <select
+                  value={a.frequency}
+                  aria-label="How often"
+                  onChange={(e) => guest.update(a, e.target.value as AlertFrequency).catch((x) => showToast(x.message, 3500))}
+                >
+                  {FREQS.map((f) => <option key={f}>{f}</option>)}
+                </select>
+                <button
+                  className="btn sm"
+                  onClick={() => {
+                    setFilters(structuredClone(a.filters));
+                    setQuery("");
+                    router.push("/search");
+                  }}
+                >
+                  See jobs
+                </button>
+                <button className="btn sm" onClick={() => guest.remove(a).catch((x) => showToast(x.message, 3500))}>Delete</button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
 
       <h2 style={{ fontSize: "1.25rem" }}>Hidden companies</h2>
       {hidden.length ? (

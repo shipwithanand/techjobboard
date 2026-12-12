@@ -38,6 +38,10 @@ create table if not exists user_alerts (
   last_sent_at timestamptz                 -- end of the window the last alert email covered
 );
 create index if not exists user_alerts_user on user_alerts (user_id);
+-- Alerts made with only an email (no sign-in) wait here until the confirm link is tapped.
+alter table user_alerts add column if not exists confirmed boolean not null default true;
+alter table user_alerts add column if not exists ip_hash text;      -- rate limit for email-only alerts
+create index if not exists user_alerts_ip on user_alerts (ip_hash, created_at) where ip_hash is not null;
 -- One row per alert email sent; also how we stay inside the email provider's daily limit.
 create table if not exists alert_emails (
   id          bigserial primary key,
@@ -93,7 +97,7 @@ export async function getUserData(userId: string): Promise<UserData> {
     sql<{ job_id: string; stage: TrackerStage; since: Date }[]>`select job_id, stage, since from user_saved_jobs where user_id = ${userId}`,
     sql<{ company: string }[]>`select company from user_hidden_companies where user_id = ${userId} order by company`,
     sql<{ id: string; name: string; filters: Alert["filters"]; frequency: AlertFrequency }[]>`
-      select id, name, filters, frequency from user_alerts where user_id = ${userId} order by created_at`,
+      select id, name, filters, frequency from user_alerts where user_id = ${userId} and confirmed order by created_at`,
   ]);
   return {
     saved: Object.fromEntries(saved.map((r) => [Number(r.job_id), { stage: r.stage, since: r.since.getTime() }])),

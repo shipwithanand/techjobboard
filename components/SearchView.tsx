@@ -14,7 +14,7 @@ import { FiltersPanel } from "./FiltersPanel";
 import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
 import { JobRow } from "./JobRow";
-import { AlertGate } from "./AlertGate";
+import { EmailAlertModal } from "./EmailAlertModal";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
 
@@ -58,7 +58,7 @@ export function SearchView() {
     } catch {}
   };
   const close = useCallback(() => setOpen(null), []);
-  // Alerts are for logged-in users. Signed out, "Save as alert" explains that instead.
+  // Signed in, alerts save to the account. Signed out, "Save as alert" asks only for an email.
   const [gate, setGate] = useState<{ name: string; filters: Filters } | null>(null);
   const closeGate = useCallback(() => setGate(null), []);
   const saveAlert = () => (user ? addAlert(describeFilters(F), F) : setGate({ name: describeFilters(F), filters: F }));
@@ -226,7 +226,7 @@ export function SearchView() {
                 <button onClick={t.remove} aria-label={`Remove ${t.label}`}>×</button>
               </span>
             ))}
-            <button className="lnk" onClick={saveAlert}>Save as alert</button>
+            <button className="lnk save-alert" onClick={saveAlert}>🔔 Save as alert</button>
             <button className="lnk" onClick={clear}>Clear filters</button>
           </>
         )}
@@ -313,7 +313,7 @@ export function SearchView() {
         {user ? "Your saved jobs and alerts sync to your account." : "Saved jobs stay in this browser until you log in."}
       </p>
 
-      <AlertGate pending={gate} onClose={closeGate} />
+      <EmailAlertModal pending={gate} onClose={closeGate} />
 
       <Sheet open={!!open} onClose={close} label={open?.kind === "filters" ? "More filters" : open ? `Job at ${open.job.company.name}` : "Details"}>
         {open?.kind === "job" && <JobDetail job={open.job} onClose={close} />}

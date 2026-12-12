@@ -58,6 +58,11 @@ export function emailSettingsUrl(userId: string, f: AlertFrequency) {
   return `${siteUrl()}/email/settings?${u}`;
 }
 
+/** Page listing every alert of this person, opened from any alert email. Works without signing in. */
+export function manageUrl(userId: string) {
+  return `${siteUrl()}/alerts/manage?${new URLSearchParams({ u: userId, t: emailToken(userId) })}`;
+}
+
 /** Target of the List-Unsubscribe header: mail apps POST here for one-click unsubscribe. */
 export function oneClickUrl(userId: string) {
   const u = new URLSearchParams({ u: userId, t: emailToken(userId) });
@@ -176,7 +181,7 @@ async function buildDigest(userId: string, email: string, alerts: AlertRow[], hi
     frequency,
     sections,
     siteUrl: site,
-    manageUrl: `${site}/alerts`,
+    manageUrl: manageUrl(userId),
     unsubscribeUrl: emailSettingsUrl(userId, "Off"),
     email,
     dateLabel: dateLabel(now),
@@ -202,7 +207,9 @@ export async function runAlertEmails(opts: { budgetMs?: number; dryRun?: boolean
   const rows = await sql<AlertRow[]>`
     select a.id, a.user_id, u.email, a.name, a.filters, a.frequency, a.created_at, a.last_sent_at
     from user_alerts a join "auth_user" u on u.id = a.user_id
-    where a.frequency in ('Instant', 'Daily digest', 'Weekly') and u."emailVerified"
+    where a.frequency in ('Instant', 'Daily digest', 'Weekly') and a.confirmed
+      -- Account alerts need a verified email; email-only alerts (ip_hash set) start when submitted.
+      and (u."emailVerified" or a.ip_hash is not null)
       ${opts.onlyEmail ? sql`and lower(u.email) = lower(${opts.onlyEmail})` : sql``}
     order by a.user_id, a.created_at`;
 
@@ -283,13 +290,13 @@ export async function sendTestAlert(userId: string, now = new Date()): Promise<T
   if (!canSendEmail()) return { ok: false, status: 503, error: "Email sending isn't set up yet." };
   await ensureUserTables();
   const sql = await readyDb();
-  const rows = await sql<(Omit<AlertRow, "frequency"> & { frequency: AlertFrequency; verified: boolean })[]>`
-    select a.id, a.user_id, u.email, a.name, a.filters, a.frequency, a.created_at, a.last_sent_at, u."emailVerified" as verified
+  const rows = await sql<(Omit<AlertRow, "frequency"> & { frequency: AlertFrequency; verified: boolean; ip_hash: string | null })[]>`
+    select a.id, a.user_id, u.email, a.name, a.filters, a.frequency, a.created_at, a.last_sent_at, a.ip_hash, u."emailVerified" as verified
     from user_alerts a join "auth_user" u on u.id = a.user_id
-    where a.user_id = ${userId}
+    where a.user_id = ${userId} and a.confirmed
     order by a.created_at`;
   if (!rows.length) return { ok: false, status: 404, error: "You have no alerts yet. Save a search as an alert first." };
-  if (!rows[0].verified) return { ok: false, status: 403, error: "Confirm your email address first." };
+  if (!rows[0].verified && !rows.some((r) => r.ip_hash)) return { ok: false, status: 403, error: "Confirm your email address first." };
 
   const perDay = Number(process.env.ALERT_EMAILS_PER_DAY ?? 80);
   const [{ mine, day }] = await sql<{ mine: number; day: number }[]>`

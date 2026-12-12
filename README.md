@@ -139,17 +139,32 @@ lib/skills.ts   skill dictionary and aliases used to read resumes
 lib/match.ts    match scoring behind a `Matcher` interface
 ```
 
-## Match scoring
+## AI matching (behind a flag, off by default)
 
-`ruleMatcher` in `lib/match.ts` scores 0 to 100: must-have skills 50, nice-to-have skills 10, level 20, location 10, pay 10.
-It implements the `Matcher` interface and returns a `MatchResult` (score plus per-part breakdown). To move to the planned
-Python + pgvector matcher, have the API return the same `MatchResult` shape (e.g. `POST /api/match`), blending embedding
-similarity into the score, and swap the matcher used in `lib/store.tsx`. The UI does not need to change.
+For signed-in people: a 4-step setup at `/profile` (resume, check what the AI found, must-haves, daily email),
+a match % on every job, `/for-you` with their best matches across every open job, "Why do I fit?" on job pages,
+and a daily top-10 email.
+
+How it stays cheap: the AI (Claude Haiku 5.5) reads each **job** once and each **resume** once. The match % itself is
+plain rules in `lib/ai-match.ts` (must-have skills 40, role 20, experience 15, where 10, pay 10, nice-to-have 5), so it
+costs nothing per person. "Why do I fit?" is the only per-person AI call; it is cached per person and job.
+The resume file never leaves the browser: only its text is sent, read once, and not stored.
+
+To turn it on:
+
+1. Vercel: add `ANTHROPIC_API_KEY` and `NEXT_PUBLIC_AI_MATCH=1`, then redeploy.
+2. GitHub, Settings → Secrets and variables → Actions: secret `ANTHROPIC_API_KEY`, variable `AI_READ_JOBS` = `1`.
+   After each collection, the "AI reads new jobs" step reads up to `AI_READ_PER_RUN` (default 1,500) new or changed jobs.
+   The first ~20,000 jobs take about a day of runs; until a job is read it keeps its keyword-matched skills.
+
+Limits (env): `AI_DAILY_CALLS` (all AI calls per day, default 4,000), `AI_RESUME_READS_PER_DAY` (per person, 5),
+`AI_FIT_NOTES_PER_DAY` (per person, 30), `MATCH_EMAIL_MIN_SCORE` (50). Daily emails share the alert email limits.
+Cost so far: `select * from ai_usage order by day desc;` (tokens per day; Haiku 5.5 is $0.10 / $0.50 per million in / out).
 
 ## Next steps
 
 - Workday as a new file in `lib/server/ats/` (POST API, 20 per page, per-company site paths).
 - Lever blocks Common Crawl's crawler (robots.txt), so new Lever boards only come from open-jobs-data or a CSV import.
-- Move search to Meilisearch or Typesense past ~100k jobs; add pgvector when matching comes back.
+- Move search to Meilisearch or Typesense past ~100k jobs.
 - Accounts so saved jobs and alerts follow the user across devices.
 - Deploy to Vercel: `npx vercel`.

@@ -15,7 +15,7 @@ import { TrustLine } from "./TrustLine";
 
 /** A job's details: in the search page's side sheet (with onClose), or on its own page at /jobs/[slug]. */
 export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) {
-  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user, filters, setFilters } = useStore();
+  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, profileReady, user, filters, setFilters } = useStore();
   const id = job.id;
   const co = job.company;
   const st = saved[id];
@@ -91,7 +91,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
         </div>
       </section>}
 
-      {FEATURES.resumeMatch && (m && profile ? <MatchBreakdown m={m} fileName={profile.fileName} /> : <MatchPrompt signedIn={!!user} />)}
+      {FEATURES.aiMatch && (m && profile ? <MatchBreakdown m={m} jobId={job.id} resumeName={profile.resumeName} /> : profileReady && <MatchPrompt signedIn={!!user} />)}
 
       {job.summary.length > 0 && <section className="box">
         <h3>What you&apos;d do</h3>

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasDb } from "@/lib/server/db";
 import { runAlertEmails } from "@/lib/server/alerts";
+import { runMatchEmails } from "@/lib/server/match-emails";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -18,10 +19,10 @@ export async function GET(req: NextRequest) {
   }
   if (!hasDb()) return NextResponse.json({ error: "DATABASE_URL is not set" }, { status: 500 });
   const sp = req.nextUrl.searchParams;
-  const summary = await runAlertEmails({
-    budgetMs: (maxDuration - 40) * 1000,
-    dryRun: sp.get("dry") === "1" ? true : undefined,
-    onlyEmail: sp.get("email") ?? undefined,
-  });
-  return NextResponse.json(summary);
+  const t0 = Date.now();
+  const opts = { dryRun: sp.get("dry") === "1" ? true : undefined, onlyEmail: sp.get("email") ?? undefined };
+  const summary = await runAlertEmails({ ...opts, budgetMs: (maxDuration - 100) * 1000 });
+  // Daily top matches (AI matching, off unless NEXT_PUBLIC_AI_MATCH=1) go after alerts, with the time and email quota left.
+  const matches = await runMatchEmails({ ...opts, budgetMs: Math.max(10_000, (maxDuration - 40) * 1000 - (Date.now() - t0)) });
+  return NextResponse.json({ ...summary, matches });
 }

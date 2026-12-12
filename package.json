@@ -7,14 +7,16 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/classify.test.ts tests/normalize.test.ts tests/discovery.test.ts tests/seo.test.ts tests/alert-email.test.ts tests/workday.test.ts tests/filters.test.ts tests/feedback.test.ts tests/company-stats.test.ts tests/trust.test.ts tests/events.test.ts tests/admin-notice.test.ts tests/guest-alerts.test.ts tests/icims.test.ts tests/sources.test.ts",
+    "test": "node --import tsx --test tests/classify.test.ts tests/normalize.test.ts tests/discovery.test.ts tests/seo.test.ts tests/alert-email.test.ts tests/workday.test.ts tests/filters.test.ts tests/feedback.test.ts tests/company-stats.test.ts tests/trust.test.ts tests/events.test.ts tests/admin-notice.test.ts tests/guest-alerts.test.ts tests/icims.test.ts tests/sources.test.ts tests/ai-match.test.ts tests/match-email.test.ts",
     "test:db": "node --import tsx --test tests/collector.db.test.ts",
     "collect": "node --import tsx scripts/collect.ts",
     "discover": "node --import tsx scripts/discover.ts",
     "send-alerts": "node --import tsx scripts/send-alerts.ts",
-    "preview:alert-email": "node --import tsx scripts/preview-alert-email.ts"
+    "preview:alert-email": "node --import tsx scripts/preview-alert-email.ts",
+    "ai-read-jobs": "node --import tsx scripts/ai-read-jobs.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "better-auth": "^1.7.30",

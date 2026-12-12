@@ -1,6 +1,7 @@
 // Read side: what the site shows. Only open, verified, non-duplicate jobs.
 // Falls back to the sample data when DATABASE_URL is not set.
 import { emptyFilters, levelsForYoe, matches, splitQuery, titlePhraseRegex, YOE_BUCKETS } from "../filters";
+import { FEATURES } from "../features";
 import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
 import { SEED_COMPANIES, seedDomain } from "./companies";
@@ -63,6 +64,10 @@ export interface Row {
   open_jobs: number;
   last_ok_at: Date | null;
   reposts: number;
+  /** What the AI read from the posting (AI matching only); null until it has read it. */
+  ai_must?: string[] | null;
+  ai_nice?: string[] | null;
+  ai_years?: number | null;
 }
 
 /** "About Acme: Acme's mission is ..." reads as the company, not the role. */
@@ -105,7 +110,7 @@ export function toJob(r: Row, now = Date.now()): Job {
     title: r.title,
     family: r.family,
     level: r.level as Level,
-    yoe: r.yoe,
+    yoe: r.yoe || (r.ai_years != null ? `${r.ai_years}+ yrs` : ""),
     setting: r.setting as WorkSetting,
     location: r.location,
     pay: r.pay_min != null && r.pay_max != null ? [r.pay_min, r.pay_max] : null,
@@ -113,8 +118,9 @@ export function toJob(r: Row, now = Date.now()): Job {
     checkedMinutesAgo: verified ? Math.max(0, Math.floor((now - verified.getTime()) / 60_000)) : 0,
     closed: !!r.closed_at,
     reposts: r.reposts ?? 0,
-    mustHave: r.skills_must,
-    niceToHave: r.skills_nice,
+    // With AI matching on, the skills the AI read replace the keyword-matched ones once it has read the job.
+    mustHave: r.ai_must?.length ? r.ai_must : r.skills_must,
+    niceToHave: r.ai_must?.length ? r.ai_nice ?? [] : r.skills_nice,
     onCall: r.on_call,
     visa: r.visa_sponsorship,
     employmentType: r.employment_type,
@@ -138,7 +144,10 @@ const REPOSTS_SQL = `(case when exists (select 1 from jobs d where d.company_id 
 export const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
   c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at,
-  ${REPOSTS_SQL} as reposts`;
+  ${REPOSTS_SQL} as reposts${FEATURES.aiMatch ? `,
+  (select a.skills_must from job_ai a where a.job_id = j.id) as ai_must,
+  (select a.skills_nice from job_ai a where a.job_id = j.id) as ai_nice,
+  (select a.years_min from job_ai a where a.job_id = j.id) as ai_years` : ""}`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };

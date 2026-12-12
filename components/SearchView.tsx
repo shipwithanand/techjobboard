@@ -21,7 +21,7 @@ import { Sheet } from "./Sheet";
 type Open = { kind: "job"; job: Job } | { kind: "filters" } | null;
 
 export function SearchView() {
-  const { query, setQuery, runQuery, filters: F, setFilters, hidden, addAlert, profile, matchFor, sort, setSort, user, hydrated, authReady } = useStore();
+  const { query, setQuery, runQuery, filters: F, setFilters, hidden, addAlert, profile, profileReady, matchFor, sort, setSort, user, hydrated } = useStore();
   const [text, setText] = useState(query);
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useState<"cards" | "list">("cards");
@@ -88,14 +88,22 @@ export function SearchView() {
   }, [search.jobs, profile, F.minMatch, sort, matchFor]);
   const total = profile && F.minMatch ? results.length : search.total;
   const companyCount = search.companies;
-  // Highest matches among loaded jobs, shown above the list.
-  const topMatches = useMemo(() => {
-    if (!profile) return [];
-    return search.jobs
-      .filter((j) => (matchFor(j)?.score ?? 0) >= 70)
-      .sort((a, b) => matchFor(b)!.score - matchFor(a)!.score || a.postedHoursAgo - b.postedHoursAgo)
-      .slice(0, 3);
-  }, [profile, search.jobs, matchFor]);
+  // Best matches over every open job (scored on the server), shown above the list.
+  const [topMatches, setTopMatches] = useState<Job[]>([]);
+  useEffect(() => {
+    if (!profile) {
+      setTopMatches([]);
+      return;
+    }
+    let live = true;
+    fetch("/api/matches?limit=3", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { jobs: [] }))
+      .then((d: { jobs: Job[] }) => live && setTopMatches(d.jobs.filter((j) => (matchFor(j)?.score ?? 0) >= 60)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [profile, matchFor]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -180,34 +188,33 @@ export function SearchView() {
         <button className="go" type="submit">Search</button>
       </form>
 
-      {FEATURES.resumeMatch && (
-        <>
-      {profile ? (
-        <div className="resume-strip">
-          <span className="rs-ic" aria-hidden="true">📄</span>
-          <span>
-            Matching against <b>{profile.fileName}</b> · {profile.skills.length} skills · {profile.level}
-          </span>
-          <Link href="/resume" className="lnk">Edit</Link>
-        </div>
-      ) : !hydrated || !authReady ? null : user ? (
-        <div className="resume-banner">
-          <div>
-            <b>See your match % on every job</b>
-            <span className="c">Add your resume. It&apos;s read on your device and never uploaded.</span>
+      {FEATURES.aiMatch && hydrated && profileReady && (
+        profile ? (
+          <div className="resume-strip">
+            <span className="rs-ic" aria-hidden="true">✨</span>
+            <span>
+              Matching against your profile · {profile.roles.join(", ") || "any role"} · {profile.level} · {profile.skills.length} skills
+            </span>
+            <Link href="/for-you" className="lnk">Your top matches</Link>
+            <Link href="/profile" className="lnk">Edit</Link>
           </div>
-          <Link href="/resume" className="btn sm p">Add resume</Link>
-        </div>
-      ) : (
-        <div className="resume-banner">
-          <div>
-            <b>🔒 Log in to see your match % on every job</b>
-            <span className="c">Free account. Add your resume and we&apos;ll score each job for you. Browsing stays open to everyone.</span>
+        ) : user ? (
+          <div className="resume-banner">
+            <div>
+              <b>See your match % on every job</b>
+              <span className="c">Add your resume and answer 3 quick questions. About a minute.</span>
+            </div>
+            <Link href="/profile" className="btn sm p">Set up my matches</Link>
           </div>
-          <Link href="/login?next=/resume" className="btn sm p">Log in</Link>
-        </div>
-      )}
-        </>
+        ) : (
+          <div className="resume-banner">
+            <div>
+              <b>🔒 Log in to see your match % on every job</b>
+              <span className="c">Free account. Add your resume once and get your top 10 new matches every morning. Browsing stays open to everyone.</span>
+            </div>
+            <Link href="/login?next=/profile" className="btn sm p">Log in</Link>
+          </div>
+        )
       )}
 
       <div className="chips">
@@ -238,8 +245,8 @@ export function SearchView() {
       {topMatches.length > 0 && sort !== "match" && (
         <section className="top-matches" aria-label="Top matches for you">
           <div className="tm-head">
-            <b>⭐ Top matches for you</b>
-            <button className="lnk" onClick={() => setSort("match")}>Sort all by match →</button>
+            <b>⭐ Your top matches</b>
+            <Link href="/for-you" className="lnk">See all your matches →</Link>
           </div>
           <div className="tm-row">
             {topMatches.map((j) => {

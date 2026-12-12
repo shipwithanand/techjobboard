@@ -584,3 +584,18 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .ea-err { color: var(--bad); font-size: 0.875rem; margin: 0.25rem 0 0; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .lnk.save-alert { background: var(--sun); color: var(--on-acc); border: 0.125rem solid var(--edge); border-radius: 62.4375rem; padding: 0.125rem 0.75rem; }
+
+/* AI matching: onboarding steps and "Why do I fit?" */
+.ob-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 0 0 1rem; }
+.ob-steps li { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 800; font-size: 0.875rem; color: var(--mute); }
+.ob-steps li span { display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; border: 0.125rem solid var(--edge); background: var(--card); }
+.ob-steps li.on { color: var(--ink); }
+.ob-steps li.on span { background: var(--sun); }
+.ob-steps li.done span { background: var(--mint-soft); }
+.ob-box { max-width: 46rem; }
+.ob-box h4, .profile h4 { margin: 1rem 0 0.5rem; }
+.box.profile { margin-bottom: 1rem; }
+.fit-note { margin-top: 0.875rem; padding-top: 0.75rem; border-top: 0.125rem dashed var(--line, var(--edge)); }
+.fit-note h4 { margin: 0.25rem 0 0.25rem; }
+.fit-note ul { margin: 0; padding-left: 0; list-style: none; }
+.fit-note li { margin: 0.25rem 0; line-height: 1.4; }

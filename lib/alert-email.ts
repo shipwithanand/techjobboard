@@ -19,6 +19,8 @@ export interface DigestJob {
   pay: [number, number] | null;
   postedHoursAgo: number;
   visa?: "yes" | "no" | null;
+  /** Match % (daily top-matches email only). */
+  match?: number;
 }
 
 export interface DigestSection {
@@ -33,6 +35,8 @@ export interface DigestSection {
 }
 
 export interface Digest {
+  /** "matches" = the daily top-10 email from AI matching (one section, jobs ranked by match %). */
+  kind?: "alerts" | "matches";
   frequency: DigestFrequency;
   sections: DigestSection[];
   siteUrl: string;
@@ -86,6 +90,11 @@ function topCompanies(d: Digest, n: number) {
 
 export function digestSubject(d: Digest): string {
   const total = digestTotal(d);
+  if (d.kind === "matches") {
+    const n = d.sections[0]?.jobs.length ?? 0;
+    const { names, more } = topCompanies(d, 2);
+    return `Your top ${n === 1 ? "match" : `${n} matches`} today${names.length ? `: ${names.join(", ")}${more ? " and more" : ""}` : ""}`;
+  }
   const head =
     d.sections.length === 1 ? `${plural(total, "new job")} for "${cut(d.sections[0].alertName, 34)}"` : `${plural(total, "new job")} for your alerts`;
   const { names, more } = topCompanies(d, 2);
@@ -116,6 +125,7 @@ function logo(j: DigestJob): string {
 
 function jobRow(j: DigestJob, last: boolean): string {
   const tags = [
+    j.match != null ? pill(`${j.match}% match`, j.match >= 75 ? C.pink : C.lil, j.match >= 75 ? "#ffffff" : C.lilink) : "",
     payText(j.pay) ? pill(payText(j.pay), C.mint) : "",
     j.setting ? pill(j.setting, C.lil, C.lilink) : "",
     j.visa === "yes" ? pill("Sponsors visas", C.sun) : "",
@@ -132,8 +142,19 @@ function jobRow(j: DigestJob, last: boolean): string {
 </tr></table></td></tr>`;
 }
 
-function section(s: DigestSection): string {
+function section(s: DigestSection, kind: Digest["kind"]): string {
   const more = s.total - s.jobs.length;
+  if (kind === "matches") {
+    return `<tr><td style="padding:22px 2px 10px">
+<div style="font-size:12px;font-weight:800;color:${C.mute};text-transform:uppercase;letter-spacing:.06em">⭐ Best matches first</div>
+<div style="font-size:13px;color:${C.mute};line-height:18px">${esc(s.summary)}</div></td></tr>
+<tr><td bgcolor="#ffffff" style="background-color:#ffffff;border:2px solid ${C.ink};border-bottom-width:5px;border-radius:16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${s.jobs.map((j, i) => jobRow(j, i === s.jobs.length - 1)).join("\n")}</table>
+</td></tr>
+<tr><td style="padding:10px 2px 0">
+<a href="${esc(s.searchUrl)}" style="display:inline-block;background-color:#ffffff;color:${C.ink};border:2px solid ${C.ink};border-radius:999px;padding:8px 16px;font-weight:900;font-size:14px;text-decoration:none">See all your matches →</a>
+</td></tr>`;
+  }
   return `<tr><td style="padding:22px 2px 10px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td valign="middle"><div style="font-size:12px;font-weight:800;color:${C.mute};text-transform:uppercase;letter-spacing:.06em">🔔 Your alert</div>
@@ -168,16 +189,19 @@ export function digestHtml(d: Digest): string {
 </tr></table></td></tr>
 
 <tr><td bgcolor="${C.sun}" style="background-color:${C.sun};border:2px solid ${C.ink};border-bottom-width:5px;border-radius:18px;padding:16px 18px">
-<div style="font-size:24px;line-height:29px;font-weight:900">${plural(total, "new job")} for you</div>
-<div style="font-size:14px;line-height:20px;font-weight:700;margin-top:3px">Posted ${sinceWords[d.frequency]}, matching ${d.sections.length === 1 ? "your alert" : `your ${d.sections.length} alerts`}.</div>
+${d.kind === "matches"
+    ? `<div style="font-size:24px;line-height:29px;font-weight:900">Your top ${plural(d.sections[0]?.jobs.length ?? 0, "match", "matches")} today</div>
+<div style="font-size:14px;line-height:20px;font-weight:700;margin-top:3px">New jobs from the last day that fit your profile best.</div>`
+    : `<div style="font-size:24px;line-height:29px;font-weight:900">${plural(total, "new job")} for you</div>
+<div style="font-size:14px;line-height:20px;font-weight:700;margin-top:3px">Posted ${sinceWords[d.frequency]}, matching ${d.sections.length === 1 ? "your alert" : `your ${d.sections.length} alerts`}.</div>`}
 </td></tr>
 
-${d.sections.map(section).join("\n")}
+${d.sections.map((x) => section(x, d.kind)).join("\n")}
 
 <tr><td style="padding:24px 4px 0;font-size:12px;line-height:18px;color:${C.mute};text-align:center">
-<a href="${esc(d.manageUrl)}" style="color:${C.ink};font-weight:800">Manage alerts</a> &nbsp;·&nbsp;
-<a href="${esc(d.unsubscribeUrl)}" style="color:${C.ink};font-weight:800">Unsubscribe</a><br>
-Sent to ${esc(d.email)} because you saved job alerts on TechJobBoard.<br>
+<a href="${esc(d.manageUrl)}" style="color:${C.ink};font-weight:800">${d.kind === "matches" ? "Edit your profile" : "Manage alerts"}</a> &nbsp;·&nbsp;
+<a href="${esc(d.unsubscribeUrl)}" style="color:${C.ink};font-weight:800">${d.kind === "matches" ? "Stop these emails" : "Unsubscribe"}</a><br>
+Sent to ${esc(d.email)} because ${d.kind === "matches" ? "you asked for your top matches every morning" : "you saved job alerts"} on TechJobBoard.<br>
 Every job comes straight from the employer's own careers page. Always free.
 </td></tr>
 
@@ -187,6 +211,15 @@ Every job comes straight from the employer's own careers page. Always free.
 
 export function digestText(d: Digest): string {
   const total = digestTotal(d);
+  if (d.kind === "matches") {
+    const lines = [`Your top matches today (${d.dateLabel})`, ""];
+    for (const j of d.sections[0]?.jobs ?? []) {
+      const extra = [j.match != null ? `${j.match}% match` : "", payText(j.pay), j.setting, agoText(j.postedHoursAgo)].filter(Boolean).join(" · ");
+      lines.push(`${j.title} at ${j.company}`, `${j.location} · ${extra}`, j.url, "");
+    }
+    lines.push(`All your matches: ${d.sections[0]?.searchUrl ?? d.siteUrl}`, `Edit your profile: ${d.manageUrl}`, `Stop these emails: ${d.unsubscribeUrl}`);
+    return lines.join("\n");
+  }
   const lines = [`${plural(total, "new job")} for you (${d.dateLabel})`, ""];
   for (const s of d.sections) {
     lines.push(`== ${s.alertName} (${s.total} new) ==`, s.summary, "");

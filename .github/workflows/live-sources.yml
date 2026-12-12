@@ -14,4 +14,4 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
       - run: node --import tsx scripts/tmp/live-sources.ts
-        env: { EIGHTFOLD_MAX_LIST: "3000" }
+        env: { EIGHTFOLD_MAX_DETAILS: "30", EIGHTFOLD_MAX_LIST: "600" }

@@ -12,12 +12,13 @@
 //
 // Being polite (same pattern as Workday and iCIMS):
 // - robots.txt is read once per host; a host that doesn't allow /api/pcsx is never read.
-// - one shared queue: one request at a time, EIGHTFOLD_GAP_MS (1.5 s) apart; a 429 waits
-//   Retry-After or 30 s, 60 s, 120 s. (Microsoft answered 429 at 2 requests per 400 ms.)
+// - one shared queue: one request at a time, EIGHTFOLD_GAP_MS (2 s) apart; a 429 waits
+//   Retry-After or 15 s, 30 s, 60 s. (Dec 2026: Microsoft's front door answers 429 to about
+//   half of the requests from GitHub Actions even 8 s apart, other Eightfold sites never did.)
 // - for big employers only their software job families are listed (EIGHTFOLD_FILTERS).
 // - list pages are filtered to US + software titles before any description is read;
 //   descriptions are read only for jobs we don't hold yet (ctx.known), at most
-//   EIGHTFOLD_MAX_DETAILS per company per run (the rest come on the next run).
+//   EIGHTFOLD_MAX_DETAILS (100) per company per run (the rest come on the next run).
 // - 429/5xx answers are retried with growing pauses.
 import type { WorkSetting } from "../../types";
 import { classifyFamily } from "../classify";
@@ -27,10 +28,10 @@ import { AtsError, UA, type FetchContext, type Posting } from "./types";
 
 const PAGE = 10;
 const MAX_LIST = Number(process.env.EIGHTFOLD_MAX_LIST ?? 3000);
-const MAX_DETAILS = Number(process.env.EIGHTFOLD_MAX_DETAILS ?? 200);
+const MAX_DETAILS = Number(process.env.EIGHTFOLD_MAX_DETAILS ?? 100);
 const CONCURRENCY = Number(process.env.EIGHTFOLD_CONCURRENCY ?? 1);
-const GAP_MS = Number(process.env.EIGHTFOLD_GAP_MS ?? 1500);
-const retryBaseMs = () => Number(process.env.EIGHTFOLD_RETRY_BASE_MS ?? 30_000);
+const GAP_MS = Number(process.env.EIGHTFOLD_GAP_MS ?? 2000);
+const retryBaseMs = () => Number(process.env.EIGHTFOLD_RETRY_BASE_MS ?? 15_000);
 const TRIES = 4;
 
 /**
@@ -39,7 +40,7 @@ const TRIES = 4;
  * Checked Dec 2026 on the live sites.
  */
 export const EIGHTFOLD_FILTERS: Record<string, string[]> = {
-  "microsoft.com": ["profession=software engineering", "profession=research, applied, & data sciences", "profession=security engineering"],
+  "microsoft.com": ["filter_profession=software engineering", "filter_profession=research, applied, & data sciences", "filter_profession=security engineering"],
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

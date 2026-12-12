@@ -46,3 +46,21 @@ export function setDeviceSwitchedOff(off: boolean): void {
     ? `${NO_TRACK_COOKIE}=1; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax${secure}`
     : `${NO_TRACK_COOKIE}=; path=/; max-age=0; samesite=lax${secure}`;
 }
+
+// A real person doesn't open more than about 40 pages in 5 minutes. Past that it's a script or a
+// stuck tab, so further page views from this browser are dropped until it slows down.
+const BURST_KEY = "tjb-pv-times";
+const BURST_MAX = 40;
+const BURST_WINDOW_MS = 5 * 60 * 1000;
+
+/** Records one page view; true when this browser is over the burst limit and it should be dropped. */
+export function pageViewBurst(now = Date.now()): boolean {
+  try {
+    const recent = (JSON.parse(localStorage.getItem(BURST_KEY) || "[]") as number[]).filter((t) => now - t < BURST_WINDOW_MS);
+    recent.push(now);
+    localStorage.setItem(BURST_KEY, JSON.stringify(recent.slice(-BURST_MAX - 1)));
+    return recent.length > BURST_MAX;
+  } catch {
+    return false;
+  }
+}

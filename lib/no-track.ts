@@ -1,0 +1,46 @@
+// Keeps the owner's own visits, test runs and preview deployments out of the visitor numbers
+// (Vercel Web Analytics, Speed Insights and PostHog). Opening /no-track on a device sets a flag in
+// that browser; from then on nothing from that browser is counted. Browser-only helpers.
+
+export const NO_TRACK_PATH = "/no-track";
+const KEY = "tjb-no-track";
+// Also a cookie, so server-side counts (sign-up, alert created) can skip this browser too.
+export const NO_TRACK_COOKIE = "tjb_no_track";
+
+/** True when this visit must not be counted. */
+export function analyticsOff(): boolean {
+  if (typeof window === "undefined") return true;
+  // Preview deployments and local runs: only the live site counts.
+  const env = process.env.NEXT_PUBLIC_VERCEL_ENV;
+  if (env && env !== "production") return true;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return true;
+  // Automated browsers (Playwright, Puppeteer, Lighthouse, headless checks).
+  if (navigator.webdriver || /HeadlessChrome|Lighthouse|Playwright/i.test(navigator.userAgent)) return true;
+  // The switch page itself is never counted, even on the first visit.
+  if (location.pathname === NO_TRACK_PATH) return true;
+  try {
+    return localStorage.getItem(KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** True when this browser has been switched off with /no-track. */
+export function deviceSwitchedOff(): boolean {
+  try {
+    return localStorage.getItem(KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setDeviceSwitchedOff(off: boolean): void {
+  try {
+    if (off) localStorage.setItem(KEY, "1");
+    else localStorage.removeItem(KEY);
+  } catch {}
+  const secure = location.protocol === "https:" ? "; secure" : "";
+  document.cookie = off
+    ? `${NO_TRACK_COOKIE}=1; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax${secure}`
+    : `${NO_TRACK_COOKIE}=; path=/; max-age=0; samesite=lax${secure}`;
+}

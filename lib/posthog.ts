@@ -1,14 +1,16 @@
 "use client";
 
 import type { PostHog } from "posthog-js";
+import { analyticsOff } from "./no-track";
 
 // PostHog (optional): on only when NEXT_PUBLIC_POSTHOG_KEY is set. Loaded lazily so the site
 // downloads nothing extra without it. Cookieless: persistence "memory" keeps no cookies or local
-// storage, so no consent banner is needed. No session recordings, no surveys, nobody identified.
+// storage, so no consent banner is needed. Not started at all for the owner's devices, automated
+// browsers and preview deployments (lib/no-track.ts). No session recordings, no surveys, nobody identified.
 const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 
 export const posthogReady: Promise<PostHog> | null =
-  key && typeof window !== "undefined"
+  key && typeof window !== "undefined" && !analyticsOff()
     ? import("posthog-js").then(({ default: posthog }) => {
         posthog.init(key, {
           // Through our own domain (rewrite in next.config.ts), so ad blockers don't drop events.

@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import type { ServerKind } from "../events";
+import { NO_TRACK_COOKIE } from "../no-track";
 
 /**
  * Sends a server-side event (sign-up, alert created) to PostHog's capture API when
@@ -8,6 +10,11 @@ import type { ServerKind } from "../events";
 export async function logEvent(kind: ServerKind, properties: Record<string, string | number | boolean> = {}): Promise<void> {
   const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
   if (!key) return;
+  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") return;
+  // A browser switched off with /no-track (the owner). Outside a request (cron jobs) there are no cookies.
+  try {
+    if ((await cookies()).get(NO_TRACK_COOKIE)?.value === "1") return;
+  } catch {}
   const host = (process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com").replace(/\/$/, "");
   try {
     await fetch(`${host}/i/v0/e/`, {

@@ -4,6 +4,7 @@
 
 export const NO_TRACK_PATH = "/no-track";
 const KEY = "tjb-no-track";
+export const BOT_UA = /bot\b|crawl|spider|slurp|HeadlessChrome|Lighthouse|Playwright|PhantomJS|Google-InspectionTool|GoogleOther|facebookexternalhit|BingPreview/i;
 // Also a cookie, so server-side counts (sign-up, alert created) can skip this browser too.
 export const NO_TRACK_COOKIE = "tjb_no_track";
 
@@ -14,8 +15,9 @@ export function analyticsOff(): boolean {
   const env = process.env.NEXT_PUBLIC_VERCEL_ENV;
   if (env && env !== "production") return true;
   if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return true;
-  // Automated browsers (Playwright, Puppeteer, Lighthouse, headless checks).
-  if (navigator.webdriver || /HeadlessChrome|Lighthouse|Playwright/i.test(navigator.userAgent)) return true;
+  // Automated browsers (Playwright, Puppeteer, Lighthouse, headless checks) and search engine
+  // crawlers that run the page's scripts (Googlebot renders every job page in the sitemap).
+  if (navigator.webdriver || BOT_UA.test(navigator.userAgent)) return true;
   // The switch page itself is never counted, even on the first visit.
   if (location.pathname === NO_TRACK_PATH) return true;
   try {

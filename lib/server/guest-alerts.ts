@@ -98,7 +98,6 @@ export async function createGuestAlert(input: { email: unknown; name: unknown; f
   const filters: Filters = { ...emptyFilters(), ...raw, minMatch: 0 };
   const name = (typeof input.name === "string" && input.name.trim() ? input.name.trim() : describeFilters(filters)).slice(0, 300);
   const frequency: AlertFrequency = isGuestFreq(input.frequency) ? input.frequency : "Daily digest";
-  if (!canSendEmail() && process.env.NODE_ENV === "production") return { ok: false, status: 503, error: "Email alerts aren't set up yet. Try again later." };
 
   await ensureUserTables();
   const sql = await readyDb();
@@ -147,6 +146,12 @@ export async function createGuestAlert(input: { email: unknown; name: unknown; f
               values (${id}, ${u.id}, ${name}, ${sql.json(filters as never)}, ${frequency}, false, ${ipH})`;
   }
 
+  // Sending the confirm email needs the email key here. (Without confirm, nothing is sent now:
+  // the scheduled alert run sends from production, so previews without the key still work.)
+  if (!canSendEmail() && process.env.NODE_ENV === "production") {
+    if (!dupe) await sql`delete from user_alerts where id = ${id} and not confirmed`;
+    return { ok: false, status: 503, error: "Email alerts aren't set up yet. Try again later." };
+  }
   // Confirm emails share the alert emails' daily limit (Resend free plan: 100 a day in total).
   const perDay = Number(process.env.ALERT_EMAILS_PER_DAY ?? 80);
   const [{ day }] = await sql<{ day: number }[]>`select count(*)::int as day from alert_emails where sent_at > now() - interval '24 hours'`;

@@ -75,7 +75,7 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
         <div className="stats" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
           <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
           <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
-            <b>{stats.newToday.toLocaleString()}</b><span>new today →</span>
+            <b>{stats.newToday.toLocaleString()}</b><span>new today</span>
           </Link>
           <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
           <div><b>2 h</b><span>max time between checks</span></div>

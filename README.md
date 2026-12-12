@@ -1,6 +1,6 @@
 # TechJobBoard
 
-Free tech job search. Every job comes straight from the employer's hiring system (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday, Gem, Rippling, Recruitee, iCIMS) and is checked live.
+Free tech job search. Every job comes straight from the employer's hiring system (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday, Gem, Rippling, Recruitee, iCIMS, Eightfold, plus Amazon's own job site) and is checked live.
 
 Next.js app (UI + jobs API + job collector) for Vercel, with Postgres (Neon). Without a database it runs on **sample data**. Signed-out visitors keep saved jobs in the browser (localStorage); signing in (email link or Google, via Better Auth) copies them into Postgres and syncs them across devices.
 
@@ -22,7 +22,7 @@ GitHub Actions "Collect jobs" (every 2 h) ── npm run collect  (falls back to
                                    │  lease in Postgres: never two runs at once
                                    │  picks companies whose next_check_at is due, 6 at a time, 35 min budget
                                    ▼
-              Greenhouse / Lever / Ashby / Workable / SmartRecruiters / Workday / Gem / Rippling / Recruitee public APIs, iCIMS sitemaps + job pages (lib/server/ats/*)
+              Greenhouse / Lever / Ashby / Workable / SmartRecruiters / Workday / Gem / Rippling / Recruitee / Eightfold / amazon.jobs public APIs, iCIMS sitemaps + job pages (lib/server/ats/*)
                                    ▼
    normalize (lib/server/normalize.ts, classify.ts, text.ts, location.ts)
      title, family, level, years, Remote/Hybrid/Onsite, location, USD pay, must/nice skills,

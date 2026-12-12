@@ -15,6 +15,7 @@
 // - descriptions are fetched only for jobs we don't hold yet (ctx.known), at most
 //   WD_MAX_DETAILS per company per run; the rest are picked up on the next run.
 // - 429/503 answers are retried with growing pauses.
+import { execFile } from "node:child_process";
 import type { WorkSetting } from "../../types";
 import { classifyFamily } from "../classify";
 import { US_ONLY, isUsLocation } from "../location";
@@ -96,6 +97,61 @@ function headersFor(url: string, json: boolean): Record<string, string> {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Transport. Cloudflare in front of Workday refuses Node's built-in fetch on sight (HTTP 429
+// on the first request, from any network) but accepts curl with the very same request, user
+// agent and headers (tested Dec 12 from a home connection). So Workday requests go through
+// the curl command when it's installed: same honest TechJobBoardBot user agent, same pace,
+// robots.txt still respected. WD_TRANSPORT=fetch switches back (tests use it).
+
+interface HttpInit {
+  method?: string;
+  headers: Record<string, string>;
+  body?: string;
+  timeoutMs: number;
+}
+
+const MARK = "\n__TJB_CURL__";
+let curlMissing = false;
+
+function curlHttp(url: string, init: HttpInit): Promise<Response> {
+  const args = ["-sS", "--compressed", "--max-time", String(Math.ceil(init.timeoutMs / 1000)), "-X", init.method ?? "GET"];
+  for (const [k, v] of Object.entries(init.headers)) args.push("-H", `${k}: ${v}`);
+  if (init.body != null) args.push("--data-binary", "@-");
+  args.push("-w", `${MARK}%{http_code}${MARK}%{header_json}`, url);
+  return new Promise((resolve, reject) => {
+    const child = execFile("curl", args, { maxBuffer: 64 * 1024 * 1024, encoding: "utf8" }, (err, stdout) => {
+      if (err) return reject(err);
+      const parts = stdout.split(MARK);
+      const headerJson = parts.pop() ?? "{}";
+      const status = Number(parts.pop());
+      const text = parts.join(MARK);
+      const headers = new Headers();
+      try {
+        for (const [k, v] of Object.entries(JSON.parse(headerJson) as Record<string, string[]>)) for (const x of v) headers.append(k, x);
+      } catch {
+        /* no headers */
+      }
+      if (!status) return reject(new Error("curl gave no HTTP status"));
+      // 1xx/204/304 can't carry a body in a Response.
+      resolve(new Response([101, 204, 205, 304].includes(status) ? null : text, { status, headers }));
+    });
+    if (init.body != null) child.stdin?.end(init.body);
+  });
+}
+
+export async function wdHttp(url: string, init: HttpInit): Promise<Response> {
+  if (process.env.WD_TRANSPORT !== "fetch" && !curlMissing) {
+    try {
+      return await curlHttp(url, init);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      curlMissing = true; // no curl here (e.g. on Vercel): fall back to fetch
+    }
+  }
+  return fetch(url, { method: init.method ?? "GET", headers: init.headers, body: init.body, signal: AbortSignal.timeout(init.timeoutMs), cache: "no-store" });
+}
+
 async function wdFetch(url: string, init: { method?: string; body?: unknown; tries?: number } = {}): Promise<unknown> {
   const tries = init.tries ?? 3;
   const host = new URL(url).host;
@@ -104,12 +160,11 @@ async function wdFetch(url: string, init: { method?: string; body?: unknown; tri
     if (paused) throw new AtsError(`HTTP 429 from ${host} (Workday paused for this run: ${paused})`, 429);
     const res = await slot(async () => {
       try {
-        return await fetch(url, {
+        return await wdHttp(url, {
           method: init.method ?? "GET",
           headers: headersFor(url, !!init.body),
           body: init.body ? JSON.stringify(init.body) : undefined,
-          signal: AbortSignal.timeout(30_000),
-          cache: "no-store",
+          timeoutMs: 30_000,
         });
       } catch (e) {
         return e as Error;
@@ -182,7 +237,7 @@ async function checkRobots(b: WdBoard): Promise<void> {
   if (!p) {
     p = slot(async () => {
       try {
-        const res = await fetch(`${host}/robots.txt`, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(15_000) });
+        const res = await wdHttp(`${host}/robots.txt`, { headers: { "user-agent": UA }, timeoutMs: 15_000 });
         return res.ok ? parseRobots(await res.text()) : [];
       } catch {
         return [];

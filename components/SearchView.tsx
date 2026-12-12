@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { LEVELS, SETTINGS } from "@/lib/constants";
-import { describeFilters, emptyFilters, payRange, slugLabel, postedLabel, typeLabel, yoeTag } from "@/lib/filters";
+import { describeFilters, emptyFilters, joinQuery, payRange, phraseLabel, splitQuery, slugLabel, postedLabel, typeLabel, yoeTag } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
 import { searchFromUrl, searchQueryString } from "@/lib/search-url";
@@ -123,9 +123,12 @@ export function SearchView() {
 
   // Removable tags that show how we read the search.
   const companyName = (slug: string) => search.jobs.find((j) => j.companyId === slug)?.company.name ?? slugLabel(slug);
+  const qParts = splitQuery(F.q);
   const tags: { label: string; remove: () => void }[] = [
     ...(F.companies ?? []).map((v) => ({ label: companyName(v), remove: () => update({ companies: F.companies.filter((x) => x !== v) }) })),
-    ...(F.q ? [{ label: `"${F.q}"`, remove: () => update({ q: "" }) }] : []),
+    // Each title phrase gets its own tag, named for what it matches; leftover words share one.
+    ...qParts.phrases.map((p) => ({ label: phraseLabel(p), remove: () => update({ q: joinQuery(qParts.phrases.filter((x) => x !== p), qParts.words) }) })),
+    ...(qParts.words ? [{ label: `"${qParts.words}"`, remove: () => update({ q: joinQuery(qParts.phrases, "") }) }] : []),
     ...F.families.map((v) => ({ label: v, remove: () => update({ families: F.families.filter((x) => x !== v) }) })),
     ...(F.level ? [{ label: F.level, remove: () => update({ level: "" }) }] : []),
     ...F.include.map((v) => ({ label: v, remove: () => update({ include: F.include.filter((x) => x !== v) }) })),

@@ -180,8 +180,8 @@ export async function collectCompany(
   const res: CompanyResult = { slug: c.slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 };
   let postings: Posting[];
   try {
-    // Fetchers that read one page per job (Workday, Rippling) skip the jobs we already hold.
-    const known = (c.ats === "workday" || c.ats === "rippling") && !refresh
+    // Fetchers that read one page per job (Workday, Rippling, iCIMS) skip the jobs we already hold.
+    const known = (c.ats === "workday" || c.ats === "rippling" || c.ats === "icims") && !refresh
       ? new Set((await sql`select ats_job_id from jobs where company_id = ${c.id} and closed_at is null`).map((r) => r.ats_job_id as string))
       : undefined;
     postings = await (fetcher ?? FETCHERS[c.ats])(c.board, { known });

@@ -1,0 +1,16 @@
+# Temporary: live check of the iCIMS reader (removed before merge).
+name: iCIMS probe
+on:
+  push:
+    branches: [claude/project-thread-wprir9]
+    paths: [.github/workflows/icims-probe.yml, scripts/icims-probe.ts, lib/server/ats/icims.ts]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node --import tsx scripts/icims-probe.ts

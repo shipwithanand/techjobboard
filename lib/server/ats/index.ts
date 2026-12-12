@@ -1,5 +1,6 @@
 import { fetchAshby } from "./ashby";
 import { fetchGem } from "./gem";
+import { fetchIcims } from "./icims";
 import { fetchGreenhouse } from "./greenhouse";
 import { fetchLever } from "./lever";
 import { fetchRecruitee } from "./recruitee";
@@ -19,6 +20,7 @@ export const FETCHERS: Record<AtsName, (board: string, ctx?: FetchContext) => Pr
   gem: fetchGem,
   rippling: fetchRippling,
   recruitee: fetchRecruitee,
+  icims: fetchIcims,
 };
 
 export { AtsError, type AtsName, type FetchContext, type Posting } from "./types";

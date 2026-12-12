@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Nunito } from "next/font/google";
 import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { Header } from "@/components/Header";
 import { InlineScript } from "@/components/InlineScript";
+import { SiteAnalytics } from "@/components/SiteAnalytics";
 import { Toast } from "@/components/Toast";
 import { Feedback } from "@/components/Feedback";
 import { StoreProvider } from "@/lib/store";
@@ -41,10 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Toast />
           <Feedback />
         </StoreProvider>
-        {/* Vercel Web Analytics (cookieless visitor + page view counts) and Speed Insights (real-user page speed). Both only send data on Vercel deployments. */}
-        <Analytics />
-        {/* Hobby plan: 10k Speed Insights events per rolling 30 days, then collection pauses 14+ days. Sample half of visits to stretch it. */}
-        <SpeedInsights sampleRate={0.5} />
+        <SiteAnalytics />
       </body>
     </html>
   );

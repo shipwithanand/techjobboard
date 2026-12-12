@@ -1,5 +1,5 @@
-import { fetchOracle, listOracle, oracleName } from "../lib/server/ats/oracle";
-import { fetchBamboohr, listBamboohr } from "../lib/server/ats/bamboohr";
+import { fetchOracle, listOracle, oracleName } from "../lib/server/ats/oracle.ts";
+import { fetchBamboohr, listBamboohr } from "../lib/server/ats/bamboohr.ts";
 
 const raw = async (url: string) => {
   const r = await fetch(url, { headers: { "user-agent": "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)", accept: "application/json" } });

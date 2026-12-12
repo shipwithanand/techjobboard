@@ -2,7 +2,7 @@ name: probe-ob (temporary)
 on:
   push:
     branches: [claude/sources-oracle-bamboohr]
-    paths: [research/probe-ob.ts, .github/workflows/probe-ob.yml]
+    paths: [research/probe-ob.mts, .github/workflows/probe-ob.yml]
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -12,5 +12,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
-      - run: node --import tsx research/probe-ob.ts
+      - run: node --import tsx research/probe-ob.mts
         env: { ORACLE_MAX_DETAILS: "3", BAMBOOHR_MAX_DETAILS: "3" }

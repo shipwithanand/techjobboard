@@ -6,7 +6,7 @@ export type EmploymentType = "full_time" | "part_time" | "contract" | "internshi
 export type VisaFilter = "" | "open" | "yes";
 /** Years of experience a posting asks for, grouped by its minimum. */
 export type YoeBucket = "0-1" | "2-4" | "5-7" | "8+";
-export type Ats = "Greenhouse" | "Lever" | "Ashby" | "Workable" | "SmartRecruiters" | "Workday" | "Gem" | "Rippling" | "Recruitee" | "iCIMS" | "Eightfold" | "Amazon";
+export type Ats = "Greenhouse" | "Lever" | "Ashby" | "Workable" | "SmartRecruiters" | "Workday" | "Gem" | "Rippling" | "Recruitee" | "iCIMS" | "Eightfold" | "Amazon" | "Oracle" | "BambooHR";
 
 export interface Company {
   /** Our slug for the company, e.g. "stripe". */

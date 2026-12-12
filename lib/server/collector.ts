@@ -36,6 +36,23 @@ const MIN_TECH_ANY = Number(process.env.MIN_TECH_ANY ?? 10);
 const MIN_TECH_SHARE = Number(process.env.MIN_TECH_SHARE ?? 0.1);
 /** Below this share of software jobs, titles need a clear software word (see classifyFamily strict). */
 const STRICT_BELOW_SHARE = 0.25;
+// Boards that list jobs but aren't one employer hiring: investors' portfolio boards, gig-task
+// marketplaces, and a company's second board (prospects, campus, university recruiting).
+const NOT_EMPLOYER_NAMES = /^(prolific( academic)?( ltd)?|signalfire|pear vc)$/i;
+const NOT_EMPLOYER = [
+  { re: /(^|[\s_-])(vc|ventures|venture partners|portfolio|talent network|talent collective)($|[\s_-])/i, why: "investor or talent-network board" },
+  { re: /(^|[\s_-])(prospects|campus|university[\s_-]recruiting|early[\s_-]talent[\s_-]board)($|[\s_-])/i, why: "a company's second board" },
+  { re: /talent$/i, why: "staffing board" },
+];
+
+/** Why this board is not one employer's own job board (null = fine). */
+export function notAnEmployer(board: string, name: string | null | undefined): string | null {
+  const n = (name ?? "").trim();
+  if (NOT_EMPLOYER_NAMES.test(n)) return "not an employer board (portfolio or gig tasks)";
+  for (const r of NOT_EMPLOYER) if (r.re.test(board) || r.re.test(n)) return `not an employer board (${r.why})`;
+  return null;
+}
+
 export const isTechEmployer = (tech: number, feed: number) =>
   tech >= MIN_TECH_JOBS && (tech >= MIN_TECH_ANY || (feed > 0 && tech / feed >= MIN_TECH_SHARE));
 export const needsStrictTitles = (tech: number, feed: number) => feed > 0 && tech / feed < STRICT_BELOW_SHARE;
@@ -352,7 +369,14 @@ export async function collectCompany(
       if (!c.strict_titles && needsStrictTitles(res.tech, feedSize)) {
         await tx`update companies set strict_titles = true where id = ${c.id}`;
       }
-      if (!isTechEmployer(res.tech, feedSize)) {
+      const notEmployer = notAnEmployer(c.board, c.name);
+      if (notEmployer) {
+        res.warning = `${notEmployer}: switched off`;
+        await tx`update companies set active = false where id = ${c.id}`;
+        await tx`
+          update board_candidates set status = 'dead', checked_at = now(), last_error = ${notEmployer}, next_check_at = null
+          where ats = ${c.ats} and lower(board) = lower(${c.board})`;
+      } else if (!isTechEmployer(res.tech, feedSize)) {
         res.warning = `not a tech employer (${res.tech} of ${feedSize} jobs): switched off`;
         await tx`update companies set active = false where id = ${c.id}`;
         await tx`

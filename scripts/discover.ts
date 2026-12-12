@@ -22,7 +22,7 @@ async function main() {
       log(`open-jobs-data failed: ${(e as Error).message}`);
     }
     const patterns = process.env.CC_PATTERNS?.split(",").map((s) => s.trim()).filter(Boolean);
-    // Boards are saved after each crawl/pattern, so a run cut short keeps what it found.
+    // Boards are saved every few index pages and after each crawl/pattern, so a run cut short keeps what it found.
     let added = 0;
     const cc = await fromCommonCrawl({
       crawls: Number(process.env.CC_CRAWLS || 1),

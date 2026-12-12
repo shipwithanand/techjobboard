@@ -7,7 +7,7 @@ create table if not exists companies (
   id                   serial primary key,
   slug                 text not null unique,          -- our id, e.g. "stripe"
   name                 text not null,
-  ats                  text not null check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'workday', 'gem', 'rippling', 'recruitee')),
+  ats                  text not null check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'workday', 'gem', 'rippling', 'recruitee', 'icims')),
   board                text not null,                 -- the ATS board token / site name
   stage                text check (stage in ('Startup', 'Growth', 'Public')),
   industry             text,
@@ -130,7 +130,7 @@ alter table jobs add column if not exists clearance_required boolean not null de
 alter table jobs add column if not exists posting_url text;                     -- the job's own page; apply_url goes straight to the form
 -- More ATSs (Dec 2026): widen the ats check on existing databases.
 alter table companies drop constraint if exists companies_ats_check;
-alter table companies add constraint companies_ats_check check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'workday', 'gem', 'rippling', 'recruitee'));
+alter table companies add constraint companies_ats_check check (ats in ('greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'workday', 'gem', 'rippling', 'recruitee', 'icims'));
 create index if not exists jobs_closed on jobs (closed_at) where closed_at is not null;
 -- Repost count for the trust line: other rows (closed or duplicate) with the same title + location.
 create index if not exists jobs_company_dedupe on jobs (company_id, dedupe_key);

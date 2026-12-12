@@ -53,17 +53,17 @@ const NOT_TECH = rx([
 
 // A title that names a software role outright. Lets it past list 1b.
 const SWE =
-  /software (engineer|developer|development)|\bswe\b|full[- ]?stack|back[- ]?end|front[- ]?end engineer|data scien|data engineer|machine learning|\bml engineer|security engineer|site reliability|\bsre\b|devops|firmware|embedded software|\bdeveloper\b(?! (relations|advocate|marketing|gtm|experience|documentation|evangel))/i;
+  /software (engineer|developer|development)|\bswe\b|\bsde\b|full[- ]?stack|back[- ]?end|front[- ]?end engineer|data scien|data engineer|machine learning|\bml engineer|security engineer|site reliability|\bsre\b|devops|firmware|embedded software|\bdeveloper\b(?! (relations|advocate|marketing|gtm|experience|documentation|evangel))/i;
 
 // 2. Skipped unless the title is clearly engineering ("Software Engineer, Finance Platform" stays).
 const NOT_TECH_UNLESS_ENG =
   /\b(business development|talent|marketing|support|legal|counsel|attorney|paralegal|finance|financial|accountant|accounting|payroll|people|hr|human resources|nurse|clinical|physician|content|copywriter|operations|office|assistant|analyst|strategist|consultant|specialist|manager)\b/i;
-const ENG_WORD = /software|developer|engineer(ing)?\b|scien(ce|tist)|machine learning|\bsre\b|devops|programmer|architect|\bsdet\b|technical staff/i;
+const ENG_WORD = /software|developer|engineer(ing)?\b|scien(ce|tist)|machine learning|\bsre\b|devops|programmer|architect|\bsdet\b|\bsde\b|technical staff/i;
 
 // 3. A software signal. Needed for every title at hardware-heavy companies
 //    ("strict" in the company list), where "Systems Engineer" means aerospace.
 const SOFTWARE_SIGNAL =
-  /software|developer|\bswe\b|programmer|back[- ]?end|front[- ]?end|full[- ]?stack|web|mobile|\bios\b|android|machine learning|\bml\b|\bai\b|data (engineer|scien|platform|infrastructure)|analytics engineer|devops|\bsre\b|site reliability|infrastructure|platform|cloud|security|firmware|embedded|autonomy|perception|simulation|robotics software|computer vision|research (engineer|scientist)|technical staff|\bsdet\b|test automation|distributed systems|kubernetes|linux|database/i;
+  /software|developer|\bswe\b|\bsde\b|programmer|back[- ]?end|front[- ]?end|full[- ]?stack|web|mobile|\bios\b|android|machine learning|\bml\b|\bai\b|data (engineer|scien|platform|infrastructure)|analytics engineer|devops|\bsre\b|site reliability|infrastructure|platform|cloud|security|firmware|embedded|autonomy|perception|simulation|robotics software|computer vision|research (engineer|scientist)|technical staff|\bsdet\b|test automation|distributed systems|kubernetes|linux|database/i;
 
 // First match wins, so more specific families come first.
 const FAMILY_RULES: [string, RegExp][] = [
@@ -78,11 +78,11 @@ const FAMILY_RULES: [string, RegExp][] = [
   ["Frontend", /\b(front[- ]?end|ui engineer|web engineer|design engineer|design systems engineer|javascript engineer|web developer)\b/i],
   ["Full-stack", /\bfull[- ]?stack\b/i],
   ["Backend", /\b(back[- ]?end|server[- ]side|api engineer|distributed systems|payments engineer|java engineer)\b/i],
-  ["Software", /\b(software|developer|programmer|swe|member of technical staff|mts|engineer|engineering lead|coder)\b/i],
+  ["Software", /\b(software|developer|programmer|swe|sde|member of technical staff|mts|engineer|engineering lead|coder)\b/i],
 ];
 
 // Titles that need a word like "engineer" next to the family's keyword.
-const ROLE_WORD = /engineer|developer|scien|architect|sre|devops|programmer|researcher|technical staff|swe|sdet|dba|analyst|qa|tester/i;
+const ROLE_WORD = /engineer|developer|scien|architect|sre|devops|programmer|researcher|technical staff|swe|sde|sdet|dba|analyst|qa|tester/i;
 
 /**
  * The role family for a tech job, or null if it isn't a tech role.

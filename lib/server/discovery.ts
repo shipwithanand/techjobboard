@@ -4,6 +4,7 @@
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
 import { getJson } from "./ats/types";
+import { eightfoldName, listEightfoldPostings } from "./ats/eightfold";
 import { icimsName, listIcimsPostings } from "./ats/icims";
 import { recruiteeName } from "./ats/recruitee";
 import { listRipplingPostings, ripplingName } from "./ats/rippling";
@@ -19,7 +20,7 @@ export interface Candidate {
   name?: string | null;
 }
 
-const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday", "gem", "rippling", "recruitee", "icims"];
+const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday", "gem", "rippling", "recruitee", "icims", "eightfold"];
 // Boards whose names are case-sensitive in their API; the rest are stored lowercase.
 const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters", "workday", "rippling"]);
 const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
@@ -39,6 +40,8 @@ const BOARD_RX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const RECRUITEE_HOSTS = new Set(["www", "app", "api", "blog", "support", "help", "careers", "status", "docs", "cdn", "assets", "static", "partners", "developers", "auth", "login"]);
 // {x}.icims.com hosts that are iCIMS's own sites, not employer portals.
 const ICIMS_HOSTS = new Set(["developer-community", "careers-icims", "cdn-icims", "login-icims"]);
+// {x}.eightfold.ai hosts that are Eightfold's own sites, not employer career sites.
+const EIGHTFOLD_HOSTS = new Set(["www", "app", "api", "app-wu", "app-eu", "demo", "static", "docs", "help", "support", "status", "careers", "eightfold", "login"]);
 // Paths on ats.rippling.com and jobs.gem.com that are not boards.
 const PATH_RESERVED = new Set(["api", "internal", "static", "assets", "_next", "favicon.ico", "robots.txt", "sitemap.xml", "jobs", "embed", "login", "careers", "search"]);
 
@@ -73,6 +76,14 @@ export function boardFromUrl(raw: string): Candidate | null {
   // Only job pages count, so iCIMS's own sites (www, community ...) never match.
   const ic = /^([a-z0-9][a-z0-9-]{0,62})\.icims\.com$/.exec(host);
   if (ic) return segs[0]?.toLowerCase() === "jobs" && ic[1].includes("-") && !ICIMS_HOSTS.has(ic[1]) ? { ats: "icims", board: ic[1] } : null;
+  // Eightfold: {tenant}.eightfold.ai/careers...?domain={employer domain} -> "{host}|{domain}".
+  // Every API call needs the employer's domain, so only links that carry it count.
+  const ef = /^([a-z0-9][a-z0-9-]{0,62})\.eightfold\.ai$/.exec(host);
+  if (ef) {
+    const domain = (u.searchParams.get("domain") ?? "").toLowerCase().trim();
+    if (EIGHTFOLD_HOSTS.has(ef[1]) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || domain.endsWith("eightfold.ai")) return null;
+    return { ats: "eightfold", board: `${host}|${domain}` };
+  }
   if (host === "boards.greenhouse.io" || host === "job-boards.greenhouse.io" || host === "boards.eu.greenhouse.io" || host === "job-boards.eu.greenhouse.io") {
     ats = "greenhouse";
     board = segs[0] === "embed" ? u.searchParams.get("for") : segs[0];
@@ -118,7 +129,7 @@ export function boardFromUrl(raw: string): Candidate | null {
  * Common Crawl's URL index (free, monthly): every crawled page on the ATS hosts.
  * https://index.commoncrawl.org — one request at a time, with pauses, as they ask.
  */
-const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*", "*.myworkdayjobs.com", "jobs.gem.com/*", "ats.rippling.com/*", "*.recruitee.com", "*.icims.com"];
+const CC_PATTERNS = ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*", "jobs.lever.co/*", "jobs.eu.lever.co/*", "jobs.ashbyhq.com/*", "apply.workable.com/*", "*.workable.com", "jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*", "*.myworkdayjobs.com", "jobs.gem.com/*", "ats.rippling.com/*", "*.recruitee.com", "*.icims.com", "*.eightfold.ai"];
 
 /** Index pages read between two saves of the boards found so far. */
 const FLUSH_EVERY_PAGES = Number(process.env.CC_FLUSH_EVERY_PAGES ?? 5);
@@ -356,6 +367,7 @@ const ATS_GAP_MS: Partial<Record<AtsName, number>> = {
   lever: Number(process.env.VERIFY_LEVER_GAP_MS ?? 500),
   rippling: Number(process.env.VERIFY_RIPPLING_GAP_MS ?? 1000),
   icims: Number(process.env.VERIFY_ICIMS_GAP_MS ?? 1000),
+  eightfold: Number(process.env.VERIFY_EIGHTFOLD_GAP_MS ?? 1000),
 };
 /** After a 429 an ATS waits 1, 2, 4 ... minutes; after this many 429s in a row it is left for the next run. */
 const MAX_RATE_LIMITS = Number(process.env.VERIFY_MAX_429 ?? 4);
@@ -423,6 +435,10 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
     const n = await icimsName(c.board).catch(() => null);
     if (n) return n;
   }
+  if (!c.name?.trim() && c.ats === "eightfold") {
+    const n = eightfoldName(c.board);
+    if (n) return n;
+  }
   if (!c.name?.trim() && c.ats === "rippling") {
     const n = await ripplingName(c.board).catch(() => null);
     if (n) return n;
@@ -470,10 +486,10 @@ export async function runVerifier(opts: {
   const t0 = Date.now();
   await ensureSetup(sql);
   const s: VerifySummary = { checked: 0, promoted: [], fewJobs: 0, dead: 0, errors: 0, remaining: 0, dbMb: await dbSizeMb(sql), ms: 0 };
-  // Workday, Rippling and iCIMS read one page per description, so boards are judged from the list alone.
+  // Workday, Rippling, iCIMS and Eightfold read one page per description, so boards are judged from the list alone.
   const fetchBoard =
     opts.fetcher ??
-    ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : ats === "icims" ? listIcimsPostings(board) : FETCHERS[ats](board)));
+    ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : ats === "icims" ? listIcimsPostings(board) : ats === "eightfold" ? listEightfoldPostings(board) : FETCHERS[ats](board)));
   const deadline = t0 + opts.budgetMs - 30_000;
   let budgetLeft = opts.limit ?? 3000;
 
@@ -574,8 +590,8 @@ export async function runVerifier(opts: {
     if (!co) return; // already a company
     s.promoted.push(co.slug as string);
     // First collection with the postings we already have: the company is live now, not in 2 hours.
-    // (Workday, Rippling and iCIMS postings here have no descriptions yet: collect them for real.)
-    const listOnly = c.ats === "workday" || c.ats === "rippling" || c.ats === "icims";
+    // (Workday, Rippling, iCIMS and Eightfold postings here have no descriptions yet: collect them for real.)
+    const listOnly = c.ats === "workday" || c.ats === "rippling" || c.ats === "icims" || c.ats === "eightfold";
     await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, listOnly ? undefined : async () => postings);
   };
 

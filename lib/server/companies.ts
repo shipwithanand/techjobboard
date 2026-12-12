@@ -8,6 +8,7 @@
 //   jobs.lever.co/{board}            (EU boards: jobs.eu.lever.co/{board} -> "eu:{board}")
 //   jobs.ashbyhq.com/{board}
 //   {tenant}.{shard}.myworkdayjobs.com/{site}  -> "{tenant}.{shard}/{site}" (check its robots.txt allows the site)
+//   {tenant}.eightfold.ai/careers?domain={d}   -> "{tenant}.eightfold.ai|{d}" (Eightfold)
 import type { Stage } from "../types";
 import type { AtsName } from "./ats/types";
 
@@ -226,6 +227,11 @@ export const SEED_COMPANIES: SeedCompany[] = [
   wd("leidos", "Leidos", "leidos.wd5/External", "Public", "Defense tech", true),
   wd("ge-aerospace", "GE Aerospace", "geaerospace.wd5/GE_ExternalSite", "Public", "Aerospace", true),
   wd("ge-healthcare", "GE HealthCare", "gehc.wd5/GEHC_ExternalSite", "Public", "Health tech", true),
+
+  // Own career sites (checked Dec 2026: robots.txt allows the job API we read).
+  { slug: "amazon", name: "Amazon", ats: "amazon", board: "amazon", stage: "Public", industry: "Cloud & e-commerce" },
+  // Eightfold: board is "{host}|{employer domain}".
+  { slug: "microsoft", name: "Microsoft", ats: "eightfold", board: "apply.careers.microsoft.com|microsoft.com", stage: "Public", industry: "Cloud & software" },
 ];
 
 /**

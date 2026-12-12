@@ -19,6 +19,9 @@ test("tech vs not tech", () => {
     ["Firmware Engineer", "Embedded"],
     ["Security Engineer, Detection", "Security"],
     ["SDET", "QA / Test"],
+    // Amazon writes "SDE" for Software Development Engineer.
+    ["SDE II, Ads Platform", "Software"],
+    ["SDE, Constellation Operations, Amazon Leo", "Software"],
     ["Engineering Manager, Platform", "Eng management"],
     ["Sales Engineer", null],
     ["Solutions Architect", null],

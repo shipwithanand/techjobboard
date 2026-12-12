@@ -10,7 +10,7 @@ import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 
 const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
-const SOURCES = ["Greenhouse", "Lever", "Ashby", "Workable", "SmartRecruiters", "Workday", "Gem", "Rippling", "Recruitee", "iCIMS"];
+const SOURCES = ["Greenhouse", "Lever", "Ashby", "Workable", "SmartRecruiters", "Workday", "Gem", "Rippling", "Recruitee", "iCIMS", "Eightfold"];
 
 const WHY = [
   { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job comes from the employer's own hiring system. No agencies, no reposts, no “promoted” listings." },

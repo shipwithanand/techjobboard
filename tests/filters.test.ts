@@ -83,3 +83,44 @@ test("company filter: in the address, in matches(), and in the alert name", asyn
   assert.equal(fits(job, { ...empty(), companies: [job.companyId] }), true);
   assert.equal(fits(job, { ...empty(), companies: ["someone-else"] }), false);
 });
+
+test("job titles in a search are matched as titles, not the broad Software group", async () => {
+  const { parseQuery, titleHasPhrase, phraseLabel } = await import("../lib/filters");
+  const swe = parseQuery("software engineer");
+  assert.deepEqual(swe.families, []);
+  assert.equal(swe.rest, '"software engineer"');
+  assert.equal(phraseLabel("software engineer"), "Software engineer titles");
+  for (const t of ["Senior Software Engineer II", "Software Developer", "Software Development Engineer, Ads", "SDE II", "Software Engineering Intern - Summer 2027", "Staff Engineer (SWE)"])
+    assert.equal(titleHasPhrase(t, "software engineer"), true, t);
+  for (const t of ["DSP Engineer (Starshield)", "Tech Lead, Product Engineering", "Software Engineering Manager", "SDET II"])
+    assert.equal(titleHasPhrase(t, "software engineer"), false, t);
+  // Other words still become filters.
+  const sr = parseQuery("senior software engineer remote python");
+  assert.equal(sr.level, "Senior");
+  assert.equal(sr.setting, "Remote");
+  assert.deepEqual(sr.include, ["Python"]);
+  assert.equal(sr.rest, '"software engineer"');
+  assert.equal(parseQuery("swe").rest, '"software engineer"');
+  assert.deepEqual(parseQuery("software").families, ["Software"], "the group word alone is unchanged");
+});
+
+test("engineer or developer typed loose asks for an engineer/developer title", async () => {
+  const { parseQuery, titleHasPhrase } = await import("../lib/filters");
+  const de = parseQuery("data engineer");
+  assert.deepEqual(de.families, ["Data"]);
+  assert.equal(de.rest, '"engineer"');
+  assert.equal(titleHasPhrase("Senior Data Engineer", "engineer"), true);
+  assert.equal(titleHasPhrase("Staff Data Scientist", "engineer"), false);
+  const jd = parseQuery("java developer");
+  assert.deepEqual(jd.include, ["Java"]);
+  assert.equal(jd.rest, '"engineer"');
+  assert.equal(titleHasPhrase("Java Software Engineer", "engineer"), true, "developer and engineer are one role");
+  // A group word wins over "software": backend software engineer = Backend + engineer title.
+  const be = parseQuery("backend software engineer");
+  assert.deepEqual(be.families, ["Backend"]);
+  assert.equal(be.rest, '"engineer"');
+  // "engineering" is not a title ask.
+  const em = parseQuery("engineering manager");
+  assert.deepEqual(em.families, ["Eng management"]);
+  assert.equal(em.rest, "");
+});

@@ -96,6 +96,7 @@ test("Workday postings", () => {
 
 test("Workday: a 429 that doesn't clear pauses Workday for the run; bad list entries are skipped", async () => {
   process.env.WD_RETRY_BASE_MS = "1";
+  process.env.WD_TRANSPORT = "fetch";
   const wd = await import("../lib/server/ats/workday");
   wd.resetWorkdayPause();
   const realFetch = globalThis.fetch;
@@ -122,5 +123,41 @@ test("Workday: a 429 that doesn't clear pauses Workday for the run; bad list ent
   } finally {
     globalThis.fetch = realFetch;
     wd.resetWorkdayPause();
+  }
+});
+
+test("Workday requests go through curl: status, headers, body and the request body round-trip", async () => {
+  const { createServer } = await import("node:http");
+  const wd = await import("../lib/server/ats/workday");
+  const seen: { method?: string; ua?: string; body?: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      seen.push({ method: req.method, ua: req.headers["user-agent"], body });
+      if (req.url === "/busy") {
+        res.writeHead(429, { "retry-after": "7", server: "cloudflare" });
+        return res.end("slow down");
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ total: 1, text: "Ünïcode \n__line__" }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as { port: number }).port;
+  const saved = process.env.WD_TRANSPORT;
+  delete process.env.WD_TRANSPORT;
+  try {
+    const ok = await wd.wdHttp(`http://127.0.0.1:${port}/jobs`, { method: "POST", headers: { "user-agent": "TechJobBoardBot/1.0", "content-type": "application/json" }, body: '{"limit":20}', timeoutMs: 5000 });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { total: 1, text: "Ünïcode \n__line__" });
+    assert.deepEqual(seen[0], { method: "POST", ua: "TechJobBoardBot/1.0", body: '{"limit":20}' });
+    const busy = await wd.wdHttp(`http://127.0.0.1:${port}/busy`, { headers: {}, timeoutMs: 5000 });
+    assert.equal(busy.status, 429);
+    assert.equal(busy.headers.get("retry-after"), "7");
+    assert.equal(busy.headers.get("server"), "cloudflare");
+  } finally {
+    if (saved != null) process.env.WD_TRANSPORT = saved;
+    server.close();
   }
 });

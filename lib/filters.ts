@@ -141,11 +141,37 @@ export function splitQuery(q: string): { phrases: string[]; words: string } {
   return { phrases, words: words.replace(/["“”]/g, " ").replace(/\s+/g, " ").trim() };
 }
 
+/**
+ * Title phrases that also match common ways of writing the same job. Typing software engineer
+ * (with or without quotes) finds "Software Developer" and "SDE II" too; "engineer" and "developer"
+ * are one role, so "Java developer" still finds "Java Software Engineer".
+ * Each entry is a regex body (lowercase, spaces mean any whitespace) and the label for the search line.
+ */
+const ROLE_WORDS = "engineers?|developers?|programmers?|swe|sde|sdet";
+export const TITLE_SYNONYMS: Record<string, { re: string; label: string }> = {
+  "software engineer": {
+    re: "software (development )?(engineers?|developers?)|software engineering (intern|internship|co-?op)s?|swe|sde",
+    label: "Software engineer titles",
+  },
+  engineer: { re: ROLE_WORDS, label: "Engineer or developer titles" },
+  developer: { re: ROLE_WORDS, label: "Engineer or developer titles" },
+};
+
+/** Puts title phrases and loose words back into one search string. */
+export const joinQuery = (phrases: string[], words: string) => [...phrases.map((p) => `"${p}"`), words].filter(Boolean).join(" ");
+
 /** Regex for a phrase as whole words, for JS and Postgres (~*): "java" doesn't match "JavaScript". */
 export function titlePhraseRegex(phrase: string): string {
-  const esc = phrase.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
-  return `(^|[^a-z0-9])${esc}($|[^a-z0-9])`;
+  const key = phrase.toLowerCase().trim().replace(/\s+/g, " ");
+  const syn = TITLE_SYNONYMS[key];
+  const body = syn
+    ? `(${syn.re.replace(/ /g, "\\s+")})`
+    : key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+  return `(^|[^a-z0-9])${body}($|[^a-z0-9])`;
 }
+
+/** What a title phrase means, for the "We read ... as" line. */
+export const phraseLabel = (phrase: string) => TITLE_SYNONYMS[phrase.toLowerCase().trim().replace(/\s+/g, " ")]?.label ?? `"${phrase}"`;
 
 export const titleHasPhrase = (title: string, phrase: string) => new RegExp(titlePhraseRegex(phrase)).test(title.toLowerCase());
 
@@ -153,8 +179,22 @@ export const titleHasPhrase = (title: string, phrase: string) => new RegExp(titl
  *  Text in quotes ("backend engineer") is kept as-is and matched against job titles only. */
 export function parseQuery(q: string): ParsedQuery {
   const { phrases, words } = splitQuery(q);
+  let s = " " + words.toLowerCase().replace(/[,]/g, " ").replace(/\s+/g, " ") + " ";
+  // Job titles. "software engineer" is a title, not the broad Software group (which holds every
+  // "... Engineer" the classifier couldn't place, like "DSP Engineer"). With another group word
+  // ("backend software engineer") the group says it better, so software is just a filler word there.
+  const groupWord = Object.keys(FAMILY_WORDS).some((k) => k !== "software" && s.includes(" " + k + " "));
+  const SWE = / (software (development )?(engineers?|developers?|engineering)|swe|sde) /;
+  if (!groupWord && SWE.test(s)) {
+    s = s.replace(SWE, " ");
+    if (!phrases.some((p) => p.toLowerCase() === "software engineer")) phrases.push("software engineer");
+  } else if (groupWord) {
+    s = s.replace(/ software (development )?(?=engineer|developer)/, " ");
+  }
+  // "engineer" or "developer" typed loose means the title should be one: "data engineer" skips
+  // Data Analyst and Data Scientist, "Java developer" skips a Java-using Product Manager.
+  if (/ (engineers?|developers?|programmers?) /.test(s) && !phrases.some((p) => TITLE_SYNONYMS[p.toLowerCase()])) phrases.push("engineer");
   const quoted = phrases.map((p) => `"${p}"`).join(" ");
-  const s = " " + words.toLowerCase().replace(/[,]/g, " ") + " ";
   const has = (w: string) => s.includes(" " + w + " ");
   const r: ParsedQuery = { families: [], include: [], level: "", setting: "", minPay: 0, rest: "" };
   const used: string[] = [];
@@ -179,7 +219,7 @@ export function parseQuery(q: string): ParsedQuery {
   for (const w of used.sort((a, b) => b.length - a.length)) rest = rest.split(" " + w + " ").join("  ");
   r.rest = rest
     .split(/\s+/)
-    .filter((w) => w && !["and", "or", "jobs", "job", "roles", "role", "engineer", "engineering", "developer", "in", "at", "/", "+"].includes(w))
+    .filter((w) => w && !["and", "or", "jobs", "job", "roles", "role", "engineer", "engineers", "engineering", "developer", "developers", "programmer", "programmers", "in", "at", "/", "+"].includes(w))
     .join(" ");
   if (quoted) r.rest = (quoted + " " + r.rest).trim();
   return r;

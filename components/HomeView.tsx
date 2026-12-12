@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ago, payRange } from "@/lib/filters";
+import { ago, emptyFilters, payRange } from "@/lib/filters";
+import { searchHref } from "@/lib/search-url";
 import { jobPath } from "@/lib/job-url";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
@@ -26,6 +27,7 @@ const FEATURES = [
 
 export interface HomeStats {
   openJobs: number;
+  newToday: number;
   companies: number;
   source: "db" | "sample";
 }
@@ -72,9 +74,11 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
         <div className="stats" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
           <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
+          <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
+            <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
+          </Link>
           <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
           <div><b>2 h</b><span>max time between checks</span></div>
-          <div><b>$0</b><span>forever</span></div>
         </div>
       </section>
 

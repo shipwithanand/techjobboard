@@ -1,6 +1,7 @@
 // Read side: what the site shows. Only open, verified, non-duplicate jobs.
 // Falls back to the sample data when DATABASE_URL is not set.
 import { emptyFilters, levelsForYoe, matches, splitQuery, titlePhraseRegex, YOE_BUCKETS } from "../filters";
+import { mixCompanies } from "../mix";
 import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
 import { SEED_COMPANIES, seedDomain } from "./companies";
@@ -195,11 +196,24 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
     conds.push(sql`j.posted_at > ${p.firstSeen.before}::timestamptz - interval '14 days'`);
   }
   const where = conds.reduce((a, b) => sql`${a} and ${b}`);
-  const order = p.sort === "pay" ? sql`j.pay_max desc nulls last, j.posted_at desc, j.id desc` : sql`j.posted_at desc, j.id desc`;
+  // Newest first, but companies take turns within each day (see lib/mix.ts): rank each job
+  // within its company and UTC day, then sort by day, that rank, and time. The page is picked
+  // from the light id list first, so the heavy columns are only read for the rows we return.
+  const day = sql`(j.posted_at at time zone 'UTC')::date`;
+  const page =
+    p.sort === "pay"
+      ? sql`select j.id, row_number() over (order by j.pay_max desc nulls last, j.posted_at desc, j.id desc) as pos
+            from jobs j join companies c on c.id = j.company_id where ${where}
+            order by pos limit ${p.limit} offset ${p.offset}`
+      : sql`select id, row_number() over (order by d desc, turn, posted_at desc, id desc) as pos from (
+              select j.id, j.posted_at, ${day} as d,
+                     row_number() over (partition by ${day}, j.company_id order by j.posted_at desc, j.id desc) as turn
+              from jobs j join companies c on c.id = j.company_id where ${where}) t
+            order by pos limit ${p.limit} offset ${p.offset}`;
 
   const [rows, [counts]] = await Promise.all([
     p.limit > 0
-      ? sql<Row[]>`select ${sql.unsafe(COLUMNS)} from jobs j join companies c on c.id = j.company_id where ${where} order by ${order} limit ${p.limit} offset ${p.offset}`
+      ? sql<Row[]>`with pg as (${page}) select ${sql.unsafe(COLUMNS)} from pg join jobs j on j.id = pg.id join companies c on c.id = j.company_id order by pg.pos`
       : Promise.resolve([] as Row[]),
     sql<{ total: number; companies: number }[]>`select count(*)::int as total, count(distinct j.company_id)::int as companies from jobs j join companies c on c.id = j.company_id where ${where}`,
   ]);
@@ -209,7 +223,11 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
 
 function searchSample(f: Filters, p: SearchParams): SearchResult {
   const all = SAMPLE.filter((j) => matches(j, f, p.hidden));
-  const sorted = all.sort(p.sort === "pay" ? (a, b) => (b.pay?.[1] ?? 0) - (a.pay?.[1] ?? 0) : (a, b) => a.postedHoursAgo - b.postedHoursAgo);
+  const now = Date.now();
+  const sorted =
+    p.sort === "pay"
+      ? all.sort((a, b) => (b.pay?.[1] ?? 0) - (a.pay?.[1] ?? 0))
+      : mixCompanies(all, (j) => j.companyId, (j) => now - j.postedHoursAgo * H);
   return { jobs: sorted.slice(p.offset, p.offset + p.limit), total: all.length, companies: new Set(all.map((j) => j.companyId)).size, source: "sample" };
 }
 

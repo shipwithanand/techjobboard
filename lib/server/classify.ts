@@ -67,7 +67,7 @@ const SOFTWARE_SIGNAL =
 
 // First match wins, so more specific families come first.
 const FAMILY_RULES: [string, RegExp][] = [
-  ["Eng management", /\b(engineering manager|manager,? [\w &/-]{0,40}engineering|manager,? (software )?engineering|manager [iv]+,? engineering|(head|director|vp|vice president),? (of )?(software )?engineering|engineering director|(director|head),? (platform|infrastructure|ml|data)|\bcto\b|chief technology officer|tech lead manager)\b/i],
+  ["Eng management", /\b(engineering manager|sdm|software development manager|manager,? [\w &/-]{0,40}engineering|manager,? (software )?engineering|manager [iv]+,? engineering|(head|director|vp|vice president),? (of )?(software )?engineering|engineering director|(director|head),? (platform|infrastructure|ml|data)|\bcto\b|chief technology officer|tech lead manager)\b/i],
   ["Security", /\b(security|appsec|application security|detection|threat|offensive|red team|penetration|pentest|cryptograph|infosec|vulnerability|incident response|zero day|privacy engineer)\b/i],
   ["ML / AI", /\b(machine learning|ml|ai|artificial intelligence|deep learning|computer vision|nlp|natural language|llm|applied scientist|research (scientist|engineer)|researcher|mlops|perception|inference|model (training|evaluation)|evals?)\b/i],
   ["Data", /\b(data (engineer\w*|scien\w*|platform|infrastructure|architect|analyst)|analytics engineer|business intelligence|bi engineer|data warehouse|etl)\b/i],

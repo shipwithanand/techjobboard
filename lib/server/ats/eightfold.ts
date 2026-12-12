@@ -12,7 +12,9 @@
 //
 // Being polite (same pattern as Workday and iCIMS):
 // - robots.txt is read once per host; a host that doesn't allow /api/pcsx is never read.
-// - one shared queue: at most EIGHTFOLD_CONCURRENCY requests at a time, EIGHTFOLD_GAP_MS apart.
+// - one shared queue: one request at a time, EIGHTFOLD_GAP_MS (1.5 s) apart; a 429 waits
+//   Retry-After or 30 s, 60 s, 120 s. (Microsoft answered 429 at 2 requests per 400 ms.)
+// - for big employers only their software job families are listed (EIGHTFOLD_FILTERS).
 // - list pages are filtered to US + software titles before any description is read;
 //   descriptions are read only for jobs we don't hold yet (ctx.known), at most
 //   EIGHTFOLD_MAX_DETAILS per company per run (the rest come on the next run).
@@ -26,9 +28,19 @@ import { AtsError, UA, type FetchContext, type Posting } from "./types";
 const PAGE = 10;
 const MAX_LIST = Number(process.env.EIGHTFOLD_MAX_LIST ?? 3000);
 const MAX_DETAILS = Number(process.env.EIGHTFOLD_MAX_DETAILS ?? 200);
-const CONCURRENCY = Number(process.env.EIGHTFOLD_CONCURRENCY ?? 2);
-const GAP_MS = Number(process.env.EIGHTFOLD_GAP_MS ?? 400);
-const retryBaseMs = () => Number(process.env.EIGHTFOLD_RETRY_BASE_MS ?? 10_000);
+const CONCURRENCY = Number(process.env.EIGHTFOLD_CONCURRENCY ?? 1);
+const GAP_MS = Number(process.env.EIGHTFOLD_GAP_MS ?? 1500);
+const retryBaseMs = () => Number(process.env.EIGHTFOLD_RETRY_BASE_MS ?? 30_000);
+const TRIES = 4;
+
+/**
+ * Big employers list thousands of non-software jobs. Where the site has a job-family filter,
+ * we read only those families (one list per filter; the classifier still judges each title).
+ * Checked Dec 2026 on the live sites.
+ */
+export const EIGHTFOLD_FILTERS: Record<string, string[]> = {
+  "microsoft.com": ["profession=software engineering", "profession=research, applied, & data sciences", "profession=security engineering"],
+};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
@@ -75,14 +87,15 @@ async function efJson(url: string): Promise<unknown> {
       }
     });
     if (res instanceof Error) {
-      if (attempt < 2) {
+      if (attempt < TRIES - 1) {
         await sleep(retryBaseMs() * (attempt + 1));
         continue;
       }
       throw new AtsError(`fetch failed: ${res.message}`, null);
     }
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-      await sleep(retryBaseMs() * 2 ** attempt);
+    if ((res.status === 429 || res.status >= 500) && attempt < TRIES - 1) {
+      const after = Number(res.headers.get("retry-after"));
+      await sleep(after > 0 && after < 600 ? after * 1000 : retryBaseMs() * 2 ** attempt);
       continue;
     }
     if (!res.ok) throw new AtsError(`HTTP ${res.status} from ${new URL(url).host}`, res.status);
@@ -143,16 +156,24 @@ export async function listEightfold(board: string, usOnly = US_ONLY): Promise<{ 
   if (!b) throw new AtsError(`bad Eightfold board "${board}"`, 404);
   await checkRobots(b);
   const loc = usOnly ? "United%20States" : "";
+  const filters = EIGHTFOLD_FILTERS[b.domain] ?? [""];
   const items: EfPosition[] = [];
   let count = 0;
-  let start = 0;
-  for (; start < MAX_LIST; start += PAGE) {
-    const r = (await efJson(`https://${b.host}/api/pcsx/search?domain=${encodeURIComponent(b.domain)}&query=&location=${loc}&start=${start}&sort_by=timestamp`)) as EfSearch;
-    if (!r.data) throw new AtsError(r.message || "no data in Eightfold answer", 404);
-    count = Number(r.data.count ?? 0);
-    const page = r.data.positions ?? [];
-    items.push(...page);
-    if (page.length < PAGE || start + PAGE >= count) break;
+  let truncated = false;
+  for (const f of filters) {
+    const extra = f ? `&${f.split("=").map(encodeURIComponent).join("=")}` : "";
+    let start = 0;
+    let n = 0;
+    for (; items.length < MAX_LIST; start += PAGE) {
+      const r = (await efJson(`https://${b.host}/api/pcsx/search?domain=${encodeURIComponent(b.domain)}&query=&location=${loc}&start=${start}&sort_by=timestamp${extra}`)) as EfSearch;
+      if (!r.data) throw new AtsError(r.message || "no data in Eightfold answer", 404);
+      n = Number(r.data.count ?? 0);
+      const page = r.data.positions ?? [];
+      items.push(...page);
+      if (page.length < PAGE || start + PAGE >= n) break;
+    }
+    count += n;
+    if (start + PAGE < n) truncated = true;
   }
   // Eightfold adds remote jobs from anywhere to a location search: keep the US ones.
   const seen = new Set<string>();
@@ -162,7 +183,7 @@ export async function listEightfold(board: string, usOnly = US_ONLY): Promise<{ 
     seen.add(id);
     return !usOnly || isUs(p);
   });
-  return { items: out, count, truncated: start + PAGE < count };
+  return { items: out, count, truncated };
 }
 
 const WORK: Record<string, WorkSetting> = { remote: "Remote", hybrid: "Hybrid", onsite: "Onsite", "on-site": "Onsite" };

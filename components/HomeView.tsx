@@ -7,7 +7,6 @@ import { ago, emptyFilters, payRange } from "@/lib/filters";
 import { searchHref } from "@/lib/search-url";
 import { jobPath } from "@/lib/job-url";
 import { useStore } from "@/lib/store";
-import { CONTACT_EMAIL } from "@/lib/contact";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 
@@ -59,9 +58,7 @@ export interface HomeStats {
   source: "db" | "sample";
 }
 
-export type BrowseGroup = { title: string; links: { href: string; label: string; jobs: number }[] };
-
-export function HomeView({ stats, latest, browse = [] }: { stats: HomeStats; latest: Job[]; browse?: BrowseGroup[] }) {
+export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] }) {
   const router = useRouter();
   const { runQuery } = useStore();
   const [text, setText] = useState("");
@@ -148,27 +145,6 @@ export function HomeView({ stats, latest, browse = [] }: { stats: HomeStats; lat
         ))}
       </section>
 
-      {browse.some((g) => g.links.length) && (
-        <section className="browse">
-          <div className="rh">
-            <h2 style={{ margin: 0 }}>Browse tech jobs</h2>
-            <Link href="/tech-jobs" className="lnk">All searches →</Link>
-          </div>
-          <div className="browse-cols">
-            {browse.filter((g) => g.links.length).map((g) => (
-              <div key={g.title}>
-                <h3>{g.title}</h3>
-                <ul>
-                  {g.links.map((x) => (
-                    <li key={x.href}><Link href={x.href}>{x.label}</Link> <span className="c">{x.jobs.toLocaleString()}</span></li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       <section className="cta">
         <h2>Start searching. No account needed.</h2>
         <p>Make a free account only when you want to save jobs, track applications or get alerts.</p>
@@ -179,12 +155,6 @@ export function HomeView({ stats, latest, browse = [] }: { stats: HomeStats; lat
         </div>
       </section>
 
-      <footer className="site-footer">
-        <span><b>techjobboard</b>{stats.source === "sample" ? " · Sample data for now" : ""}</span>
-        <span className="c">
-          <a href={`mailto:${CONTACT_EMAIL}`}>Contact: {CONTACT_EMAIL}</a>
-        </span>
-      </footer>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { plural } from "@/lib/company-stats";
 import { ago, payRange } from "@/lib/filters";
 import { jobPath } from "@/lib/job-url";
@@ -9,8 +10,11 @@ import { landingPath, landingSearchHref, landingTitle, MIN_JOBS, parseLanding, t
 import { breadcrumbJsonLd } from "@/lib/server/job-posting";
 import { landingData, liveLandings } from "@/lib/server/landing";
 import { siteUrl } from "@/lib/server/site";
+import type { Job } from "@/lib/types";
 
 // Landing pages for common searches ("remote React jobs", "tech jobs in Austin, TX"); see lib/landing.ts.
+// Laid out like job sites' search pages: title and key numbers, one-step narrowing chips, then the
+// jobs as a scannable list, with companies and nearby searches in a side column.
 // Built on first visit, refreshed at most hourly (the collector runs every 2 hours).
 export const revalidate = 3600;
 
@@ -28,6 +32,7 @@ const load = cache(async (slug: string) => {
 });
 
 const k = (n: number) => `$${n}k`;
+const n = (x: number) => x.toLocaleString("en-US");
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -39,7 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = `${plural(d.total, "open job")} at ${plural(d.companies, "company", "companies")}, straight from their own hiring sites and checked every few hours.${pay} ${d.newThisWeek} new this week. Free, no sign-up.`;
   const url = siteUrl() + landingPath(l);
   return {
-    title: `${title}: ${d.total.toLocaleString("en-US")} open now · TechJobBoard`,
+    title: `${title}: ${n(d.total)} open now · TechJobBoard`,
     description,
     alternates: { canonical: url },
     // A thin page (a few jobs) stays reachable but out of Google until it fills up.
@@ -52,18 +57,43 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 type Live = Landing & { jobs: number };
 
 /** Up to n live pages that pass the test, biggest first. */
-const pick = (live: Live[], test: (x: Live) => boolean, n: number) => live.filter(test).slice(0, n);
+const pick = (live: Live[], test: (x: Live) => boolean, max: number) => live.filter(test).slice(0, max);
 
-function LinkList({ title, items, label }: { title: string; items: Live[]; label?: (x: Live) => string }) {
+/** One job as a row, like the List view in search, linking to the job's page. */
+function Row({ job }: { job: Job }) {
+  const skills = [...job.mustHave, ...job.niceToHave].slice(0, 3);
+  return (
+    <li className="row">
+      <Link href={jobPath(job)} className="row-body lp-row">
+        <CompanyLogo company={job.company} />
+        <span className="row-main">
+          <b className="row-title">
+            {job.title}
+            {job.postedHoursAgo <= 24 && <span className="new">NEW</span>}
+          </b>
+          <span className="c">{job.company.name} · {job.setting === "Remote" ? "Remote" : job.location}</span>
+          {job.pay && <span className="lp-mpay">{payRange(job.pay)} · {ago(job.postedHoursAgo)}</span>}
+        </span>
+        <span className="row-skills sk">{skills.map((s) => <span key={s}>{s}</span>)}</span>
+        <span className={`pay row-pay ${job.pay ? "" : "none"}`}>{job.pay ? payRange(job.pay) : "—"}</span>
+        <span className="c row-age">{ago(job.postedHoursAgo)}</span>
+      </Link>
+    </li>
+  );
+}
+
+type Side = { title: string; items: Live[]; label?: (x: Live) => string };
+
+function SideList({ title, items, label }: Side) {
   if (!items.length) return null;
   return (
-    <section className="box">
+    <section className="box lp-side">
       <h2 className="bh">{title}</h2>
-      <ul className="co-places">
+      <ul>
         {items.map((x) => (
           <li key={x.slug}>
             <Link href={`/${x.slug}`}>{label ? label(x) : landingTitle(x)}</Link>
-            <b>{x.jobs.toLocaleString("en-US")}</b>
+            <span className="c">{n(x.jobs)}</span>
           </li>
         ))}
       </ul>
@@ -80,99 +110,106 @@ export default async function LandingPage({ params }: Props) {
   const base = siteUrl();
   const others = live.filter((x) => x.slug !== l.slug);
   const same = (a: Landing, b: Landing) => a.subject.slug === b.subject.slug;
+  const isAll = l.subject.kind === "all";
 
   const crumbs: [string, string][] = [["Tech jobs", `${base}/tech-jobs`]];
   if (l.slug !== "tech-jobs") crumbs.push([title, base + landingPath(l)]);
   const ld = breadcrumbJsonLd(crumbs);
 
-  // Links that help people (and Google) move sideways to nearby searches.
-  const isAll = l.subject.kind === "all";
-  const lists: { title: string; items: Live[]; label?: (x: Live) => string }[] = [];
+  // Chips under the title narrow this search one step: remote or a city, or a role within a city.
+  const chip = (x: Live, label: string) => ({ href: `/${x.slug}`, label });
+  const narrow = l.city
+    ? pick(others, (x) => x.city?.slug === l.city!.slug && x.subject.kind === "family", 8).map((x) => chip(x, x.subject.label))
+    : l.remote
+      ? isAll
+        ? pick(others, (x) => x.remote && x.subject.kind === "family", 8).map((x) => chip(x, x.subject.label))
+        : []
+      : [
+          ...pick(others, (x) => same(x, l) && x.remote, 1).map((x) => chip(x, "Remote")),
+          ...pick(others, (x) => same(x, l) && !!x.city, 7).map((x) => chip(x, x.city!.name)),
+        ];
+
+  // Side column: nearby searches, so people (and Google) can move sideways.
+  const side: Side[] = [];
   if (l.city) {
-    lists.push({ title: `More searches in ${l.city.label}`, items: pick(others, (x) => x.city?.slug === l.city!.slug && !same(x, l), 18) });
-    lists.push({ title: `${landingTitle({ ...l, city: null })} in other cities`, items: pick(others, (x) => same(x, l) && !!x.city, 12), label: (x) => x.city!.label });
-    lists.push({ title: "Also look at", items: pick(others, (x) => same(x, l) && !x.city, 2) });
+    side.push({ title: `More in ${l.city.label}`, items: pick(others, (x) => x.city?.slug === l.city!.slug && x.subject.kind !== "family" && !same(x, l), 12), label: (x) => x.subject.kind === "all" ? "All tech jobs" : x.subject.label });
+    side.push({ title: "Other cities", items: pick(others, (x) => same(x, l) && !!x.city, 10), label: (x) => x.city!.label });
+    side.push({ title: "Anywhere in the US", items: pick(others, (x) => same(x, l) && !x.city, 2) });
   } else if (isAll && !l.remote) {
-    lists.push({ title: "Jobs by role", items: pick(others, (x) => x.subject.kind === "family" && !x.remote && !x.city, 20) });
-    lists.push({ title: "Jobs by skill", items: pick(others, (x) => x.subject.kind === "skill" && !x.remote && !x.city, 40) });
-    lists.push({ title: "Jobs by city", items: pick(others, (x) => x.subject.kind === "all" && !!x.city, 40), label: (x) => x.city!.label });
-    lists.push({ title: "Remote jobs", items: pick(others, (x) => x.remote, 30) });
+    side.push({ title: "By role", items: pick(others, (x) => x.subject.kind === "family" && !x.remote && !x.city, 12), label: (x) => x.subject.label });
+    side.push({ title: "By skill", items: pick(others, (x) => x.subject.kind === "skill" && !x.remote && !x.city, 20), label: (x) => x.subject.label });
+    side.push({ title: "By city", items: pick(others, (x) => x.subject.kind === "all" && !!x.city, 20), label: (x) => x.city!.label });
+    side.push({ title: "Remote", items: pick(others, (x) => x.remote, 12) });
   } else if (l.remote) {
-    lists.push({ title: "More remote searches", items: pick(others, (x) => x.remote, 30) });
-    lists.push({ title: "Also look at", items: pick(others, (x) => same(x, l) && !x.remote && !x.city, 1) });
+    side.push({ title: "More remote searches", items: pick(others, (x) => x.remote && !(isAll && x.subject.kind === "family"), 16) });
+    side.push({ title: "Not only remote", items: pick(others, (x) => same(x, l) && !x.remote && !x.city, 1) });
   } else {
-    lists.push({ title: `${title} by city`, items: pick(others, (x) => same(x, l) && !!x.city, 24), label: (x) => x.city!.label });
-    lists.push({ title: "Remote", items: pick(others, (x) => same(x, l) && x.remote, 1) });
-    lists.push({ title: l.subject.kind === "family" ? "Other roles" : "Other skills", items: pick(others, (x) => x.subject.kind === l.subject.kind && !x.remote && !x.city, 24) });
+    side.push({ title: l.subject.kind === "family" ? "Other roles" : "Other skills", items: pick(others, (x) => x.subject.kind === l.subject.kind && !x.remote && !x.city, 14), label: (x) => x.subject.label });
+    side.push({ title: "More cities", items: pick(others, (x) => same(x, l) && !!x.city, 24).slice(7), label: (x) => x.city!.label });
   }
 
-  const facts = [
-    { k: "Open jobs", v: d.total.toLocaleString("en-US"), extra: `at ${plural(d.companies, "company", "companies")}` },
-    { k: "Posted in the last 7 days", v: d.newThisWeek.toLocaleString("en-US") },
-    { k: "Typical posted pay", v: d.medianPay ? k(d.medianPay) : "Not enough data", extra: d.medianPay ? `from ${plural(d.paid, "job")} that list pay` : "" },
-    ...(l.remote ? [] : [{ k: "Remote", v: d.remote ? plural(d.remote, "job") : "None right now" }]),
-  ];
-
   return (
-    <section className="view job-page landing-page">
+    <section className="view landing-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <div className="crumbs">
-        {l.slug === "tech-jobs" ? <span>Browse</span> : <><Link href="/tech-jobs">Tech jobs</Link> <span aria-hidden="true">/</span> <span>{title}</span></>}
-      </div>
-      <h1 className="dt">{title}</h1>
-      <p className="c landing-lede">
-        {d.total
-          ? `${plural(d.total, "open job")} at ${plural(d.companies, "company", "companies")}, straight from their own hiring sites. We check every job every few hours, so closed ones drop off fast.`
-          : "No open jobs here right now. New ones come in every few hours."}
-      </p>
-
-      <div className="facts co-facts">
-        {facts.map((f) => (
-          <div key={f.k}>
-            <small>{f.k}</small>
-            <b>{f.v}</b>
-            {f.extra && <span className="c"> · {f.extra}</span>}
-          </div>
-        ))}
+        {l.slug === "tech-jobs" ? (
+          <span>Browse</span>
+        ) : (
+          <>
+            <Link href="/tech-jobs">Tech jobs</Link> <span aria-hidden="true">/</span> <span>{title}</span>
+          </>
+        )}
       </div>
 
-      <div className="acts">
-        <Link href={landingSearchHref(l)} className="btn p">Filter these jobs</Link>
-        <Link href="/companies" className="btn">Browse companies</Link>
-      </div>
-      <p className="hint">Narrow by level, pay or visa sponsorship in search, and save it as an alert to get new matches by email.</p>
-
-      {d.top.length > 0 && (
-        <section className="box">
-          <h2 className="bh">Hiring the most</h2>
-          <ul className="co-places">
-            {d.top.map((c) => (
-              <li key={c.slug}><Link href={`/companies/${c.slug}`}>{c.name}</Link><b>{c.jobs}</b></li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {d.jobs.length > 0 && (
-        <section className="related">
-          <h2>{d.total > d.jobs.length ? `Newest ${d.jobs.length} of ${d.total.toLocaleString("en-US")}` : "All open jobs"}</h2>
-          <ul>
-            {d.jobs.map((j) => (
-              <li key={j.id}>
-                <Link href={jobPath(j)}>
-                  <b>{j.title}</b>
-                  <span className="c">{j.company.name} · {j.setting === "Remote" ? "Remote" : j.location} · {payRange(j.pay)} · {ago(j.postedHoursAgo)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {d.total > d.jobs.length && (
-            <div className="acts"><Link href={landingSearchHref(l)} className="btn p">See all {d.total.toLocaleString("en-US")} jobs</Link></div>
+      <header className="lp-head">
+        <h1 className="dt">{title}</h1>
+        {d.total ? (
+          <p className="lp-stats">
+            <span><b>{n(d.total)}</b> open jobs</span>
+            <span><b>{n(d.companies)}</b> {d.companies === 1 ? "company" : "companies"}</span>
+            <span><b>{n(d.newThisWeek)}</b> new this week</span>
+            {d.medianPay ? <span>typical pay <b className="pay">{k(d.medianPay)}</b></span> : null}
+          </p>
+        ) : (
+          <p className="c">No open jobs here right now. New ones come in every few hours.</p>
+        )}
+        <p className="c lp-sub">Straight from companies&apos; own hiring sites, checked every 2 hours. No reposts, no recruiters.</p>
+        <div className="lp-bar">
+          {narrow.length > 0 && (
+            <div className="lp-chips">
+              {narrow.map((x) => <Link key={x.href} href={x.href} className="chip">{x.label}</Link>)}
+            </div>
           )}
-        </section>
-      )}
+          <Link href={landingSearchHref(l)} className="btn p lp-filter">Filter or get alerts</Link>
+        </div>
+      </header>
 
-      {lists.map((x) => <LinkList key={x.title} {...x} />)}
+      <div className="lp-grid">
+        <div className="lp-main">
+          {d.jobs.length > 0 && (
+            <>
+              <h2 className="lp-h">{d.total > d.jobs.length ? `Newest ${d.jobs.length} jobs` : "All open jobs"}</h2>
+              <ul className="rows lp-rows">{d.jobs.map((j) => <Row key={j.id} job={j} />)}</ul>
+              {d.total > d.jobs.length && (
+                <div className="acts lp-more"><Link href={landingSearchHref(l)} className="btn p">See all {n(d.total)} jobs</Link></div>
+              )}
+            </>
+          )}
+        </div>
+        <aside className="lp-aside">
+          {d.top.length > 0 && (
+            <section className="box lp-side">
+              <h2 className="bh">Hiring the most</h2>
+              <ul>
+                {d.top.map((c) => (
+                  <li key={c.slug}><Link href={`/companies/${c.slug}`}>{c.name}</Link><span className="c">{c.jobs}</span></li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {side.map((x) => <SideList key={x.title} {...x} />)}
+        </aside>
+      </div>
     </section>
   );
 }

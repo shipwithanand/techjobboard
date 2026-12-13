@@ -7,6 +7,8 @@ import { checkedAgo, payRange } from "@/lib/filters";
 import { jobIdFromSlug, jobPath } from "@/lib/job-url";
 import { breadcrumbJsonLd, jobPostingJsonLd } from "@/lib/server/job-posting";
 import { getJobPage, relatedJobs } from "@/lib/server/jobs";
+import { landingTitle } from "@/lib/landing";
+import { jobLandings } from "@/lib/server/landing";
 import { siteUrl } from "@/lib/server/site";
 
 // Pages are built on first visit and refreshed at most every 30 minutes, so a job that
@@ -56,7 +58,7 @@ export default async function JobPage({ params }: Props) {
   // Old or hand-typed words after the id: send people (and Google) to the current address.
   if (`/jobs/${slug}` !== path) permanentRedirect(path);
 
-  const related = await relatedJobs(job);
+  const [related, searches] = await Promise.all([relatedJobs(job), jobLandings(job, page.locations).catch(() => [])]);
   const paras = page.description.split(/\n+/).map((p) => p.trim()).filter(Boolean);
   const base = siteUrl();
   const ld = open ? jobPostingJsonLd(job, page, base + path) : null;
@@ -105,6 +107,17 @@ export default async function JobPage({ params }: Props) {
                   <span className="c">{r.company.name} · {r.location} · {payRange(r.pay)}</span>
                 </Link>
               </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {searches.length > 0 && (
+        <section className="box">
+          <h2 className="bh">Related searches</h2>
+          <ul className="co-places">
+            {searches.map((x) => (
+              <li key={x.slug}><Link href={`/${x.slug}`}>{landingTitle(x)}</Link><b>{x.jobs.toLocaleString("en-US")}</b></li>
             ))}
           </ul>
         </section>

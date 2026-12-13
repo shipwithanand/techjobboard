@@ -3,6 +3,7 @@ import { Nunito } from "next/font/google";
 import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { ANNOUNCEMENT_SCRIPT } from "@/lib/announcement";
 import { Header } from "@/components/Header";
+import { SiteFooter } from "@/components/SiteFooter";
 import { InlineScript } from "@/components/InlineScript";
 import { SiteAnalytics } from "@/components/SiteAnalytics";
 import { Toast } from "@/components/Toast";
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AnnouncementBar />
           <Header />
           <main className="wrap">{children}</main>
+          <SiteFooter />
           <Toast />
           <Feedback />
         </StoreProvider>

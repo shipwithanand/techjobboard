@@ -17,6 +17,7 @@ import { JobRow } from "./JobRow";
 import { EmailAlertModal } from "./EmailAlertModal";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
+import { useNearChip } from "./NearMe";
 
 type Open = { kind: "job"; job: Job } | { kind: "filters" } | null;
 
@@ -80,13 +81,14 @@ export function SearchView() {
     }, 2000);
     return () => clearTimeout(t);
   }, [hydrated, search.loading, search.error, search.source, search.total, F, query]);
+  const near = useNearChip();
   const results = useMemo(() => {
-    let r = search.jobs;
+    let r = near.filter(search.jobs);
     if (profile && F.minMatch) r = r.filter((j) => (matchFor(j)?.score ?? 0) >= F.minMatch);
     if (sort === "match" && profile) r = [...r].sort((a, b) => (matchFor(b)?.score ?? 0) - (matchFor(a)?.score ?? 0) || a.postedHoursAgo - b.postedHoursAgo);
     return r;
-  }, [search.jobs, profile, F.minMatch, sort, matchFor]);
-  const total = profile && F.minMatch ? results.length : search.total;
+  }, [search.jobs, profile, F.minMatch, sort, matchFor, near]);
+  const total = near.on ? near.count : profile && F.minMatch ? results.length : search.total;
   const companyCount = search.companies;
   // Highest matches among loaded jobs, shown above the list.
   const topMatches = useMemo(() => {
@@ -125,6 +127,7 @@ export function SearchView() {
   const companyName = (slug: string) => search.jobs.find((j) => j.companyId === slug)?.company.name ?? slugLabel(slug);
   const qParts = splitQuery(F.q);
   const tags: { label: string; remove: () => void }[] = [
+    ...(near.tag ? [near.tag] : []),
     ...(F.companies ?? []).map((v) => ({ label: companyName(v), remove: () => update({ companies: F.companies.filter((x) => x !== v) }) })),
     // Each title phrase gets its own tag, named for what it matches; leftover words share one.
     ...qParts.phrases.map((p) => ({ label: phraseLabel(p), remove: () => update({ q: joinQuery(qParts.phrases.filter((x) => x !== p), qParts.words) }) })),
@@ -211,6 +214,7 @@ export function SearchView() {
       )}
 
       <div className="chips">
+        {near.chip}
         {chips.map(([label, on, fn]) => (
           <button key={label} className={`chip ${on ? "on" : ""}`} aria-pressed={on} onClick={fn}>{label}</button>
         ))}
@@ -219,6 +223,8 @@ export function SearchView() {
         </button>
       </div>
 
+      {near.note}
+      {near.picker}
       <div className="und">
         {tags.length > 0 && (
           <>

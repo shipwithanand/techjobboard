@@ -82,7 +82,7 @@ export async function runMatchEmails(opts: { budgetMs?: number; dryRun?: boolean
       const p = fromRow(r);
       const hidden = (await sql<{ company: string }[]>`select company from user_hidden_companies where user_id = ${r.user_id}`).map((x) => x.company);
       const after = new Date(Math.max((r.last_match_email_at ?? new Date(now.getTime() - 24 * H)).getTime(), now.getTime() - 30 * H));
-      const m = await topMatches(p, { limit: MATCHES_PER_EMAIL, minScore: MIN_SCORE, hidden, firstSeen: { after, before: now } });
+      const m = await topMatches(p, { limit: MATCHES_PER_EMAIL, minScore: MIN_SCORE, hidden, userId: r.user_id, firstSeen: { after, before: now } });
       if (!m.jobs.length) {
         if (!s.dryRun) await sql`update user_profiles set last_match_email_at = ${now} where user_id = ${r.user_id}`;
         s.empty++;

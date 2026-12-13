@@ -6,10 +6,11 @@
 // scoring costs nothing per person.
 import { yoeMin } from "./filters";
 import { SKILL_ALIASES } from "./skills";
+import { isStateCode } from "./us-states";
 import type { FitStatus, Job, Level, MatchPart, MatchResult, Profile } from "./types";
 
 /** The job fields scoring reads. */
-export type MatchJob = Pick<Job, "family" | "level" | "yoe" | "setting" | "location" | "pay" | "mustHave" | "niceToHave" | "visa" | "clearance" | "employmentType">;
+export type MatchJob = Pick<Job, "family" | "level" | "yoe" | "setting" | "location" | "states" | "pay" | "mustHave" | "niceToHave" | "visa" | "clearance" | "employmentType">;
 
 const LEVEL_ORDER: Level[] = ["Intern", "New grad", "Mid", "Senior", "Staff+"];
 
@@ -69,7 +70,16 @@ export function dealBreaker(job: MatchJob, p: Profile): string | null {
   if (p.needsVisa && job.visa === "no") return "Says it can't sponsor visas";
   if (p.noClearance && job.clearance) return "Needs a security clearance";
   if (p.noContract && (job.employmentType === "contract" || job.employmentType === "temporary")) return "Contract job";
+  const avoid = avoidedSkills(job, p);
+  if (avoid.length) return `Needs ${avoid.join(", ")}, which you'd rather skip`;
   return null;
+}
+
+/** The job's must-have skills that the person said they'd rather not work with. */
+export function avoidedSkills(job: Pick<MatchJob, "mustHave">, p: Pick<Profile, "avoidSkills">): string[] {
+  if (!p.avoidSkills?.length) return [];
+  const avoid = new Set(p.avoidSkills.map(skillKey));
+  return job.mustHave.filter((s) => avoid.has(skillKey(s)));
 }
 
 /* ---------- score ---------- */
@@ -120,6 +130,14 @@ export function scoreJob(job: MatchJob, p: Profile): MatchResult {
   } else if (p.setting === "Onsite" && job.setting === "Remote") {
     locPts = WEIGHTS.location * 0.7;
   } else if (p.setting && p.setting === job.setting) locDetail += ", as you want";
+  // Their state: an on-site or hybrid job elsewhere counts only if they'd move.
+  if (p.homeState && job.setting !== "Remote" && job.states?.length && locPts > 0) {
+    if (job.states.includes(p.homeState)) locDetail += ", in your state";
+    else if (!p.relocate) {
+      locPts = Math.min(locPts, WEIGHTS.location * 0.2);
+      locDetail += `, not in ${p.homeState}`;
+    } else locDetail += ", you'd move";
+  }
 
   // Pay.
   let payPts: number = WEIGHTS.pay;
@@ -149,6 +167,25 @@ export function scoreJob(job: MatchJob, p: Profile): MatchResult {
   return { score, parts, matchedSkills, missingSkills, matchedNice };
 }
 
+/** One short line on why a job fits, from the score's parts: "5 of 6 skills · right level · remote". No AI call. */
+export function whyLine(m: MatchResult): string {
+  const part = (k: string) => m.parts.find((x) => x.key === k);
+  const bits: string[] = [];
+  const sk = part("skills");
+  if (sk && sk.detail.startsWith("You have")) bits.push(`${m.matchedSkills.length} of ${m.matchedSkills.length + m.missingSkills.length} skills`);
+  if (part("role")?.status === "good") bits.push("your role");
+  const lv = part("level");
+  if (lv?.status === "good") bits.push("right level");
+  else if (lv?.status === "miss") bits.push(/below/.test(lv.detail) ? "below your level" : "a stretch on level");
+  const loc = part("location");
+  if (loc?.status === "good") bits.push(/your state/.test(loc.detail) ? "in your state" : /^Remote/.test(loc.detail) ? "remote" : "where you want");
+  else if (loc?.status === "miss") bits.push(/not in/.test(loc.detail) ? "outside your state" : "not remote");
+  const pay = part("pay");
+  if (pay?.status === "good" && !/not listed/.test(pay.detail)) bits.push("pay fits");
+  else if (pay?.status === "miss") bits.push("pay below your minimum");
+  return bits.slice(0, 4).join(" · ");
+}
+
 export const matchTone = (score: number) => (score >= 75 ? "great" : score >= 50 ? "ok" : "low");
 export const matchWord = (score: number) => (score >= 75 ? "Great match" : score >= 50 ? "Fair match" : "Long shot");
 
@@ -156,6 +193,7 @@ export const matchWord = (score: number) => (score >= 75 ? "Great match" : score
 
 export const MAX_ROLES = 3;
 export const MAX_SKILLS = 60;
+export const MAX_AVOID = 30;
 
 const LEVELS: Level[] = LEVEL_ORDER;
 const SETTINGS = ["Remote", "Hybrid", "Onsite"] as const;
@@ -181,5 +219,8 @@ export function cleanProfile(input: unknown, families: readonly string[]): Profi
     noContract: x.noContract === true,
     dailyEmail: x.dailyEmail !== false,
     summary: typeof x.summary === "string" ? x.summary.slice(0, 800) : "",
+    avoidSkills: strs(x.avoidSkills, MAX_AVOID),
+    homeState: isStateCode(x.homeState) ? x.homeState : "",
+    relocate: x.relocate === true,
   };
 }

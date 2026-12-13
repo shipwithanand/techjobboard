@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { MAX_ROLES } from "@/lib/ai-match";
+import { MAX_AVOID, MAX_ROLES } from "@/lib/ai-match";
 import { FAMILIES, LEVELS, SETTINGS } from "@/lib/constants";
 import { MAX_RESUME_CHARS, readResumeText } from "@/lib/resume";
 import { ALL_SKILLS } from "@/lib/skills";
 import { useStore } from "@/lib/store";
 import type { Level, Profile, WorkSetting } from "@/lib/types";
+import { US_STATES } from "@/lib/us-states";
+import { MatchProfileCard } from "./MatchProfileCard";
 
 const PAY = [0, 80, 100, 120, 150, 180, 200, 250];
-const STEPS = ["Your resume", "Check what we found", "Your must-haves", "Your daily top 10"];
+const STEPS = ["Your resume", "Check what we found", "Your must-haves", "Rather skip", "Your daily top 10"];
+const LAST = STEPS.length - 1;
 
 const blank = (): Profile => ({
   resumeName: "",
@@ -26,17 +29,21 @@ const blank = (): Profile => ({
   noContract: false,
   dailyEmail: true,
   summary: "",
+  avoidSkills: [],
+  homeState: "",
+  relocate: false,
 });
 
 /**
- * AI matching setup (/profile). First time: 4 short steps (resume, check what the AI found,
- * must-haves, daily email). After that: the same answers on one page to edit.
+ * AI matching setup (/profile). First time: 5 short steps (resume, check what the AI found,
+ * must-haves, what to skip, daily email) with the profile filling in on the right as you go.
+ * After that: the same answers on one page to edit, with Save in the right rail.
  */
 export function ProfileView() {
   const router = useRouter();
   const { user, authReady, hydrated, profile, profileReady, saveProfile, removeProfile, showToast } = useStore();
   const [draft, setDraft] = useState<Profile>(blank);
-  // null = editing everything on one page (has a profile); 0-3 = onboarding step.
+  // null = editing everything on one page (has a profile); 0-4 = onboarding step.
   const [step, setStep] = useState<number | null>(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -46,7 +53,7 @@ export function ProfileView() {
     if (!profileReady || started.current) return;
     started.current = true;
     if (profile) {
-      setDraft(profile);
+      setDraft({ ...blank(), ...profile });
       setStep(null);
     }
   }, [profileReady, profile]);
@@ -95,76 +102,112 @@ export function ProfileView() {
 
   if (step === null) {
     return (
-      <section className="view resume">
-        <h2>Your matching profile</h2>
-        <p className="sub">Every job&apos;s match % comes from these answers. Change anything, then save.</p>
-        <div className="box profile">
-          <ResumeStep
-            compact
-            current={draft.resumeName}
-            onRead={(r, name) => {
-              patch({ ...r, resumeName: name });
-              showToast(`Read ${name}. Check the answers below, then save.`, 3000);
-            }}
-          />
-        </div>
-        <div className="box profile"><CheckStep draft={draft} patch={patch} /></div>
-        <div className="box profile"><MustHavesStep draft={draft} patch={patch} /></div>
-        <div className="box profile"><EmailStep draft={draft} patch={patch} /></div>
-        {error && <p className="err" role="alert">{error}</p>}
-        <div className="acts">
-          <button className="btn p" onClick={finish} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
-          <Link href="/for-you" className="btn">See my matches</Link>
-          <button
-            className="btn sm"
-            onClick={async () => {
-              if (!confirm("Delete your matching profile? Match % and the daily email stop until you set it up again.")) return;
-              await removeProfile().catch(() => showToast("Couldn't delete. Try again."));
-              setDraft(blank());
-              setStep(0);
-              showToast("Profile deleted");
-            }}
-          >
-            Delete my profile
-          </button>
+      <section className="view mp-page">
+        <header className="lp-head mp-head">
+          <div className="crumbs"><Link href="/for-you">For you</Link> / Profile</div>
+          <h1 className="dt">Your matching profile</h1>
+          <p className="lp-sub c">Every match % and your daily email come from these answers. Change anything, then save.</p>
+        </header>
+        <div className="lp-grid mp-grid">
+          <div className="lp-main mp-main">
+            <div className="box mp-box">
+              <ResumeStep
+                compact
+                current={draft.resumeName}
+                onRead={(r, name) => {
+                  patch({ ...r, resumeName: name });
+                  showToast(`Read ${name}. Check the answers below, then save.`, 3000);
+                }}
+              />
+            </div>
+            <div className="box mp-box"><CheckStep draft={draft} patch={patch} /></div>
+            <div className="box mp-box"><MustHavesStep draft={draft} patch={patch} /></div>
+            <div className="box mp-box"><AvoidStep draft={draft} patch={patch} /></div>
+            <div className="box mp-box"><EmailStep draft={draft} patch={patch} /></div>
+          </div>
+          <aside className="lp-aside mp-aside">
+            <MatchProfileCard profile={draft} title="Your profile">
+              {error && <p className="err" role="alert">{error}</p>}
+              <div className="mp-save">
+                <button className="btn p" onClick={finish} disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
+                <Link href="/for-you" className="btn">See my matches</Link>
+              </div>
+            </MatchProfileCard>
+            <button
+              className="lnk mp-del"
+              onClick={async () => {
+                if (!confirm("Delete your matching profile? Match % and the daily email stop until you set it up again.")) return;
+                await removeProfile().catch(() => showToast("Couldn't delete. Try again."));
+                setDraft(blank());
+                setStep(0);
+                showToast("Profile deleted");
+              }}
+            >
+              Delete my profile
+            </button>
+          </aside>
         </div>
       </section>
     );
   }
 
   return (
-    <section className="view resume onboarding">
-      <ol className="ob-steps" aria-label="Steps">
-        {STEPS.map((s, i) => (
-          <li key={s} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>
-            <span>{i < step ? "✓" : i + 1}</span> {s}
-          </li>
-        ))}
-      </ol>
-      <div className="box profile ob-box">
-        {step === 0 && (
-          <ResumeStep
-            onRead={(r, name) => {
-              patch({ ...r, resumeName: name });
-              setStep(1);
-            }}
-            onSkip={() => setStep(1)}
-          />
-        )}
-        {step === 1 && <CheckStep draft={draft} patch={patch} />}
-        {step === 2 && <MustHavesStep draft={draft} patch={patch} />}
-        {step === 3 && <EmailStep draft={draft} patch={patch} />}
-        {error && <p className="err" role="alert">{error}</p>}
-        {step > 0 && (
-          <div className="acts">
-            <button className="btn" onClick={() => setStep(step - 1)} disabled={saving}>← Back</button>
-            {step < 3 ? (
-              <button className="btn p" onClick={() => setStep(step + 1)}>Next →</button>
-            ) : (
-              <button className="btn p" onClick={finish} disabled={saving}>{saving ? "Saving…" : "Show my matches →"}</button>
+    <section className="view mp-page onboarding">
+      <header className="lp-head mp-head">
+        <h1 className="dt">Set up your matches</h1>
+        <p className="lp-sub c">About a minute. Step {step + 1} of {STEPS.length}.</p>
+        <ol className="ob-steps" aria-label="Steps">
+          {STEPS.map((s, i) => (
+            <li key={s} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>
+              <span>{i < step ? "✓" : i + 1}</span> {s}
+            </li>
+          ))}
+        </ol>
+      </header>
+      <div className="lp-grid mp-grid">
+        <div className="lp-main">
+          <div className="box mp-box ob-box">
+            {step === 0 && (
+              <ResumeStep
+                onRead={(r, name) => {
+                  patch({ ...r, resumeName: name });
+                  setStep(1);
+                }}
+                onSkip={() => setStep(1)}
+              />
+            )}
+            {step === 1 && <CheckStep draft={draft} patch={patch} />}
+            {step === 2 && <MustHavesStep draft={draft} patch={patch} />}
+            {step === 3 && <AvoidStep draft={draft} patch={patch} />}
+            {step === 4 && <EmailStep draft={draft} patch={patch} />}
+            {error && <p className="err" role="alert">{error}</p>}
+            {step > 0 && (
+              <div className="acts mp-nav">
+                <button className="btn" onClick={() => setStep(step - 1)} disabled={saving}>← Back</button>
+                {step < LAST ? (
+                  <button className="btn p" onClick={() => setStep(step + 1)}>Next →</button>
+                ) : (
+                  <button className="btn p" onClick={finish} disabled={saving}>{saving ? "Saving…" : "Show my matches →"}</button>
+                )}
+              </div>
             )}
           </div>
-        )}
+        </div>
+        <aside className="lp-aside mp-aside">
+          {step === 0 ? (
+            <section className="box lp-side">
+              <h2 className="bh">What you get</h2>
+              <ul className="mp-get">
+                <li><b>%</b><span>A match score on every job, with what fits and what&apos;s missing</span></li>
+                <li><b>⭐</b><span>Your best matches first, across every open job</span></li>
+                <li><b>👍</b><span>Tell us &quot;more like this&quot; or &quot;not for me&quot; and the list gets sharper</span></li>
+                <li><b>✉</b><span>Your top 10 new matches each morning</span></li>
+              </ul>
+            </section>
+          ) : (
+            <MatchProfileCard profile={draft} title="Your profile so far" />
+          )}
+        </aside>
       </div>
     </section>
   );
@@ -347,7 +390,7 @@ function MustHavesStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Pr
   return (
     <div>
       <h2 style={{ margin: "0 0 4px" }}>Your must-haves</h2>
-      <p className="sub" style={{ margin: "0 0 14px" }}>Four quick taps.</p>
+      <p className="sub" style={{ margin: "0 0 14px" }}>A few quick taps.</p>
 
       <h4>Where do you want to work?</h4>
       <div className="opts">
@@ -355,6 +398,25 @@ function MustHavesStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Pr
           <button key={v || "any"} className={`opt ${draft.setting === v ? "on" : ""}`} aria-pressed={draft.setting === v} onClick={() => patch({ setting: v })}>{v || "Any"}</button>
         ))}
       </div>
+
+      <h4>Where do you live?</h4>
+      <div className="mp-where">
+        <select className="inp" aria-label="Your state" value={draft.homeState} onChange={(e) => patch({ homeState: e.target.value })}>
+          <option value="">Rather not say</option>
+          {Object.entries(US_STATES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+        {draft.homeState && draft.setting !== "Remote" && (
+          <div className="opts">
+            <button className={`opt ${!draft.relocate ? "on" : ""}`} aria-pressed={!draft.relocate} onClick={() => patch({ relocate: false })}>Stay in {draft.homeState}</button>
+            <button className={`opt ${draft.relocate ? "on" : ""}`} aria-pressed={draft.relocate} onClick={() => patch({ relocate: true })}>Open to moving</button>
+          </div>
+        )}
+      </div>
+      {draft.homeState && draft.setting !== "Remote" && (
+        <p className="hint" style={{ margin: "6px 0 0" }}>
+          {draft.relocate ? "Office jobs anywhere in the US count." : `Office and hybrid jobs outside ${draft.homeState} rank lower. Remote jobs always count.`}
+        </p>
+      )}
 
       <h4>Lowest pay you&apos;d take</h4>
       <div className="opts">
@@ -369,17 +431,69 @@ function MustHavesStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Pr
         <button className={`opt ${!draft.needsVisa ? "on" : ""}`} aria-pressed={!draft.needsVisa} onClick={() => patch({ needsVisa: false })}>No</button>
       </div>
       {draft.needsVisa && <p className="hint" style={{ margin: "6px 0 0" }}>We&apos;ll hide jobs that say they can&apos;t sponsor.</p>}
+    </div>
+  );
+}
+
+/* ---------- step 4: rather skip ---------- */
+
+/** Stacks people most often want to steer clear of; their own skills are left out of the list. */
+const OFTEN_SKIPPED = ["Java", "C#", ".NET", "PHP", "Ruby", "Angular", "Salesforce", "SAP", "Perl", "COBOL", "Mainframe", "Embedded C", "Blockchain", "Selenium"];
+
+function AvoidStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profile>) => void }) {
+  const [add, setAdd] = useState("");
+  const mine = new Set(draft.skills.map((s) => s.toLowerCase()));
+  const skipping = new Set(draft.avoidSkills.map((s) => s.toLowerCase()));
+  const suggest = OFTEN_SKIPPED.filter((s) => !mine.has(s.toLowerCase()) && !skipping.has(s.toLowerCase()));
+  const toggle = (s: string) =>
+    patch({ avoidSkills: skipping.has(s.toLowerCase()) ? draft.avoidSkills.filter((x) => x.toLowerCase() !== s.toLowerCase()) : [...draft.avoidSkills, s].slice(0, MAX_AVOID) });
+  const addOne = (raw: string) => {
+    const v = raw.trim();
+    if (!v) return;
+    const canon = ALL_SKILLS.find((s) => s.toLowerCase() === v.toLowerCase()) ?? v;
+    if (!skipping.has(canon.toLowerCase())) patch({ avoidSkills: [...draft.avoidSkills, canon].slice(0, MAX_AVOID) });
+    setAdd("");
+  };
+  return (
+    <div>
+      <h2 style={{ margin: "0 0 4px" }}>Anything you&apos;d rather skip?</h2>
+      <p className="sub" style={{ margin: "0 0 14px" }}>Jobs that need these won&apos;t show in your matches or your email. Skip this step if nothing comes to mind.</p>
+
+      <h4>Skills or stacks you don&apos;t want to work with</h4>
+      <div className="opts">
+        {draft.avoidSkills.map((s) => (
+          <span key={s} className="tag no">
+            {s}
+            <button onClick={() => toggle(s)} aria-label={`Stop skipping ${s}`}>×</button>
+          </span>
+        ))}
+        {suggest.map((s) => (
+          <button key={s} className="opt" onClick={() => toggle(s)}>+ {s}</button>
+        ))}
+      </div>
+      <form
+        className="add-skill"
+        onSubmit={(e) => {
+          e.preventDefault();
+          addOne(add);
+        }}
+      >
+        <input className="inp" list="all-skills-skip" placeholder="Add one, e.g. WordPress" aria-label="Add a skill to skip" value={add} onChange={(e) => setAdd(e.target.value)} />
+        <datalist id="all-skills-skip">{ALL_SKILLS.map((s) => <option key={s} value={s} />)}</datalist>
+        <button className="btn sm" type="submit">Add</button>
+      </form>
 
       <h4>Deal-breakers</h4>
       <div className="opts">
         <button className={`opt ${draft.noClearance ? "on" : ""}`} aria-pressed={draft.noClearance} onClick={() => patch({ noClearance: !draft.noClearance })}>No security clearance jobs</button>
         <button className={`opt ${draft.noContract ? "on" : ""}`} aria-pressed={draft.noContract} onClick={() => patch({ noContract: !draft.noContract })}>No contract jobs</button>
       </div>
+      <p className="hint" style={{ margin: "10px 0 0" }}>Companies you don&apos;t want: tap &quot;Not for me&quot; on any of their jobs in your matches.</p>
     </div>
   );
 }
 
-/* ---------- step 4: daily email ---------- */
+/* ---------- step 5: daily email ---------- */
 
 function EmailStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profile>) => void }) {
   return (

@@ -76,6 +76,8 @@ interface Store extends Omit<Persisted, "syncedUser" | "pendingAlert"> {
   saveProfile: (p: Profile) => Promise<void>;
   /** Delete the profile from the account. */
   removeProfile: () => Promise<void>;
+  /** Update the profile in this browser after the server already changed it (e.g. "Not for me" reasons). */
+  patchProfile: (p: Partial<Profile>) => void;
   sort: SortKey;
   setSort: (s: SortKey) => void;
   /** Match result for a job against the current profile; undefined when no resume is loaded. */
@@ -252,6 +254,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const d = (await res.json()) as { profile: Profile };
       setProfileState({ user: user.id, profile: d.profile });
     },
+    patchProfile: (p) => setProfileState((st) => (st?.profile ? { ...st, profile: { ...st.profile, ...p } } : st)),
     removeProfile: async () => {
       if (!user) return;
       const res = await fetch("/api/profile", { method: "DELETE" });

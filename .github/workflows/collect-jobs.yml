@@ -82,6 +82,15 @@ jobs:
           AI_READ_BUDGET_MINUTES: "8"
         run: npm run ai-read-jobs
 
+      # Meaning-based matching: embeds new jobs (needs the VOYAGE_API_KEY secret; skipped without it).
+      - name: Embed new jobs
+        if: always() && env.DATABASE_URL != '' && vars.AI_READ_JOBS == '1'
+        continue-on-error: true
+        env:
+          VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+          EMBED_BUDGET_MINUTES: "6"
+        run: npm run embed-jobs
+
       # Alert emails go out through the site, which has the email key (RESEND_API_KEY) and
       # BETTER_AUTH_SECRET (signs unsubscribe links). Needs SITE_URL and CRON_SECRET here.
       # A failure here doesn't fail the collection.

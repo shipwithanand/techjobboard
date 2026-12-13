@@ -71,6 +71,7 @@ export interface Row {
   ai_must?: string[] | null;
   ai_nice?: string[] | null;
   ai_years?: number | null;
+  us_states?: string[] | null;
 }
 
 /** "About Acme: Acme's mission is ..." reads as the company, not the role. */
@@ -115,6 +116,7 @@ export function toJob(r: Row, now = Date.now()): Job {
     yoe: r.yoe || (r.ai_years != null ? `${r.ai_years}+ yrs` : ""),
     setting: r.setting as WorkSetting,
     location: r.location,
+    ...(r.us_states?.length ? { states: r.us_states } : {}),
     pay: r.pay_min != null && r.pay_max != null ? [r.pay_min, r.pay_max] : null,
     postedHoursAgo: Math.max(0, Math.floor((now - r.posted_at.getTime()) / H)),
     checkedMinutesAgo: verified ? Math.max(0, Math.floor((now - verified.getTime()) / 60_000)) : 0,
@@ -150,7 +152,8 @@ export const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.lo
   ${REPOSTS_SQL} as reposts${FEATURES.aiMatch ? `,
   (select a.skills_must from job_ai a where a.job_id = j.id) as ai_must,
   (select a.skills_nice from job_ai a where a.job_id = j.id) as ai_nice,
-  (select a.years_min from job_ai a where a.job_id = j.id) as ai_years` : ""}`;
+  (select a.years_min from job_ai a where a.job_id = j.id) as ai_years,
+  j.us_states` : ""}`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };

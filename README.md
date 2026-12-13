@@ -142,7 +142,8 @@ lib/match.ts    match scoring behind a `Matcher` interface
 
 ## AI matching (behind a flag, off by default)
 
-For signed-in people: a 4-step setup at `/profile` (resume, check what the AI found, must-haves, daily email),
+For signed-in people: a 5-step setup at `/profile` (resume, check what the AI found, must-haves incl. home state,
+skills to skip, daily email),
 a match % on every job, `/for-you` with their best matches across every open job, "Why do I fit?" on job pages,
 and a daily top-10 email.
 
@@ -157,6 +158,16 @@ To turn it on:
 2. GitHub, Settings → Secrets and variables → Actions: secret `ANTHROPIC_API_KEY`, variable `AI_READ_JOBS` = `1`.
    After each collection, the "AI reads new jobs" step reads up to `AI_READ_PER_RUN` (default 1,500) new or changed jobs.
    The first ~20,000 jobs take about a day of runs; until a job is read it keeps its keyword-matched skills.
+
+3. Optional, meaning-based order (recommended): a Voyage AI key (voyageai.com; add a payment method, or the free tier
+   is limited to 3 requests a minute; the first 200M tokens stay free). Add `VOYAGE_API_KEY` in Vercel and as a GitHub
+   Actions secret. The "Embed new jobs" step then embeds new jobs after each collection (voyage-4-lite, 512 numbers per
+   job in Postgres via pgvector, `job_embed`), and each profile on save (`user_embed`). For You then picks the 2,000
+   jobs closest to the person's taste across every live job, and closeness adds up to 15 points
+   in the order. The match % shown stays the rules score. Without the key everything still works on rules alone.
+
+"More like this" / "Not for me" on For You (`user_job_feedback`): not-for-me jobs never come back; reasons can add skills
+to skip, raise the minimum pay or hide the company; likes and dislikes steer the taste when embeddings are on.
 
 Limits (env): `AI_DAILY_CALLS` (all AI calls per day, default 4,000), `AI_RESUME_READS_PER_DAY` (per person, 5),
 `AI_FIT_NOTES_PER_DAY` (per person, 30), `MATCH_EMAIL_MIN_SCORE` (50). Daily emails share the alert email limits.

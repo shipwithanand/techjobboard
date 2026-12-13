@@ -14,7 +14,8 @@
     "ping-search": "node --import tsx scripts/ping-search.ts",
     "send-alerts": "node --import tsx scripts/send-alerts.ts",
     "preview:alert-email": "node --import tsx scripts/preview-alert-email.ts",
-    "ai-read-jobs": "node --import tsx scripts/ai-read-jobs.ts"
+    "ai-read-jobs": "node --import tsx scripts/ai-read-jobs.ts",
+    "embed-jobs": "node --import tsx scripts/embed-jobs.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

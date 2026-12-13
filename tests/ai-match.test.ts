@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanProfile, dealBreaker, nearbyFamilies, scoreJob, skillKey, type MatchJob } from "../lib/ai-match";
+import { avoidedSkills, cleanProfile, dealBreaker, nearbyFamilies, scoreJob, skillKey, whyLine, type MatchJob } from "../lib/ai-match";
+import { normalize, simStrength, tasteVector } from "../lib/server/embed";
+import { cleanFeedback } from "../lib/server/match-feedback";
 import { FAMILIES } from "../lib/constants";
 import type { Profile } from "../lib/types";
 
@@ -17,6 +19,9 @@ const me: Profile = {
   noContract: false,
   dailyEmail: true,
   summary: "",
+  avoidSkills: [],
+  homeState: "",
+  relocate: false,
 };
 
 const job: MatchJob = {
@@ -90,4 +95,76 @@ test("cleanProfile checks and caps untrusted input", () => {
   assert.equal(p.needsVisa, false);
   assert.equal(p.dailyEmail, true);
   assert.equal(cleanProfile(null, FAMILIES), null);
+});
+
+/* ---------- MVP 2: rather-skip, home state, feedback, taste ---------- */
+
+const onsite: MatchJob = {
+  family: "Backend", level: "Senior", yoe: "5+ yrs", setting: "Onsite", location: "Austin, TX", states: ["TX"], pay: [170, 220],
+  mustHave: ["Go", "Postgres"], niceToHave: [], visa: null, clearance: false, employmentType: "full_time",
+};
+
+test("a job that needs a skill they skip is a deal-breaker", () => {
+  const p = { ...me, avoidSkills: ["golang"] };
+  assert.deepEqual(avoidedSkills(onsite, p), ["Go"]);
+  assert.match(dealBreaker(onsite, p) ?? "", /Go/);
+  assert.equal(dealBreaker(onsite, me), null);
+});
+
+test("on-site jobs outside their state score low unless they'd move", () => {
+  const anywhere = { ...me, setting: "" as const };
+  const tx = scoreJob(onsite, { ...anywhere, homeState: "TX" });
+  const ca = scoreJob(onsite, { ...anywhere, homeState: "CA" });
+  const move = scoreJob(onsite, { ...anywhere, homeState: "CA", relocate: true });
+  const loc = (r: typeof tx) => r.parts.find((x) => x.key === "location")!;
+  assert.equal(loc(tx).status, "good");
+  assert.match(loc(tx).detail, /your state/);
+  assert.equal(loc(ca).status, "miss");
+  assert.equal(loc(move).status, "good");
+  assert.ok(tx.score > ca.score);
+  // Remote jobs never lose points for the state.
+  const remote = scoreJob({ ...onsite, setting: "Remote", states: [] }, { ...anywhere, homeState: "CA" });
+  assert.equal(loc(remote).status, "good");
+});
+
+test("why line names what fits in a few words", () => {
+  const line = whyLine(scoreJob(onsite, { ...me, setting: "", homeState: "TX" }));
+  assert.match(line, /2 of 2 skills/);
+  assert.match(line, /right level/);
+  assert.match(line, /in your state/);
+});
+
+test("profile input keeps the new answers, checked", () => {
+  const p = cleanProfile({ ...me, avoidSkills: ["PHP", "", 5], homeState: "TX", relocate: true }, FAMILIES)!;
+  assert.deepEqual(p.avoidSkills, ["PHP"]);
+  assert.equal(p.homeState, "TX");
+  assert.equal(p.relocate, true);
+  assert.equal(cleanProfile({ ...me, homeState: "ZZ" }, FAMILIES)!.homeState, "");
+});
+
+test("feedback input is checked", () => {
+  assert.deepEqual(cleanFeedback({ jobId: 5, verdict: "like" }), { jobId: 5, verdict: "like", reason: null, avoid: [], minPay: 0 });
+  assert.equal(cleanFeedback({ jobId: -1, verdict: "like" }), null);
+  assert.equal(cleanFeedback({ jobId: 5, verdict: "meh" }), null);
+  assert.deepEqual(cleanFeedback({ jobId: 5, verdict: null })?.verdict, null);
+  const f = cleanFeedback({ jobId: 5, verdict: "dislike", reason: "stack", avoid: ["Java", "Java", ""], minPay: 300 })!;
+  assert.deepEqual(f.avoid, ["Java"]);
+  assert.equal(f.minPay, 0); // minPay only counts with reason "pay"
+  assert.equal(cleanFeedback({ jobId: 5, verdict: "dislike", reason: "pay", minPay: 180 })!.minPay, 180);
+  assert.equal(cleanFeedback({ jobId: 5, verdict: "like", reason: "pay" })!.reason, null);
+});
+
+test("taste moves toward liked jobs and away from disliked ones", () => {
+  const dot = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i], 0);
+  const me3 = [1, 0, 0];
+  const liked = [[0, 1, 0]];
+  const disliked = [[0, 0, 1]];
+  const t = tasteVector(me3, liked, disliked);
+  assert.ok(Math.abs(dot(t, t) - 1) < 1e-9);
+  assert.ok(dot(t, liked[0]) > dot(normalize(me3), liked[0]));
+  assert.ok(dot(t, disliked[0]) < 0);
+  assert.ok(dot(t, me3) > 0.5); // still mostly their own profile
+  assert.deepEqual(tasteVector(me3, [], []), [1, 0, 0]);
+  assert.equal(simStrength(0.1), 0);
+  assert.equal(simStrength(0.9), 1);
 });

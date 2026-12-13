@@ -19,6 +19,6 @@ export async function GET(req: NextRequest) {
   const sql = await readyDb();
   const hidden = (await sql<{ company: string }[]>`select company from user_hidden_companies where user_id = ${user.id}`).map((r) => r.company);
   const now = new Date();
-  const r = await topMatches(p, { limit, hidden, firstSeen: sp.get("new") === "1" ? { after: new Date(now.getTime() - 24 * 3_600_000), before: now } : undefined });
+  const r = await topMatches(p, { limit, hidden, userId: user.id, firstSeen: sp.get("new") === "1" ? { after: new Date(now.getTime() - 24 * 3_600_000), before: now } : undefined });
   return Response.json({ profile: true, ...r }, { headers: noStore });
 }

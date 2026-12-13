@@ -33,6 +33,8 @@ export interface Job {
   yoe: string;
   setting: WorkSetting;
   location: string;
+  /** US state codes the job is in (AI matching only); missing when not known. */
+  states?: string[];
   /** Yearly pay band in thousands of USD, [min, max]; null when the posting doesn't say. */
   pay: [number, number] | null;
   /** Hours since the job was first posted. */
@@ -132,6 +134,12 @@ export interface Profile {
   dailyEmail: boolean;
   /** Two sentences the AI wrote from the resume; used for "Why do I fit?". */
   summary: string;
+  /** Skills or stacks they'd rather not work with: jobs that require one are left out. */
+  avoidSkills: string[];
+  /** Two-letter US state they live in; "" = not said. On-site and hybrid jobs elsewhere score lower. */
+  homeState: string;
+  /** Open to moving for an on-site or hybrid job. */
+  relocate: boolean;
 }
 
 export type FitStatus = "good" | "partial" | "miss";

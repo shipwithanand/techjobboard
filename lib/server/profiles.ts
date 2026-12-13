@@ -6,6 +6,7 @@ import type { EmploymentType, Job, Level, Profile, WorkSetting } from "../types"
 import { AiLimitError, explainFit, readResume, type FitNote, type ResumeReading } from "./ai";
 import { readyDb } from "./db";
 import { getJobsByIds } from "./jobs";
+import { embedProfile, simStrength, toVec, userTaste } from "./embed";
 import { ensureUserTables } from "./users";
 
 /** Resume reads one person may ask for per day. */
@@ -26,6 +27,9 @@ interface ProfileRow {
   no_contract: boolean;
   daily_email: boolean;
   summary: string;
+  avoid_skills: string[] | null;
+  home_state: string | null;
+  relocate: boolean | null;
 }
 
 export const fromRow = (r: ProfileRow): Profile => ({
@@ -41,6 +45,9 @@ export const fromRow = (r: ProfileRow): Profile => ({
   noContract: r.no_contract,
   dailyEmail: r.daily_email,
   summary: r.summary,
+  avoidSkills: r.avoid_skills ?? [],
+  homeState: r.home_state ?? "",
+  relocate: !!r.relocate,
 });
 
 export async function getProfile(userId: string): Promise<Profile | null> {
@@ -57,15 +64,16 @@ export async function saveProfile(userId: string, input: unknown): Promise<Profi
   await ensureUserTables();
   const sql = await readyDb();
   await sql.begin(async (tx) => {
-    await tx`insert into user_profiles (user_id, resume_name, roles, level, years, skills, setting, min_pay, needs_visa, no_clearance, no_contract, daily_email, summary)
-      values (${userId}, ${p.resumeName}, ${p.roles}, ${p.level}, ${p.years}, ${p.skills}, ${p.setting}, ${p.minPay}, ${p.needsVisa}, ${p.noClearance}, ${p.noContract}, ${p.dailyEmail}, ${p.summary})
+    await tx`insert into user_profiles (user_id, resume_name, roles, level, years, skills, setting, min_pay, needs_visa, no_clearance, no_contract, daily_email, summary, avoid_skills, home_state, relocate)
+      values (${userId}, ${p.resumeName}, ${p.roles}, ${p.level}, ${p.years}, ${p.skills}, ${p.setting}, ${p.minPay}, ${p.needsVisa}, ${p.noClearance}, ${p.noContract}, ${p.dailyEmail}, ${p.summary}, ${p.avoidSkills}, ${p.homeState}, ${p.relocate})
       on conflict (user_id) do update set resume_name = excluded.resume_name, roles = excluded.roles, level = excluded.level, years = excluded.years,
         skills = excluded.skills, setting = excluded.setting, min_pay = excluded.min_pay, needs_visa = excluded.needs_visa,
         no_clearance = excluded.no_clearance, no_contract = excluded.no_contract, daily_email = excluded.daily_email,
-        summary = excluded.summary, updated_at = now()`;
+        summary = excluded.summary, avoid_skills = excluded.avoid_skills, home_state = excluded.home_state, relocate = excluded.relocate, updated_at = now()`;
     // Old "Why do I fit?" answers were about the old profile.
     await tx`delete from user_fit_notes where user_id = ${userId}`;
   });
+  await embedProfile(userId, p);
   return p;
 }
 
@@ -74,6 +82,8 @@ export async function deleteProfile(userId: string) {
   const sql = await readyDb();
   await sql`delete from user_profiles where user_id = ${userId}`;
   await sql`delete from user_fit_notes where user_id = ${userId}`;
+  await sql`delete from user_job_feedback where user_id = ${userId}`;
+  await sql`delete from user_embed where user_id = ${userId}`.catch(() => undefined);
 }
 
 /** Counts one AI use for this person today, or returns false when they're at today's limit. */
@@ -121,6 +131,7 @@ interface ScoreRow {
   ai_must: string[] | null;
   ai_nice: string[] | null;
   ai_years: number | null;
+  us_states: string[] | null;
 }
 
 const toMatchJob = (r: ScoreRow): MatchJob => ({
@@ -129,6 +140,7 @@ const toMatchJob = (r: ScoreRow): MatchJob => ({
   yoe: r.yoe || (r.ai_years != null ? `${r.ai_years}+ yrs` : ""),
   setting: r.setting,
   location: r.location,
+  states: r.us_states ?? undefined,
   pay: r.pay_min != null && r.pay_max != null ? [r.pay_min, r.pay_max] : null,
   mustHave: r.ai_must?.length ? r.ai_must : r.skills_must,
   niceToHave: r.ai_must?.length ? r.ai_nice ?? [] : r.skills_nice,
@@ -141,48 +153,94 @@ export interface TopMatches {
   jobs: Job[];
   /** Job id -> match %. */
   scores: Record<number, number>;
+  /** Jobs whose work is very close to theirs (embeddings): shown as "Close to your work". */
+  close: number[];
+  /** Jobs they said "More like this" to. */
+  liked: number[];
 }
 
+/** How much meaning-based closeness can lift a job in the order, on top of its match %. */
+const SIM_BOOST = 15;
+
 /**
- * The person's best matches among open jobs: scored on the server over every open job of the
- * roles they want (and nearby ones), posted in the last 30 days. Deal-breakers are left out.
+ * The person's best matches among open jobs posted in the last 30 days. Deal-breakers and jobs
+ * they marked "Not for me" are left out.
+ *
+ * Which jobs get scored: with embeddings (VOYAGE_API_KEY + pgvector) the 2,000 jobs closest to
+ * their taste (profile pulled toward likes, away from dislikes) across every live job, plus the
+ * newest 800 that have no embedding yet. Without, the newest 5,000 of the roles they want.
+ * Order: match % plus up to 15 points for closeness, newest first on ties.
  */
 export async function topMatches(
   p: Profile,
-  opts: { limit?: number; minScore?: number; hidden?: string[]; firstSeen?: { after: Date; before: Date } } = {},
+  opts: { limit?: number; minScore?: number; hidden?: string[]; firstSeen?: { after: Date; before: Date }; userId?: string } = {},
 ): Promise<TopMatches> {
   const sql = await readyDb();
   const fams = nearbyFamilies(p.roles);
   const conds = [sql`j.closed_at is null`, sql`j.duplicate_of is null`, sql`c.active`, sql`j.posted_at > now() - interval '30 days'`];
-  if (fams.length) conds.push(sql`j.family = any(${fams}::text[])`);
   if (p.needsVisa) conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
   if (p.noClearance) conds.push(sql`not j.clearance_required`);
   if (p.noContract) conds.push(sql`coalesce(j.employment_type, 'full_time') not in ('contract', 'temporary')`);
   if (opts.hidden?.length) conds.push(sql`not (c.slug = any(${opts.hidden}::text[]))`);
+  if (opts.userId) conds.push(sql`not exists (select 1 from user_job_feedback f where f.user_id = ${opts.userId} and f.job_id = j.id and f.verdict = 'dislike')`);
   if (opts.firstSeen) {
     conds.push(sql`j.first_seen_at >= ${opts.firstSeen.after} and j.first_seen_at < ${opts.firstSeen.before}`);
     conds.push(sql`j.posted_at > ${opts.firstSeen.before}::timestamptz - interval '14 days'`);
   }
-  const where = conds.reduce((a, b) => sql`${a} and ${b}`);
-  const rows = await sql<ScoreRow[]>`
-    select j.id, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
+  const and = (xs: typeof conds) => xs.reduce((a, b) => sql`${a} and ${b}`);
+  const cols = sql`j.id, j.family, j.level, j.yoe, j.setting, j.location, j.us_states, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
       j.visa_sponsorship, j.employment_type, j.clearance_required, j.posted_at,
-      a.skills_must as ai_must, a.skills_nice as ai_nice, a.years_min as ai_years
-    from jobs j join companies c on c.id = j.company_id left join job_ai a on a.job_id = j.id
-    where ${where}
-    order by j.posted_at desc limit 5000`;
+      a.skills_must as ai_must, a.skills_nice as ai_nice, a.years_min as ai_years`;
+
+  const taste = opts.userId ? await userTaste(opts.userId).catch(() => null) : null;
+  let rows: (ScoreRow & { sim?: number | null })[];
+  if (taste) {
+    // Closeness finds good jobs outside the exact roles asked for, so the role filter is left to the score.
+    const t = toVec(taste);
+    const [near, fresh] = await Promise.all([
+      sql<(ScoreRow & { sim: number })[]>`
+        select ${cols}, 1 - (e.embedding <=> ${t}::vector) as sim
+        from jobs j join companies c on c.id = j.company_id left join job_ai a on a.job_id = j.id join job_embed e on e.job_id = j.id
+        where ${and(conds)}
+        order by e.embedding <=> ${t}::vector limit 2000`,
+      sql<ScoreRow[]>`
+        select ${cols}
+        from jobs j join companies c on c.id = j.company_id left join job_ai a on a.job_id = j.id
+        where ${and([...conds, ...(fams.length ? [sql`j.family = any(${fams}::text[])`] : []), sql`not exists (select 1 from job_embed e where e.job_id = j.id)`])}
+        order by j.posted_at desc limit 800`,
+    ]);
+    rows = [...near, ...fresh];
+  } else {
+    rows = await sql<ScoreRow[]>`
+      select ${cols}
+      from jobs j join companies c on c.id = j.company_id left join job_ai a on a.job_id = j.id
+      where ${and(fams.length ? [...conds, sql`j.family = any(${fams}::text[])`] : conds)}
+      order by j.posted_at desc limit 5000`;
+  }
 
   const scored = rows
-    .map((r) => ({ id: Number(r.id), job: toMatchJob(r), posted: r.posted_at.getTime() }))
+    .map((r) => ({ id: Number(r.id), job: toMatchJob(r), posted: r.posted_at.getTime(), sim: r.sim == null ? null : simStrength(Number(r.sim)) }))
     .filter((x) => !dealBreaker(x.job, p))
-    .map((x) => ({ ...x, score: scoreJob(x.job, p).score }))
+    .map((x) => {
+      const score = scoreJob(x.job, p).score;
+      // Unknown closeness (no embedding yet) counts as middling, so new jobs aren't buried.
+      return { ...x, score, rank: score + SIM_BOOST * (x.sim ?? (taste ? 0.4 : 0)) };
+    })
     .filter((x) => x.score >= (opts.minScore ?? 0))
-    .sort((a, b) => b.score - a.score || b.posted - a.posted)
+    .sort((a, b) => b.rank - a.rank || b.posted - a.posted)
     .slice(0, opts.limit ?? 50);
 
   const byId = new Map((await getJobsByIds(scored.map((x) => x.id))).map((j) => [j.id, j]));
   const jobs = scored.map((x) => byId.get(x.id)).filter((j): j is Job => !!j);
-  return { jobs, scores: Object.fromEntries(scored.map((x) => [x.id, x.score])) };
+  const liked = opts.userId
+    ? (await sql<{ job_id: string }[]>`select job_id from user_job_feedback where user_id = ${opts.userId} and verdict = 'like' and job_id = any(${scored.map((x) => x.id)}::bigint[])`).map((r) => Number(r.job_id))
+    : [];
+  return {
+    jobs,
+    scores: Object.fromEntries(scored.map((x) => [x.id, x.score])),
+    close: scored.filter((x) => (x.sim ?? 0) >= 0.6).map((x) => x.id),
+    liked,
+  };
 }
 
 /* ---------- "Why do I fit?" ---------- */

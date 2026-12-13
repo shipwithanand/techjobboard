@@ -72,8 +72,31 @@ create table if not exists user_profiles (
   summary          text not null default '',
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
-  last_match_email_at timestamptz             -- end of the window the last daily top-10 email covered
+  last_match_email_at timestamptz,            -- end of the window the last daily top-10 email covered
+  avoid_skills     text[] not null default '{}',  -- stacks they'd rather skip: jobs that require one are left out
+  home_state       text not null default '',      -- two-letter US state, '' = not said
+  relocate         boolean not null default false
 );
+-- Columns added after the first preview made the table. Checked first so nothing takes a lock
+-- when they're already there (an ALTER on every cold start once froze the site).
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_name = 'user_profiles' and column_name = 'relocate') then
+    alter table user_profiles add column if not exists avoid_skills text[] not null default '{}',
+      add column if not exists home_state text not null default '',
+      add column if not exists relocate boolean not null default false;
+  end if;
+end $$;
+-- "More like this" / "Not for me" on matches. Not-for-me jobs never show in their matches again;
+-- both steer which jobs come first (with embeddings on). reason: level | stack | location | pay | company | other.
+create table if not exists user_job_feedback (
+  user_id    text not null references "auth_user" ("id") on delete cascade,
+  job_id     bigint not null,
+  verdict    text not null check (verdict in ('like', 'dislike')),
+  reason     text,
+  created_at timestamptz not null default now(),
+  primary key (user_id, job_id)
+);
+create index if not exists user_job_feedback_recent on user_job_feedback (user_id, created_at desc);
 -- "Why do I fit?" answers, kept so the same question never costs twice. Cleared when the profile changes.
 create table if not exists user_fit_notes (
   user_id    text not null references "auth_user" ("id") on delete cascade,

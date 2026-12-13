@@ -123,7 +123,7 @@ export function NearYouRow() {
   );
 }
 
-/** Search page: the "Near me" chip, the note under the chips, its tag, and the picker. */
+/** Search page: the "Near me" chip, its tag with a "Change state" link, and the picker. */
 export function useNearChip(F: Filters, update: (patch: Partial<Filters>) => void) {
   const home = useHomeState();
   const [picker, setPicker] = useState(false);
@@ -141,16 +141,8 @@ export function useNearChip(F: Filters, update: (patch: Partial<Filters>) => voi
         📍 {shown ? `Near me · ${stateName(shown)}` : "Near me"}
       </button>
     ),
-    note: on ? (
-      <div className="near-note">
-        <span>
-          Showing jobs in <b>{name}</b>
-          {F.setting === "Remote" ? " and remote jobs" : ""}.
-        </span>
-        <button className="lnk" onClick={() => setPicker(true)}>Change state</button>
-        {F.setting !== "Remote" && <span className="c">Tip: add <b>Remote</b> to also see remote jobs you can do from {name}.</span>}
-      </div>
-    ) : null,
+    /** Shown after the "In Texas" tag, so the state can be changed without turning Near me off. */
+    change: on ? <button className="lnk" onClick={() => setPicker(true)}>Change state</button> : null,
     tag: on ? { label: `In ${name}`, remove: () => update({ state: "" }) } : null,
     picker: <StatePicker open={picker} onClose={() => setPicker(false)} current={F.state || home.state} detected={home.detected} onChoose={choose} />,
   };

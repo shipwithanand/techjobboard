@@ -223,7 +223,6 @@ export function SearchView() {
         </button>
       </div>
 
-      {near.note}
       {near.picker}
       <div className="und">
         {tags.length > 0 && (
@@ -235,6 +234,7 @@ export function SearchView() {
                 <button onClick={t.remove} aria-label={`Remove ${t.label}`}>×</button>
               </span>
             ))}
+            {near.change}
             <button className="lnk save-alert" onClick={saveAlert}>🔔 Save as alert</button>
             <button className="lnk" onClick={clear}>Clear filters</button>
           </>

@@ -59,7 +59,9 @@ export interface HomeStats {
   source: "db" | "sample";
 }
 
-export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] }) {
+export type BrowseGroup = { title: string; links: { href: string; label: string; jobs: number }[] };
+
+export function HomeView({ stats, latest, browse = [] }: { stats: HomeStats; latest: Job[]; browse?: BrowseGroup[] }) {
   const router = useRouter();
   const { runQuery } = useStore();
   const [text, setText] = useState("");
@@ -145,6 +147,27 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
           </div>
         ))}
       </section>
+
+      {browse.some((g) => g.links.length) && (
+        <section className="browse">
+          <div className="rh">
+            <h2 style={{ margin: 0 }}>Browse tech jobs</h2>
+            <Link href="/tech-jobs" className="lnk">All searches →</Link>
+          </div>
+          <div className="browse-cols">
+            {browse.filter((g) => g.links.length).map((g) => (
+              <div key={g.title}>
+                <h3>{g.title}</h3>
+                <ul>
+                  {g.links.map((x) => (
+                    <li key={x.href}><Link href={x.href}>{x.label}</Link> <span className="c">{x.jobs.toLocaleString()}</span></li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="cta">
         <h2>Start searching. No account needed.</h2>

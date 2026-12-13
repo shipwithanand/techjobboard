@@ -602,3 +602,16 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
   .ticker-track { animation: none; }
   .ticker-set[aria-hidden] { display: none; }
 }
+
+/* Home: links to landing pages (lib/landing.ts) */
+.browse { margin-top: 2rem; }
+.browse-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-top: 0.75rem; }
+.browse-cols > div { background: var(--card); border: 0.125rem solid var(--edge); border-radius: 0.875rem; padding: 0.75rem 0.875rem; }
+.browse-cols h3 { margin: 0 0 0.375rem; font-size: 1rem; font-weight: 900; }
+.browse-cols ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.25rem; }
+.browse-cols li { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.9375rem; }
+.browse-cols a { font-weight: 800; color: var(--ink); }
+@media (max-width: 900px) { .browse-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .browse-cols { grid-template-columns: minmax(0, 1fr); } }
+.landing-lede { margin: 0 0 0.75rem; font-size: 1rem; }
+.landing-page .co-places a { font-weight: 800; color: var(--ink); }

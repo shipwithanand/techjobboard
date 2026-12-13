@@ -3,15 +3,12 @@ import { jobIdFromSlug } from "@/lib/job-url";
 import { getJobPage } from "@/lib/server/jobs";
 import { OG_SIZE, OG_TYPE, ogImage } from "@/lib/server/og-card";
 
-// Drawn on the first share of a job, then cached for a day (title, company and pay rarely change).
-export const revalidate = 86400;
+// Drawn on request and kept in Vercel's CDN cache (see ogImage), not stored as ISR: a share
+// image is ~60 KB, so each ISR copy cost ~8 write units.
+export const dynamic = "force-dynamic";
 export const alt = "Job details on TechJobBoard";
 export const size = OG_SIZE;
 export const contentType = OG_TYPE;
-
-export async function generateStaticParams() {
-  return [];
-}
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

@@ -85,7 +85,7 @@ export function SiteFooter() {
               <h2>{c.title}</h2>
               <ul>
                 {c.links.map((x) => (
-                  <li key={x.href}>{x.external ? <a href={x.href}>{x.label}</a> : <Link href={x.href}>{x.label}</Link>}</li>
+                  <li key={x.href}>{x.external ? <a href={x.href}>{x.label}</a> : <Link href={x.href} prefetch={false}>{x.label}</Link>}</li>
                 ))}
               </ul>
             </nav>
@@ -98,8 +98,8 @@ export function SiteFooter() {
             <div key={r.title} className="foot-row">
               <h3>{r.title}</h3>
               <div className="foot-chips">
-                {r.links.map((x) => <Link key={x.href} href={x.href}>{x.label}</Link>)}
-                {r.more && <Link href={r.more.href} className="more">{r.more.label} →</Link>}
+                {r.links.map((x) => <Link key={x.href} href={x.href} prefetch={false}>{x.label}</Link>)}
+                {r.more && <Link href={r.more.href} prefetch={false} className="more">{r.more.label} →</Link>}
               </div>
             </div>
           ))}

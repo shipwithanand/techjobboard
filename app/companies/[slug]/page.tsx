@@ -11,14 +11,11 @@ import { getCompanyPage } from "@/lib/server/company-pages";
 import { breadcrumbJsonLd, logoUrlFor } from "@/lib/server/job-posting";
 import { siteUrl } from "@/lib/server/site";
 
-// Built on first visit, refreshed at most every 30 minutes (like job pages).
-export const revalidate = 1800;
+// Rendered on every visit, like job pages: ~1,000 rarely visited pages cost more as ISR writes
+// than as renders.
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
-
-export async function generateStaticParams() {
-  return [];
-}
 
 const load = cache(async (slug: string) => getCompanyPage(slug));
 

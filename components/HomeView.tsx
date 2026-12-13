@@ -12,7 +12,6 @@ import { CompanyLogo } from "./CompanyLogo";
 import { NearYouRow } from "./NearMe";
 
 const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
-const SOURCES = ["Greenhouse", "Lever", "Ashby", "Workable", "SmartRecruiters", "Workday", "Gem", "Rippling", "Recruitee", "iCIMS", "Eightfold", "Oracle", "BambooHR", "Jobvite"];
 
 const WHY = [
   { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job comes from the employer's own hiring system. No agencies, no reposts, no “promoted” listings." },
@@ -119,13 +118,6 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
             <p>{w.body}</p>
           </article>
         ))}
-      </section>
-
-      <section className="sources">
-        <h2>Pulled live from the systems companies hire with</h2>
-        <div className="opts center">
-          {SOURCES.map((s) => <span key={s} className="src">{s}</span>)}
-        </div>
       </section>
 
       <section>

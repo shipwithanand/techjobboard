@@ -2,7 +2,11 @@
 // No SDK: one fetch call. Without RESEND_API_KEY, emails are printed to the server log
 // in development and refused in production.
 
+import { CONTACT_EMAIL } from "../contact";
+
 const FROM = process.env.EMAIL_FROM ?? "TechJobBoard <login@techjobboard.dev>";
+// Replies to any email go to the contact inbox. EMAIL_REPLY_TO="" turns it off.
+const REPLY_TO = process.env.EMAIL_REPLY_TO ?? CONTACT_EMAIL;
 
 export const canSendEmail = () => !!process.env.RESEND_API_KEY;
 
@@ -18,7 +22,7 @@ export async function sendEmail(msg: { to: string; subject: string; html: string
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: msg.from ?? FROM, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text, ...(msg.headers ? { headers: msg.headers } : {}) }),
+    body: JSON.stringify({ from: msg.from ?? FROM, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text, ...(REPLY_TO ? { reply_to: REPLY_TO } : {}), ...(msg.headers ? { headers: msg.headers } : {}) }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");

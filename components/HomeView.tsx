@@ -7,6 +7,7 @@ import { ago, emptyFilters, payRange } from "@/lib/filters";
 import { searchHref } from "@/lib/search-url";
 import { jobPath } from "@/lib/job-url";
 import { useStore } from "@/lib/store";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 
@@ -157,7 +158,9 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
       <footer className="site-footer">
         <span><b>techjobboard</b>{stats.source === "sample" ? " · Sample data for now" : ""}</span>
-        <span className="c">About · Privacy · Terms</span>
+        <span className="c">
+          <a href={`mailto:${CONTACT_EMAIL}`}>Contact: {CONTACT_EMAIL}</a>
+        </span>
       </footer>
     </div>
   );

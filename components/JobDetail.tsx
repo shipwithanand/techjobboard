@@ -74,8 +74,10 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
     track("report", { jobId: id, company: co.id });
     showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours.");
   };
+  // Phones open their share sheet (Messages, WhatsApp, email...); browsers without one copy the link.
   const share = async () => {
     const url = window.location.origin + jobPath(job);
+    track("share", { jobId: id, company: co.id });
     try {
       if (navigator.share) await navigator.share({ title: `${job.title} at ${co.name}`, url });
       else {
@@ -222,6 +224,11 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
       <div className="jd-bar">
         {apply("btn")}
         {save("btn heart", true)}
+        <button type="button" className="btn heart" onClick={share} aria-label="Share this job" title="Share">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+          </svg>
+        </button>
       </div>
     </div>
   );

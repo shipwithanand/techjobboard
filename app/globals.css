@@ -535,7 +535,8 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
   .jd-acts { display: none; }
   .jd-bar { display: flex; gap: 0.5rem; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.625rem max(4vw, 1rem) calc(0.625rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 0.15625rem solid var(--edge); }
   .jd-bar .btn { flex: 1; justify-content: center; min-height: 3rem; }
-  .jd-bar .btn.heart { flex: none; width: 3rem; padding: 0; justify-content: center; font-size: 1.25rem; }
+  .jd-bar .btn.heart { position: static; flex: none; width: 3rem; height: auto; padding: 0; justify-content: center; font-size: 1.25rem; }
+  .jd-bar .btn { min-width: 0; }
   .job-page { padding-bottom: 6rem; }
 }
 @media (max-width: 680px) {
@@ -550,6 +551,7 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
   .jd-sheet .jd-art { padding: 0.25rem 1rem 1rem; }
 }
 @media (max-width: 960px) { body:has(.jd-bar) .fb-btn { bottom: 5.25rem; } }
+@media (max-width: 360px) { .jd-bar .on-site { display: none; } }
 @media (max-width: 400px) { .jd-foot .on-site { display: none; } }
 .jd-note .lnk { padding: 0; }
 .box .jd-kv { padding: 0; }

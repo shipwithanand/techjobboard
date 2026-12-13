@@ -13,116 +13,169 @@ import { MatchBadge } from "./MatchBadge";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
 import { TrustLine } from "./TrustLine";
 
-/** A job's details: in the search page's side sheet (with onClose), or on its own page at /jobs/[slug]. */
-export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) {
+/** Parts only the job's own page has; the search page's side sheet leaves them out. */
+export interface JobPageParts {
+  /** The full description, already laid out. */
+  description?: ReactNode;
+  /** Extra boxes under the apply card (company card, related searches). */
+  aside?: ReactNode;
+  /** Under the main column (more jobs like this). */
+  below?: ReactNode;
+}
+
+/**
+ * A job's details, laid out like job sites do: title and key facts as one row of tags, then what
+ * you'd do and what they want, with Apply always in reach. Two places use it: the search page's
+ * side sheet (with onClose) and the job's own page at /jobs/[slug] (with page).
+ * Never name the hiring system in here: say "the company's site".
+ */
+export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => void; page?: JobPageParts }) {
   const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user, filters, setFilters } = useStore();
   const id = job.id;
   const co = job.company;
   const st = saved[id];
   const m = matchFor(job);
+  const inSheet = !!onClose;
+  const site = `${co.name}'s site`;
   const companySearch = `/search?company=${encodeURIComponent(co.id)}`;
   // In search's side sheet, narrow the current search to this company (other filters kept).
   // On a job page, open search for all of this company's jobs.
   const companyLink = (children: ReactNode, className: string) =>
-    onClose ? (
-      <button className={className} onClick={() => { setFilters({ ...filters, companies: [co.id] }); onClose(); }}>{children}</button>
+    inSheet ? (
+      <button type="button" className={className} onClick={() => { setFilters({ ...filters, companies: [co.id] }); onClose(); }}>{children}</button>
     ) : (
       <Link href={companySearch} className={className}>{children}</Link>
     );
-  const about = [co.stage, co.size && `${co.size} people`, co.industry].filter(Boolean).join(" · ");
 
-  return (
-    <>
-      {onClose && <button className="x" onClick={onClose} aria-label="Close">×</button>}
-      <div className="sh">
-        <CompanyLogo company={co} big />
-        <div>
-          <b>{co.openRoles > 0 ? companyLink(co.name, "co-link") : co.name}</b>
-          {about && <div className="c">{about}</div>}
-        </div>
-      </div>
-      <div className="dt-row">
-        {onClose ? <h2 className="dt">{job.title}</h2> : <h1 className="dt">{job.title}</h1>}
-        {m && <MatchBadge score={m.score} size="lg" />}
-      </div>
-      {FEATURES.trustLine ? (
-        <div className="f"><TrustLine job={job} ats={co.ats} /></div>
-      ) : (
-      <div className="f">
-        <span className="dot" />
-        {job.closed ? `Closed: gone from ${co.ats} ${checkedAgo(job.checkedMinutesAgo)}` : `Verified live on ${co.ats} ${checkedAgo(job.checkedMinutesAgo)}`} · posted {ago(job.postedHoursAgo)}
-      </div>
-      )}
+  const applyHref = job.closed ? job.postingUrl ?? job.applyUrl : job.applyUrl;
+  const apply = (className: string) => (
+    <a
+      href={applyHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`${className} ${job.closed ? "" : "p"}`}
+      onClick={(e) => {
+        if (job.applyUrl === "#") e.preventDefault();
+        if (!job.closed) {
+          markApplied(id);
+          track("apply", { jobId: id, company: co.id });
+        }
+      }}
+    >
+      {job.closed ? <>See the original<span className="on-site">{"\u00a0posting"}</span>{"\u00a0↗"}</> : <>Apply<span className="on-site">{`\u00a0on ${site}`}</span>{"\u00a0↗"}</>}
+    </a>
+  );
+  const save = (className: string, short = false) => (
+    <button type="button" className={`${className} ${st ? "on" : ""}`} onClick={() => toggleSave(id)} aria-pressed={!!st} aria-label={short ? (st ? "Saved" : "Save job") : undefined}>
+      {st ? (short ? "♥" : `♥ ${st.stage}`) : short ? "♡" : "♡ Save"}
+    </button>
+  );
+  const report = () => {
+    track("report", { jobId: id, company: co.id });
+    showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours.");
+  };
+  const share = async () => {
+    const url = window.location.origin + jobPath(job);
+    try {
+      if (navigator.share) await navigator.share({ title: `${job.title} at ${co.name}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        showToast("Link copied");
+      }
+    } catch {
+      /* closed the share menu */
+    }
+  };
 
-      <div className="acts">
-        <a
-          href={job.closed ? job.postingUrl ?? job.applyUrl : job.applyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={job.closed ? "btn" : "btn p"}
-          onClick={(e) => {
-            if (job.applyUrl === "#") e.preventDefault();
-            if (!job.closed) {
-              markApplied(id);
-              track("apply", { jobId: id, company: co.id });
-            }
-          }}
-        >
-          {job.closed ? "See the original posting ↗" : <>Apply on {co.name}&apos;s site ↗</>}
-        </a>
-        <button className={`btn ${st ? "on" : ""}`} onClick={() => toggleSave(id)} aria-pressed={!!st}>
-          {st ? `♥ ${st.stage}` : "♡ Save"}
-        </button>
-      </div>
-
-      <div className="facts">
-        <div><small>Pay</small><b>{payRange(job.pay)}</b></div>
-        <div><small>Level</small><b>{job.level}{job.yoe ? ` · ${job.yoe}` : ""}</b></div>
-        <div><small>Where</small><b>{job.location}{job.setting === "Remote" ? "" : ` · ${job.setting}`}</b></div>
-        <div><small>Visa sponsorship</small><b>{job.visa === "yes" ? "Sponsors" : job.visa === "no" ? "No sponsorship" : "Not stated"}</b></div>
-        <div><small>Job type</small><b>{job.employmentType ? typeLabel(job.employmentType) : "Not stated"}{job.clearance ? " · Clearance required" : ""}</b></div>
-      </div>
-
-      {job.mustHave.length + job.niceToHave.length > 0 && <section className="box">
-        <h3>Skills</h3>
-        <div className="sk">
-          {job.mustHave.map((s) => <span key={s} className="req">{s} · must</span>)}
-          {job.niceToHave.map((s) => <span key={s}>{s} · nice</span>)}
-        </div>
-      </section>}
-
-      {FEATURES.resumeMatch && (m && profile ? <MatchBreakdown m={m} fileName={profile.fileName} /> : <MatchPrompt signedIn={!!user} />)}
-
-      {job.summary.length > 0 && <section className="box">
-        <h3>What you&apos;d do</h3>
-        <ul>{job.summary.map((x) => <li key={x}>{x}</li>)}</ul>
-        <p className="hint" style={{ margin: "8px 0 0" }}>
-          From the posting.{" "}
-          {!onClose ? (
-            <>The full description is below.</>
-          ) : job.postingUrl ? (
-            <a className="lnk" style={{ padding: 0 }} href={job.postingUrl} target="_blank" rel="noopener noreferrer">Read the full posting ↗</a>
-          ) : (
-            <>The full description is on the company&apos;s site.</>
-          )}
-        </p>
-      </section>}
-
-      <section className="box">
-        <h3>About {co.name}</h3>
-        <div className="c">{[about, `${co.openRoles} open tech role${co.openRoles === 1 ? "" : "s"} here`].filter(Boolean).join(" · ")}</div>
-        {co.openRoles > 0 && (
-          <div className="co-more">
-            {companyLink(<>See all {co.openRoles} {co.name} jobs →</>, "lnk")}
-            <Link href={`/companies/${co.id}`} className="lnk">Pay and locations</Link>
+  const where = job.setting === "Remote" ? (/remote/i.test(job.location) ? job.location : `Remote · ${job.location}`) : job.location;
+  const head = (
+    <header className="jd-head">
+      <div className="jd-id">
+        {inSheet ? (
+          <div className="jd-top">
+            {companyLink(<><CompanyLogo company={co} /><span>{co.name}</span></>, "jd-co")}
+            <button className="x" onClick={onClose} aria-label="Close">×</button>
           </div>
+        ) : (
+          companyLink(<><CompanyLogo company={co} /><span>{co.name}</span>{co.openRoles > 1 && <span className="c">· {co.openRoles.toLocaleString("en-US")} open jobs</span>}</>, "jd-co")
         )}
-      </section>
+        <div className="jd-title">
+          {inSheet ? <h2 className="dt">{job.title}</h2> : <h1 className="dt">{job.title}</h1>}
+          {m && <MatchBadge score={m.score} size="lg" />}
+        </div>
+        <ul className="jd-tags" aria-label="Job facts">
+          <li className={`tg ${job.pay ? "money" : "mute"}`}>{payRange(job.pay)}</li>
+          <li className="tg">{where}</li>
+          {job.setting !== "Remote" && <li className="tg">{job.setting}</li>}
+          <li className="tg">{job.level}{job.yoe ? ` · ${job.yoe}` : ""}</li>
+          {job.employmentType && <li className="tg">{typeLabel(job.employmentType)}</li>}
+          <li className={`tg ${job.visa === "yes" ? "yes" : job.visa === "no" ? "no" : "mute"}`}>
+            {job.visa === "yes" ? "✓ Sponsors visas" : job.visa === "no" ? "No visa sponsorship" : "Visa: not stated"}
+          </li>
+          {job.clearance && <li className="tg no">Clearance required</li>}
+        </ul>
+        <div className="jd-trust">
+          {FEATURES.trustLine ? (
+            <TrustLine job={job} ats={site} />
+          ) : job.closed ? (
+            <><span className="dot bad" /><b className="closed">Closed</b> · taken down from {site} {checkedAgo(job.checkedMinutesAgo)}</>
+          ) : (
+            <><span className="dot" /><b>Still open</b> · checked {checkedAgo(job.checkedMinutesAgo)} on {site} · posted {ago(job.postedHoursAgo)}</>
+          )}
+        </div>
+      </div>
+      {!inSheet && (
+        <div className="jd-acts">
+          {apply("btn")}
+          {save("btn")}
+        </div>
+      )}
+    </header>
+  );
 
-      <div className="acts">
-        {/* Hiding filters search results, so it only belongs in the search page's side sheet. */}
-        {onClose && (
+  const wants = job.wants ?? [];
+  const article = (
+    <article className="jd-art">
+      {job.summary.length > 0 && (
+        <section>
+          <h2>What you&apos;d do</h2>
+          <ul>{job.summary.map((x) => <li key={x}>{x}</li>)}</ul>
+        </section>
+      )}
+      {(wants.length > 0 || job.mustHave.length + job.niceToHave.length > 0) && (
+        <section>
+          <h2>What they want</h2>
+          {wants.length > 0 && <ul>{wants.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {job.mustHave.length + job.niceToHave.length > 0 && (
+            <div className="jd-skills">
+              {job.mustHave.length > 0 && <span className="lbl">Must have</span>}
+              {job.mustHave.map((s) => <span key={s} className="s must">{s}</span>)}
+              {job.niceToHave.length > 0 && <span className="lbl">Nice to have</span>}
+              {job.niceToHave.map((s) => <span key={s} className="s">{s}</span>)}
+            </div>
+          )}
+        </section>
+      )}
+      {FEATURES.resumeMatch && <section>{m && profile ? <MatchBreakdown m={m} fileName={profile.fileName} /> : <MatchPrompt signedIn={!!user} />}</section>}
+      {page?.description ?? (
+        <section>
+          <h2>Full job description</h2>
+          <p className="c jd-note">Read the whole posting on the job page{job.postingUrl ? <>, or on <a className="lnk" href={job.postingUrl} target="_blank" rel="noopener noreferrer">{site} ↗</a></> : null}.</p>
+          {id > 0 && <Link href={jobPath(job)} className="btn sm">Open job page</Link>}
+        </section>
+      )}
+    </article>
+  );
+
+  if (inSheet) {
+    return (
+      <div className="jd jd-sheet">
+        {head}
+        {article}
+        <div className="jd-links">
+          {co.openRoles > 1 && companyLink(<>Only {co.name} jobs</>, "btn sm")}
           <button
+            type="button"
             className="btn sm"
             onClick={() => {
               hideCompany(co.id);
@@ -132,12 +185,44 @@ export function JobDetail({ job, onClose }: { job: Job; onClose?: () => void }) 
           >
             Hide {co.name}
           </button>
-        )}
-        {onClose && job.id > 0 && <Link href={jobPath(job)} className="btn sm">Open job page</Link>}
-        <button className="btn sm" onClick={() => { track("report", { jobId: id, company: co.id }); showToast("Thanks for the report. Closed jobs drop off at the next check, within about 2 hours."); }}>
-          Report closed or fake
-        </button>
+          <button type="button" className="btn sm" onClick={report}>Report closed or fake</button>
+        </div>
+        <div className="jd-foot">
+          {apply("btn")}
+          {save("btn")}
+          {id > 0 && <Link href={jobPath(job)} className="btn open-page">Open page</Link>}
+        </div>
       </div>
-    </>
+    );
+  }
+
+  return (
+    <div className="jd jd-page">
+      {head}
+      <div className="jd-grid">
+        <div className="jd-main">
+          {article}
+          {page?.below}
+        </div>
+        <aside className="jd-aside">
+          <div className="jd-apply">
+            <div className="c">{job.pay ? "Posted pay, yearly base" : "Pay"}</div>
+            <div className="big">{job.pay ? payRange(job.pay).replace("–", " – ") : "Not listed"}</div>
+            {apply("btn wide")}
+            <div className="row2">
+              {save("btn sm")}
+              <button type="button" className="btn sm" onClick={share}>↗ Share</button>
+            </div>
+            {!job.closed && <p className="fine">You apply on {site}. No sign-up needed here.</p>}
+          </div>
+          {page?.aside}
+          <p className="jd-report">Job looks closed or fake? <button type="button" className="lnk" onClick={report}>Report it</button></p>
+        </aside>
+      </div>
+      <div className="jd-bar">
+        {apply("btn")}
+        {save("btn heart", true)}
+      </div>
+    </div>
   );
 }

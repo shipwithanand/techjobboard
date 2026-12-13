@@ -51,7 +51,10 @@ export interface Job {
   /** null = the posting doesn't say (usually full-time). */
   employmentType?: EmploymentType | null;
   clearance?: boolean;
+  /** What the job involves: the posting's responsibilities, or its first sentences about the role. */
   summary: string[];
+  /** What they ask for: the posting's requirements and nice-to-haves (first few). */
+  wants?: string[];
   /** Straight to the application form where the ATS allows it. */
   applyUrl: string;
   /** The original posting page, when it differs from applyUrl. */

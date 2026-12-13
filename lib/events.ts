@@ -12,7 +12,7 @@ export const SEARCH_MAX = 160;
 export const searchSummary = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, SEARCH_MAX);
 
 /** Tags a link in an alert email, so PostHog counts the click (utm_source=alert_email). */
-export function emailLink(site: string, path: string, content: "job" | "search"): string {
+export function emailLink(site: string, path: string, content: "job" | "search" | "matches"): string {
   const u = new URL(path, site);
   u.searchParams.set("utm_source", "alert_email");
   u.searchParams.set("utm_medium", "email");

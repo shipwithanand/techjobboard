@@ -30,7 +30,7 @@ export interface JobPageParts {
  * Never name the hiring system in here: say "the company's site".
  */
 export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => void; page?: JobPageParts }) {
-  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, user, filters, setFilters } = useStore();
+  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, profileReady, user, filters, setFilters } = useStore();
   const id = job.id;
   const co = job.company;
   const st = saved[id];
@@ -156,7 +156,7 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
           )}
         </section>
       )}
-      {FEATURES.resumeMatch && <section>{m && profile ? <MatchBreakdown m={m} fileName={profile.fileName} /> : <MatchPrompt signedIn={!!user} />}</section>}
+      {FEATURES.aiMatch && (m && profile ? <section><MatchBreakdown m={m} jobId={job.id} resumeName={profile.resumeName} /></section> : profileReady && <section><MatchPrompt signedIn={!!user} /></section>)}
       {page?.description ?? (
         <section>
           <h2>Full job description</h2>

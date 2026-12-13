@@ -53,6 +53,45 @@ create table if not exists alert_emails (
   provider_id text
 );
 create index if not exists alert_emails_sent on alert_emails (sent_at);
+
+-- AI matching (FEATURES.aiMatch): what each person told us in onboarding. The resume file is
+-- never stored, only what the AI read from it (skills, years, level, roles, a short summary).
+create table if not exists user_profiles (
+  user_id          text primary key references "auth_user" ("id") on delete cascade,
+  resume_name      text not null default '',
+  roles            text[] not null default '{}',
+  level            text not null,
+  years            int not null default 0,
+  skills           text[] not null default '{}',
+  setting          text not null default '',
+  min_pay          int not null default 0,
+  needs_visa       boolean not null default false,
+  no_clearance     boolean not null default false,
+  no_contract      boolean not null default false,
+  daily_email      boolean not null default true,
+  summary          text not null default '',
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  last_match_email_at timestamptz             -- end of the window the last daily top-10 email covered
+);
+-- "Why do I fit?" answers, kept so the same question never costs twice. Cleared when the profile changes.
+create table if not exists user_fit_notes (
+  user_id    text not null references "auth_user" ("id") on delete cascade,
+  job_id     bigint not null,
+  fit        text[] not null default '{}',
+  gaps       text[] not null default '{}',
+  tip        text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (user_id, job_id)
+);
+-- AI reads per person per day (resume uploads and "Why do I fit?"), for per-person limits.
+create table if not exists user_ai_calls (
+  user_id  text not null references "auth_user" ("id") on delete cascade,
+  day      date not null default current_date,
+  kind     text not null,
+  calls    int not null default 0,
+  primary key (user_id, day, kind)
+);
 `;
 
 let ready: Promise<void> | null = null;

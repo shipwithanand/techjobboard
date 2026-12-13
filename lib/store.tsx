@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { authClient } from "./auth-client";
 import { emptyFilters, parseQuery } from "./filters";
 import { FEATURES } from "./features";
-import { ruleMatcher } from "./match";
+import { scoreJob } from "./ai-match";
 import { companyOfJob } from "./jobs-client";
 import { track } from "./track";
 import { readLastSearch, saveLastSearch, searchFromUrl } from "./search-url";
@@ -24,8 +24,6 @@ export interface User {
 type PendingAlert = { name: string; filters: Filters };
 
 interface Persisted {
-  /** Parsed resume profile. Only skills and preferences are kept, never the file itself. */
-  profile: Profile | null;
   saved: Record<number, SavedJob>;
   hidden: string[];
   alerts: Alert[];
@@ -40,7 +38,7 @@ interface Persisted {
 }
 
 function seed(): Persisted {
-  return { profile: null, saved: {}, hidden: [], alerts: [], syncedUser: null, pendingAlert: null };
+  return { saved: {}, hidden: [], alerts: [], syncedUser: null, pendingAlert: null };
 }
 
 type ServerData = Pick<Persisted, "saved" | "hidden" | "alerts">;
@@ -70,7 +68,14 @@ interface Store extends Omit<Persisted, "syncedUser" | "pendingAlert"> {
   setFilters: (f: Filters | ((f: Filters) => Filters)) => void;
   /** Turn free text into filters on top of `base` (default: no filters) and make it the current search. */
   runQuery: (q: string, base?: Filters) => void;
-  setProfile: (p: Profile | null) => void;
+  /** The signed-in person's matching profile (AI matching); null before onboarding or when signed out. */
+  profile: Profile | null;
+  /** We know whether the signed-in person has a profile. */
+  profileReady: boolean;
+  /** Save the profile to the account (onboarding's last step, or the profile page). Throws on failure. */
+  saveProfile: (p: Profile) => Promise<void>;
+  /** Delete the profile from the account. */
+  removeProfile: () => Promise<void>;
   sort: SortKey;
   setSort: (s: SortKey) => void;
   /** Match result for a job against the current profile; undefined when no resume is loaded. */
@@ -123,7 +128,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw);
         // Older versions kept a mock user and a demo alert here; drop both.
-        const { user: _old, ...rest } = parsed;
+        // Older versions kept a resume profile here (now saved to the account).
+        const { user: _old, profile: _oldProfile, ...rest } = parsed;
         next = { ...next, ...rest, alerts: withFullFilters((parsed.alerts ?? []).filter((a: Alert) => a.id !== "a1")) };
       }
     } catch {}
@@ -162,7 +168,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!hydrated || !authReady) return;
     if (!user) {
       // Signed out (here or elsewhere, or the session expired): don't leave the account's data on this device.
-      if (data.syncedUser) setData((d) => ({ ...seed(), profile: null, pendingAlert: d.pendingAlert }));
+      if (data.syncedUser) setData((d) => ({ ...seed(), pendingAlert: d.pendingAlert }));
       return;
     }
     if (syncing.current === user.id) return;
@@ -198,16 +204,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     api(op).catch(() => showToast("Couldn't save that change. Check your connection.", 3500));
   };
 
-  // Resume matching is for signed-in users only.
-  const profile = FEATURES.resumeMatch && user ? data.profile : null;
+  // AI matching is for signed-in users only: their profile lives in the account.
+  const [profileState, setProfileState] = useState<{ user: string; profile: Profile | null } | null>(null);
+  useEffect(() => {
+    if (!FEATURES.aiMatch || !user) {
+      setProfileState(null);
+      return;
+    }
+    let live = true;
+    fetch("/api/profile", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/profile ${r.status}`))))
+      .then((d: { profile: Profile | null }) => live && setProfileState({ user: user.id, profile: d.profile }))
+      .catch(() => live && setProfileState({ user: user.id, profile: null }));
+    return () => {
+      live = false;
+    };
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const profile = FEATURES.aiMatch && user && profileState?.user === user.id ? profileState.profile : null;
+  const profileReady = !FEATURES.aiMatch || (authReady && (!user || profileState?.user === user.id));
   const matchFor = useMemo(() => {
     const cache = new Map<number, MatchResult>();
     return (job: Job) => {
       if (!profile) return undefined;
-      if (!cache.has(job.id)) cache.set(job.id, ruleMatcher.score(job, profile));
+      if (!cache.has(job.id)) cache.set(job.id, scoreJob(job, profile));
       return cache.get(job.id);
     };
   }, [profile]);
+  const dropMatchView = () => {
+    setFilters((f) => ({ ...f, minMatch: 0 }));
+    setSort((s) => (s === "match" ? null : s));
+  };
 
   const { syncedUser: _s, pendingAlert: _p, ...shown } = data;
   const store: Store = {
@@ -215,15 +241,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     user,
     authReady,
     profile,
+    profileReady,
     matchFor,
     sort: sortChoice ?? "new",
     setSort,
-    setProfile: (profile) => {
-      setData((d) => ({ ...d, profile }));
-      if (!profile) {
-        setFilters((f) => ({ ...f, minMatch: 0 }));
-        setSort((s) => (s === "match" ? null : s));
-      }
+    saveProfile: async (p) => {
+      if (!user) throw new Error("Not signed in");
+      const res = await fetch("/api/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile: p }) });
+      if (!res.ok) throw new Error(`Couldn't save (${res.status})`);
+      const d = (await res.json()) as { profile: Profile };
+      setProfileState({ user: user.id, profile: d.profile });
+    },
+    removeProfile: async () => {
+      if (!user) return;
+      const res = await fetch("/api/profile", { method: "DELETE" });
+      if (!res.ok) throw new Error(`Couldn't remove (${res.status})`);
+      setProfileState({ user: user.id, profile: null });
+      dropMatchView();
     },
     hydrated,
     query,
@@ -252,8 +286,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       syncing.current = null;
       // Forget the account's data and the resume, so the next person on this device can't see them.
       setData(seed());
-      setFilters((f) => ({ ...f, minMatch: 0 }));
-      setSort((s) => (s === "match" ? null : s));
+      setProfileState(null);
+      dropMatchView();
       showToast("Signed out");
       // Account pages (tracker, alerts) make no sense signed out, so go home.
       router.push("/");

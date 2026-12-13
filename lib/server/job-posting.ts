@@ -76,7 +76,11 @@ export function descriptionHtml(job: Job, x: JobPageExtras): string {
   return out.join("");
 }
 
-export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string): Record<string, unknown> {
+/** How far ahead validThrough points. Pages re-render every 30 minutes and a closed job loses its markup,
+ * so this only tells Google "still open" for jobs we keep checking. */
+const VALID_DAYS = 30;
+
+export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string, now = new Date()): Record<string, unknown> {
   const places = x.locations.map(parsePlace).filter((p): p is Place => !!p);
   const seen = new Set<string>();
   const unique = places.filter((p) => {
@@ -90,6 +94,7 @@ export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string): R
     title: job.title,
     description: descriptionHtml(job, x),
     datePosted: x.postedAt.toISOString(),
+    validThrough: new Date(now.getTime() + VALID_DAYS * 86_400_000).toISOString(),
     // Most postings that don't say are full-time; the site's job-type filter assumes the same.
     employmentType: TYPES[job.employmentType ?? "full_time"],
     hiringOrganization: {
@@ -119,4 +124,13 @@ export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string): R
     };
   }
   return ld;
+}
+
+/** schema.org BreadcrumbList from [name, absolute url] pairs, top level first. */
+export function breadcrumbJsonLd(items: [string, string][]): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })),
+  };
 }

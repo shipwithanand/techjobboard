@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { jobIdFromSlug, jobSlug } from "../lib/job-url";
-import { jobPostingJsonLd, parsePlace } from "../lib/server/job-posting";
+import { breadcrumbJsonLd, jobPostingJsonLd, parsePlace } from "../lib/server/job-posting";
 import { SAMPLE } from "../lib/sample-data";
 
 test("job slugs", () => {
@@ -33,7 +33,8 @@ test("JobPosting markup", () => {
     description: "We build payments.\n<script>alert(1)</script>",
     responsibilities: [], requirements: [], locations: ["Seattle, WA", "Seattle, WA", "Remote - US"],
     postedAt: new Date("2026-12-01T00:00:00Z"), domain: "stripe.com",
-  }, "https://example.com/jobs/1-x");
+  }, "https://example.com/jobs/1-x", new Date("2026-12-13T00:00:00Z"));
+  assert.equal(ld.validThrough, "2027-01-12T00:00:00.000Z");
   assert.equal(ld["@type"], "JobPosting");
   assert.equal(ld.datePosted, "2026-12-01T00:00:00.000Z");
   assert.equal(ld.employmentType, "FULL_TIME");
@@ -49,4 +50,10 @@ test("JobPosting markup", () => {
   assert.equal(remote.jobLocation, undefined);
   assert.equal(remote.baseSalary, undefined);
   assert.match(String(remote.description), /<li>Ship<\/li>/);
+});
+
+test("breadcrumb markup", () => {
+  const ld = breadcrumbJsonLd([["Companies", "https://x.dev/companies"], ["Stripe", "https://x.dev/companies/stripe"]]);
+  assert.equal(ld["@type"], "BreadcrumbList");
+  assert.deepEqual((ld.itemListElement as unknown[])[1], { "@type": "ListItem", position: 2, name: "Stripe", item: "https://x.dev/companies/stripe" });
 });

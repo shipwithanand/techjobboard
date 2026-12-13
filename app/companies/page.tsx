@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = `${list.length.toLocaleString("en-US")} tech companies hiring software engineers`;
   const description = `Browse ${list.length.toLocaleString("en-US")} companies with open software jobs in the US, from their own hiring sites. See open jobs, remote roles, pay and visa sponsorship for each company.`;
   const url = `${siteUrl()}/companies`;
-  return { title: `${title} · TechJobBoard`, description, alternates: { canonical: url }, openGraph: { title, description, url, type: "website", siteName: "TechJobBoard" } };
+  return { title: `${title} · TechJobBoard`, description, alternates: { canonical: url }, openGraph: { title, description, url, type: "website", siteName: "TechJobBoard" }, twitter: { title, description } };
 }
 
 export default async function CompaniesPage() {

@@ -8,6 +8,7 @@ import { ago, emptyFilters, payRange } from "@/lib/filters";
 import { jobPath } from "@/lib/job-url";
 import { searchHref } from "@/lib/search-url";
 import { getCompanyPage } from "@/lib/server/company-pages";
+import { breadcrumbJsonLd } from "@/lib/server/job-posting";
 import { siteUrl } from "@/lib/server/site";
 
 // Built on first visit, refreshed at most every 30 minutes (like job pages).
@@ -36,6 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: { canonical: url },
     openGraph: { title, description, url, type: "website", siteName: "TechJobBoard" },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 
@@ -53,6 +55,10 @@ export default async function CompanyPage({ params }: Props) {
     name: co.name,
     ...(site ? { url: site } : {}),
   };
+  const crumbs = breadcrumbJsonLd([
+    ["Companies", `${siteUrl()}/companies`],
+    [co.name, `${siteUrl()}/companies/${co.id}`],
+  ]);
   const trendText = trend
     ? trend.change === 0
       ? `Same as ${trend.daysAgo} days ago`
@@ -69,6 +75,7 @@ export default async function CompanyPage({ params }: Props) {
   return (
     <section className="view job-page company-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, "\\u003c") }} />
       <div className="crumbs">
         <Link href="/companies">Companies</Link> <span aria-hidden="true">/</span> <span>{co.name}</span>
       </div>

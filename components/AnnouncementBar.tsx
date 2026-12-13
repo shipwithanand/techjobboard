@@ -1,20 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ANNOUNCEMENT } from "@/lib/announcement";
+import { ANNOUNCEMENT, ANNOUNCEMENT_KEY } from "@/lib/announcement";
 
-const KEY = "tjb:announcement-dismissed";
-
+// Rendered on the server so it takes its space from the first paint. People who closed it get the
+// "announce-off" class on <html> from ANNOUNCEMENT_SCRIPT before paint, which hides it with CSS.
 export function AnnouncementBar() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<boolean>(ANNOUNCEMENT.show);
 
   useEffect(() => {
     if (!ANNOUNCEMENT.show) return;
     try {
-      if (localStorage.getItem(KEY) !== ANNOUNCEMENT.id) setOpen(true);
-    } catch {
-      setOpen(true);
-    }
+      if (localStorage.getItem(ANNOUNCEMENT_KEY) === ANNOUNCEMENT.id) setOpen(false);
+    } catch {}
   }, []);
 
   if (!open) return null;
@@ -22,7 +20,7 @@ export function AnnouncementBar() {
   const close = () => {
     setOpen(false);
     try {
-      localStorage.setItem(KEY, ANNOUNCEMENT.id);
+      localStorage.setItem(ANNOUNCEMENT_KEY, ANNOUNCEMENT.id);
     } catch {}
   };
 

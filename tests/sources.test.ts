@@ -195,3 +195,55 @@ test("boards that are not one employer hiring", () => {
     assert.equal(notAnEmployer(b, n), null, n);
   }
 });
+
+import { jobviteLocation, jobviteNameFromHtml, mapJobvite, parseJobviteJob, parseJobviteList } from "../lib/server/ats/jobvite";
+
+test("Jobvite board names", () => {
+  assert.deepEqual(boardFromUrl("https://jobs.jobvite.com/egnyte/job/o2Cgvfw9"), { ats: "jobvite", board: "egnyte" });
+  assert.deepEqual(boardFromUrl("https://jobs.jobvite.com/src-inc/jobs"), { ats: "jobvite", board: "src-inc" });
+  assert.deepEqual(boardFromUrl("https://jobs.jobvite.com/NeoGenomics/search?q=&l="), { ats: "jobvite", board: "neogenomics" });
+  assert.equal(boardFromUrl("https://jobs.jobvite.com/careers/payscale/jobs"), null);
+  assert.equal(boardFromUrl("https://jobs.jobvite.com/egnyte"), null);
+  assert.equal(boardFromUrl("https://www.jobvite.com/support/job-seeker-support"), null);
+});
+
+test("Jobvite list pages: search list and department tables", () => {
+  const search = `<ul class="jv-job-list jv-search-list">
+    <li class="job"><a class="jv-job-list-name" href="/neogenomics/job/oNMBufwo">Senior, Software Engineer (Python)</a>
+      <p class="jv-job-list-location">
+            Fort Myers,
+            Florida
+      </p></li>
+    <li class="job"><a class="jv-job-list-name" href="/neogenomics/job/o2r7AfwU">Accessioning Technician I &amp; Lead</a>
+      <p class="jv-job-list-location"> Remote, India </p></li></ul>
+    <div class="jv-pagination"><div class="jv-pagination-text">1-50 of 63</div></div>`;
+  assert.deepEqual(parseJobviteList("neogenomics", search), [
+    { id: "oNMBufwo", title: "Senior, Software Engineer (Python)", location: "Fort Myers, Florida", department: null },
+    { id: "o2r7AfwU", title: "Accessioning Technician I & Lead", location: "Remote, India", department: null },
+  ]);
+  const table = `<h3 class="h2">Engineering</h3><table class="jv-job-list"><tbody><tr>
+    <td class="jv-job-list-name"><a href="/egnyte/job/oZD0AfwW">Staff Software Engineer - AI</a></td>
+    <td class="jv-job-list-location">Remote, United States</td></tr></tbody></table>`;
+  assert.deepEqual(parseJobviteList("egnyte", table), [{ id: "oZD0AfwW", title: "Staff Software Engineer - AI", location: "Remote, United States", department: "Engineering" }]);
+});
+
+test("Jobvite locations and jobs", () => {
+  assert.deepEqual(jobviteLocation("Remote, United States"), { text: "Remote - USA", us: true, remote: true });
+  assert.deepEqual(jobviteLocation("Aliso Viejo, California"), { text: "Aliso Viejo, California, USA", us: true, remote: false });
+  assert.equal(jobviteLocation("Remote, India").us, false);
+  assert.equal(jobviteLocation("").us, null);
+  const html = `<script type="application/ld+json">{"@context":"http://schema.org","@type":"JobPosting","datePosted":"2026-10-14","description":"<p>Build</p>","title":"Staff Software Engineer - AI","jobLocation":[{"@type":"Place","address":{"addressLocality":"Mountain View","addressRegion":"California","addressCountry":"United States"}}]}</script>`;
+  const d = parseJobviteJob(html)!;
+  const p = mapJobvite("egnyte", { id: "oZD0AfwW", title: "Staff Software Engineer - AI", location: "Mountain View, California", department: "Engineering" }, d);
+  assert.equal(p.html, "<p>Build</p>");
+  assert.deepEqual(p.locations, ["Mountain View, California, USA"]);
+  assert.equal(p.applyUrl, "https://jobs.jobvite.com/egnyte/job/oZD0AfwW/apply");
+  assert.equal(p.postedAt?.toISOString().slice(0, 10), "2026-10-14");
+  assert.equal(jobviteNameFromHtml(`<h1 class="jv-logo"><a href="/egnyte/jobs">Egnyte Careers   </a></h1>`), "Egnyte");
+});
+
+test("Jobvite: search-page headings are not departments; junk headers are not names", () => {
+  const html = `<h3>Search</h3><ul><li><a class="jv-job-list-name" href="/src-inc/job/oO3jwfwq">Software Engineer</a><p class="jv-job-list-location">Syracuse, New York</p></li></ul>`;
+  assert.equal(parseJobviteList("src-inc", html)[0].department, null);
+  assert.equal(jobviteNameFromHtml(`<h1 class="jv-logo">Home Open positions Teams Values Slide 1 Slide 2 Join our team!</h1>`), null);
+});

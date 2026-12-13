@@ -145,6 +145,7 @@ h2 { font: 900 1.75rem/1.15 var(--font); margin: 1rem 0 0.375rem; }
 .sheet.on { transform: none; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; }
 .x { width: 2.625rem; height: 2.625rem; border-radius: 50%; border: 0.125rem solid var(--edge); background: var(--card); font-size: 1.25rem; font-weight: 900; }
+.sheet > .x { float: right; position: sticky; top: 0; z-index: 2; margin-left: 0.75rem; }
 .sh { display: flex; gap: 0.875rem; align-items: center; margin: 0.875rem 0 0.25rem; }
 .dt { font: 900 1.625rem/1.15 var(--font); margin: 0.5rem 0 0.25rem; }
 .acts { display: flex; gap: 0.625rem; flex-wrap: wrap; margin: 1rem 0; }

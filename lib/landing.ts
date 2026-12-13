@@ -139,13 +139,18 @@ export function landingTitle(l: Pick<Landing, "subject" | "remote" | "city">): s
 }
 
 /** The same search on /search, as close as its filters allow (cities become a search word). */
-export function landingSearchHref(l: Pick<Landing, "subject" | "remote" | "city">): string {
+/** The search filters a landing page stands for (also what "Email me new jobs" saves as an alert). */
+export function landingFilters(l: Pick<Landing, "subject" | "remote" | "city">): Filters {
   const f: Filters = { ...emptyFilters() };
   if (l.subject.kind === "family") f.families = [l.subject.family];
   if (l.subject.kind === "skill") f.include = [l.subject.skill];
   if (l.remote) f.setting = "Remote";
   if (l.city) f.q = l.city.name.replace(/,.*/, "");
-  return searchHref(f);
+  return f;
+}
+
+export function landingSearchHref(l: Pick<Landing, "subject" | "remote" | "city">): string {
+  return searchHref(landingFilters(l));
 }
 
 export const allLandings = (): Landing[] =>

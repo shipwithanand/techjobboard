@@ -614,8 +614,8 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .lp-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .lp-chips .chip { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; min-height: 2.125rem; padding: 0.25rem 0.875rem; }
 .lp-chips .chip:hover { background: var(--sun-soft); }
-.lp-filter { margin-left: auto; }
-.lp-filter:only-child { margin-left: 0; }
+.lp-acts { display: flex; gap: 0.625rem; flex-wrap: wrap; margin-left: auto; }
+.lp-acts:only-child { margin-left: 0; }
 .lp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 1.5rem; align-items: start; }
 .lp-h { font-size: 1.125rem; font-weight: 900; margin: 0 0 0.625rem; }
 .lp-row { text-decoration: none; color: var(--ink); padding-right: 0.875rem; grid-template-columns: auto minmax(0, 2.2fr) minmax(0, 1.2fr) auto 4.5rem; }
@@ -637,7 +637,7 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
   .lp-head h1.dt { font-size: 1.625rem; }
   .lp-row { grid-template-columns: auto minmax(0, 1fr); padding-right: 0.875rem; }
   .lp-mpay { display: block; font-size: 0.8125rem; font-weight: 900; color: var(--mint-ink); }
-  .lp-filter { margin-left: 0; width: 100%; justify-content: center; }
+  .lp-acts { margin-left: 0; width: 100%; } .lp-acts > * { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
 }
 
 /* Site footer (components/SiteFooter.tsx): always dark, in both themes */

@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { LandingAlertButton } from "@/components/LandingAlertButton";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { plural } from "@/lib/company-stats";
 import { ago, payRange } from "@/lib/filters";
 import { jobPath } from "@/lib/job-url";
-import { landingPath, landingSearchHref, landingTitle, MIN_JOBS, parseLanding, type Landing } from "@/lib/landing";
+import { landingFilters, landingPath, landingSearchHref, landingTitle, MIN_JOBS, parseLanding, type Landing } from "@/lib/landing";
 import { breadcrumbJsonLd } from "@/lib/server/job-posting";
 import { landingData, liveLandings } from "@/lib/server/landing";
 import { siteUrl } from "@/lib/server/site";
@@ -180,7 +181,10 @@ export default async function LandingPage({ params }: Props) {
               {narrow.map((x) => <Link key={x.href} href={x.href} className="chip">{x.label}</Link>)}
             </div>
           )}
-          <Link href={landingSearchHref(l)} className="btn p lp-filter">Filter or get alerts</Link>
+          <div className="lp-acts">
+            <Link href={landingSearchHref(l)} className="btn">Filter these jobs</Link>
+            <LandingAlertButton name={title} filters={landingFilters(l)} next={landingPath(l)} />
+          </div>
         </div>
       </header>
 
@@ -190,9 +194,10 @@ export default async function LandingPage({ params }: Props) {
             <>
               <h2 className="lp-h">{d.total > d.jobs.length ? `Newest ${d.jobs.length} jobs` : "All open jobs"}</h2>
               <ul className="rows lp-rows">{d.jobs.map((j) => <Row key={j.id} job={j} />)}</ul>
-              {d.total > d.jobs.length && (
-                <div className="acts lp-more"><Link href={landingSearchHref(l)} className="btn p">See all {n(d.total)} jobs</Link></div>
-              )}
+              <div className="acts lp-more">
+                {d.total > d.jobs.length && <Link href={landingSearchHref(l)} className="btn">See all {n(d.total)} jobs</Link>}
+                <LandingAlertButton name={title} filters={landingFilters(l)} next={landingPath(l)} />
+              </div>
             </>
           )}
         </div>

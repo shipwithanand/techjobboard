@@ -125,3 +125,28 @@ function samplePage(slug: string): CompanyPage | null {
   const jobs = open.map((j) => ({ ...j, locations: [j.location] }));
   return { company: { ...jobs[0].company, openRoles: jobs.length }, jobs, stats: companyStats(jobs), trend: null, updatedAt: new Date() };
 }
+
+/** A few numbers about a company for the card on its job pages. */
+export interface CompanyGlance {
+  open: number;
+  new30: number;
+  remote: number;
+  visaYes: number;
+}
+
+export async function companyGlance(slug: string): Promise<CompanyGlance | null> {
+  if (!hasDb()) {
+    const open = sampleOpen(slug);
+    if (!open.length) return null;
+    return { open: open.length, new30: open.filter((j) => j.postedHoursAgo < 720).length, remote: open.filter((j) => j.setting === "Remote").length, visaYes: open.filter((j) => j.visa === "yes").length };
+  }
+  const sql = await readyDb();
+  const [r] = await sql<CompanyGlance[]>`
+    select count(*)::int as open,
+      count(*) filter (where j.posted_at > now() - interval '30 days')::int as "new30",
+      count(*) filter (where j.setting = 'Remote')::int as remote,
+      count(*) filter (where j.visa_sponsorship = 'yes')::int as "visaYes"
+    from jobs j join companies c on c.id = j.company_id
+    where c.slug = ${slug} and c.active and j.closed_at is null and j.duplicate_of is null`;
+  return r && r.open > 0 ? r : null;
+}

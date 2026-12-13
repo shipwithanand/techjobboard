@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { CompanyJobs } from "@/components/CompanyJobs";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { LandingAlertButton } from "@/components/LandingAlertButton";
 import { plural } from "@/lib/company-stats";
-import { ago, emptyFilters, payRange } from "@/lib/filters";
-import { jobPath } from "@/lib/job-url";
-import { searchHref } from "@/lib/search-url";
+import { emptyFilters, payRange } from "@/lib/filters";
 import { getCompanyPage } from "@/lib/server/company-pages";
 import { breadcrumbJsonLd } from "@/lib/server/job-posting";
 import { siteUrl } from "@/lib/server/site";
@@ -21,7 +21,6 @@ export async function generateStaticParams() {
 }
 
 const load = cache(async (slug: string) => getCompanyPage(slug));
-const SHOWN = 200;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -41,6 +40,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+const med = (xs: number[]) => {
+  const v = [...xs].sort((a, b) => a - b);
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+};
+
 export default async function CompanyPage({ params }: Props) {
   const { slug } = await params;
   const page = await load(slug);
@@ -48,7 +53,7 @@ export default async function CompanyPage({ params }: Props) {
   const { company: co, jobs, stats: s, trend } = page;
   const site = co.domain ? `https://${co.domain}` : null;
   const about = [co.industry, co.size && `${co.size} people`].filter(Boolean).join(" · ");
-  const jobsHref = searchHref({ ...emptyFilters(), companies: [co.id] });
+  const n = (x: number) => x.toLocaleString("en-US");
   const ld = {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -61,119 +66,110 @@ export default async function CompanyPage({ params }: Props) {
   ]);
   const trendText = trend
     ? trend.change === 0
-      ? `Same as ${trend.daysAgo} days ago`
-      : `${trend.change > 0 ? "Up" : "Down"} ${Math.abs(trend.change)} in ${trend.daysAgo} days`
+      ? `same as ${trend.daysAgo} days ago`
+      : `${trend.change > 0 ? "up" : "down"} ${Math.abs(trend.change)} in ${trend.daysAgo} days`
     : null;
-
-  const cant = s.visaNo ? ` ${plural(s.visaNo, "job says", "jobs say")} it can't.` : "";
-  const visaText = s.visaYes
-    ? `${plural(s.visaYes, "open job says", "open jobs say")} ${co.name} sponsors visas.${cant}`
-    : s.visaNo
-      ? `No open job says ${co.name} sponsors.${cant}`
-      : "None of the open jobs mention sponsorship either way. Ask the recruiter.";
+  const paid = jobs.filter((j) => j.pay);
+  const typical: [number, number] | null = paid.length >= 3 ? [med(paid.map((j) => j.pay![0])), med(paid.map((j) => j.pay![1]))] : null;
+  // Pay bars share one scale: the lowest low to the highest high, in $25k steps.
+  const lo = s.pay.length ? Math.floor(Math.min(...s.pay.map((p) => p.low)) / 25) * 25 : 0;
+  const hi = s.pay.length ? Math.ceil(Math.max(...s.pay.map((p) => p.high)) / 25) * 25 : 1;
+  const pct = (x: number) => `${(((x - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%`;
+  const total = s.settings.Remote + s.settings.Hybrid + s.settings.Onsite || 1;
+  const unsaid = s.open - s.visaYes - s.visaNo;
+  // Rows only need what the list shows; leave the long text out of the page data.
+  const rows = jobs.map(({ locations: _l, summary: _s, wants: _w, ...j }) => ({ ...j, summary: [] }));
 
   return (
-    <section className="view job-page company-page">
+    <section className="view company-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, "\\u003c") }} />
       <div className="crumbs">
         <Link href="/companies">Companies</Link> <span aria-hidden="true">/</span> <span>{co.name}</span>
       </div>
 
-      <div className="sh co-head">
-        <CompanyLogo company={co} big />
-        <div>
-          <h1 className="dt">{co.name} software jobs</h1>
-          <div className="c">
-            {about}
-            {site && (
-              <>
-                {about ? " · " : ""}
-                <a className="lnk" style={{ padding: 0 }} href={site} target="_blank" rel="noopener noreferrer">{co.domain} ↗</a>
-              </>
-            )}
+      <header className="cp-head">
+        <div className="cp-intro">
+          <div className="cp-id">
+            <CompanyLogo company={co} big />
+            <div>
+              <h1 className="dt">{co.name} jobs</h1>
+              {(about || site) && (
+                <div className="c">
+                  {about}
+                  {site && (
+                    <>
+                      {about ? " · " : ""}
+                      <a href={site} target="_blank" rel="noopener noreferrer">{co.domain} ↗</a>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
+          <p className="lp-stats cp-stats">
+            <span><b>{n(s.open)}</b> open tech {s.open === 1 ? "job" : "jobs"}</span>
+            <span><b>{n(s.new30)}</b> new in 30 days</span>
+            {s.settings.Remote > 0 && <span><b>{n(s.settings.Remote)}</b> remote</span>}
+            {typical && <span>typical pay <b className="pay">{payRange(typical)}</b></span>}
+            {trendText && <span>hiring {trendText}</span>}
+          </p>
         </div>
-      </div>
-
-      <div className="facts co-facts">
-        <div><small>Open software jobs</small><b>{s.open.toLocaleString("en-US")}</b></div>
-        <div>
-          <small>Posted in the last 30 days</small>
-          <b>{s.new30.toLocaleString("en-US")}</b>
-          <span className="c"> · {s.new7} this week</span>
+        <div className="lp-acts">
+          <LandingAlertButton name={`${co.name} jobs`} filters={{ ...emptyFilters(), companies: [co.id] }} next={`/companies/${co.id}`} label={`Email me new ${co.name} jobs`} />
         </div>
-        {trendText && <div><small>Hiring trend</small><b>{trendText}</b></div>}
-        <div><small>Remote</small><b>{s.settings.Remote ? plural(s.settings.Remote, "job") : "None right now"}</b></div>
-      </div>
+      </header>
 
-      <div className="acts">
-        <Link href={jobsHref} className="btn p">See all {s.open} {co.name} jobs</Link>
-        {site && <a href={site} target="_blank" rel="noopener noreferrer" className="btn">Company website ↗</a>}
-      </div>
-      <p className="hint co-alert-hint">Filter by level, pay or remote there, and save it as an alert to get an email when {co.name} posts a new job.</p>
-
-      <section className="box">
-        <h2 className="bh">Pay ranges</h2>
-        {s.pay.length ? (
-          <>
-            <table className="co-pay">
-              <thead><tr><th>Level</th><th>Typical posted range</th><th>Jobs</th></tr></thead>
-              <tbody>
+      <div className="lp-grid cp-grid">
+        <div className="lp-main">
+          <CompanyJobs slug={co.id} name={co.name} jobs={rows} />
+        </div>
+        <aside className="lp-aside">
+          {s.pay.length > 0 && (
+            <section className="box lp-side">
+              <h2 className="bh">Pay by level</h2>
+              <ul className="cp-pay">
                 {s.pay.map((p) => (
-                  <tr key={p.level}><td>{p.level}</td><td><span className="pay">{payRange([p.low, p.high])}</span></td><td className="c">{p.jobs}</td></tr>
+                  <li key={p.level}>
+                    <div className="cp-pay-top"><span><b>{p.level}</b> <span className="c">{plural(p.jobs, "job")}</span></span><b className="cp-rng">{payRange([p.low, p.high])}</b></div>
+                    <div className="cp-track" aria-hidden="true"><span style={{ left: pct(p.low), width: `calc(${pct(p.high)} - ${pct(p.low)})` }} /></div>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-            <p className="hint">Middle of the lows and highs {co.name} posts, yearly base pay. From {plural(s.payListed, "open job")} that list pay.</p>
-          </>
-        ) : (
-          <p className="c">{s.payListed ? `Only ${plural(s.payListed, "job")} lists pay, not enough to show ranges by level.` : `${co.name}'s open jobs don't list pay.`}</p>
-        )}
-      </section>
-
-      <section className="box">
-        <h2 className="bh">Where they hire</h2>
-        <div className="sk">
-          {(["Remote", "Hybrid", "Onsite"] as const).filter((k) => s.settings[k]).map((k) => <span key={k}>{k} · {s.settings[k]}</span>)}
-        </div>
-        {s.places.length > 0 && (
-          <ul className="co-places">
-            {s.places.map((p) => <li key={p.name}><span>{p.name}</span><b>{p.jobs}</b></li>)}
-          </ul>
-        )}
-      </section>
-
-      <section className="box">
-        <h2 className="bh">Visa sponsorship</h2>
-        <p className="c">
-          {visaText}
-        </p>
-      </section>
-
-      {s.families.length > 1 && (
-        <section className="box">
-          <h2 className="bh">Kinds of roles</h2>
-          <div className="sk">{s.families.map((f) => <span key={f.name}>{f.name} · {f.jobs}</span>)}</div>
-        </section>
-      )}
-
-      <section className="related co-jobs">
-        <h2>All open jobs at {co.name}</h2>
-        <ul>
-          {jobs.slice(0, SHOWN).map((j) => (
-            <li key={j.id}>
-              <Link href={jobPath(j)}>
-                <b>{j.title}</b>
-                <span className="c">{j.location} · {j.level} · {payRange(j.pay)} · posted {ago(j.postedHoursAgo)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {jobs.length > SHOWN && (
-          <p className="c">Showing the newest {SHOWN}. <Link className="lnk" style={{ padding: 0 }} href={jobsHref}>See all {jobs.length} in search</Link></p>
-        )}
-      </section>
+              </ul>
+              <div className="cp-axis" aria-hidden="true"><span>${lo}k</span><span>${hi}k</span></div>
+              <p className="hint">Yearly base pay {co.name} posts, middle of the lows and highs. From {plural(s.payListed, "job")} that list pay.</p>
+            </section>
+          )}
+          <section className="box lp-side">
+            <h2 className="bh">Where they hire</h2>
+            <div className="cp-split" aria-hidden="true">
+              {(["Remote", "Hybrid", "Onsite"] as const).map((k) => s.settings[k] > 0 && <span key={k} className={`k-${k}`} style={{ width: `${(s.settings[k] / total) * 100}%` }} />)}
+            </div>
+            <div className="cp-legend">
+              {(["Remote", "Hybrid", "Onsite"] as const).filter((k) => s.settings[k]).map((k) => <span key={k}><i className={`k-${k}`} />{k} {n(s.settings[k])}</span>)}
+            </div>
+            {s.places.length > 0 && (
+              <ul>
+                {s.places.map((p) => <li key={p.name}><span>{p.name}</span><span className="c">{n(p.jobs)}</span></li>)}
+              </ul>
+            )}
+          </section>
+          <section className="box lp-side">
+            <h2 className="bh">Visa sponsorship</h2>
+            {s.visaYes + s.visaNo > 0 ? (
+              <>
+                <div className="cp-visa">
+                  {s.visaYes > 0 && <span className="tg yes">✓ {plural(s.visaYes, "job sponsors", "jobs sponsor")}</span>}
+                  {s.visaNo > 0 && <span className="tg no">✕ {n(s.visaNo)} {s.visaNo === 1 ? "says" : "say"} no</span>}
+                </div>
+                {unsaid > 0 && <p className="hint">The other {n(unsaid)} don&apos;t say. Ask the recruiter.</p>}
+              </>
+            ) : (
+              <p className="hint">None of the open jobs mention sponsorship either way. Ask the recruiter.</p>
+            )}
+          </section>
+        </aside>
+      </div>
     </section>
   );
 }

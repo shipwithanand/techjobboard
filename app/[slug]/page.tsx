@@ -3,15 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { LandingAlertButton } from "@/components/LandingAlertButton";
-import { CompanyLogo } from "@/components/CompanyLogo";
+import { JobRow } from "@/components/JobRows";
 import { plural } from "@/lib/company-stats";
-import { ago, payRange } from "@/lib/filters";
-import { jobPath } from "@/lib/job-url";
 import { landingFilters, landingPath, landingSearchHref, landingTitle, MIN_JOBS, parseLanding, type Landing } from "@/lib/landing";
 import { breadcrumbJsonLd } from "@/lib/server/job-posting";
 import { landingData, liveLandings } from "@/lib/server/landing";
 import { siteUrl } from "@/lib/server/site";
-import type { Job } from "@/lib/types";
 
 // Landing pages for common searches ("remote React jobs", "tech jobs in Austin, TX"); see lib/landing.ts.
 // Laid out like job sites' search pages: title and key numbers, one-step narrowing chips, then the
@@ -59,29 +56,6 @@ type Live = Landing & { jobs: number };
 
 /** Up to n live pages that pass the test, biggest first. */
 const pick = (live: Live[], test: (x: Live) => boolean, max: number) => live.filter(test).slice(0, max);
-
-/** One job as a row, like the List view in search, linking to the job's page. */
-function Row({ job }: { job: Job }) {
-  const skills = [...job.mustHave, ...job.niceToHave].slice(0, 3);
-  return (
-    <li className="row">
-      <Link href={jobPath(job)} className="row-body lp-row">
-        <CompanyLogo company={job.company} />
-        <span className="row-main">
-          <b className="row-title">
-            {job.title}
-            {job.postedHoursAgo <= 24 && <span className="new">NEW</span>}
-          </b>
-          <span className="c">{job.company.name} · {job.setting === "Remote" ? "Remote" : job.location}</span>
-          {job.pay && <span className="lp-mpay">{payRange(job.pay)} · {ago(job.postedHoursAgo)}</span>}
-        </span>
-        <span className="row-skills sk">{skills.map((s) => <span key={s}>{s}</span>)}</span>
-        <span className={`pay row-pay ${job.pay ? "" : "none"}`}>{job.pay ? payRange(job.pay) : "—"}</span>
-        <span className="c row-age">{ago(job.postedHoursAgo)}</span>
-      </Link>
-    </li>
-  );
-}
 
 type Side = { title: string; items: Live[]; label?: (x: Live) => string };
 
@@ -195,7 +169,7 @@ export default async function LandingPage({ params }: Props) {
           {d.jobs.length > 0 && (
             <>
               <h2 className="lp-h">{d.total > d.jobs.length ? `Newest ${d.jobs.length} jobs` : "All open jobs"}</h2>
-              <ul className="rows lp-rows">{d.jobs.map((j) => <Row key={j.id} job={j} />)}</ul>
+              <ul className="rows lp-rows">{d.jobs.map((j) => <JobRow key={j.id} job={j} />)}</ul>
               <div className="acts lp-more">
                 {d.total > d.jobs.length && <Link href={landingSearchHref(l)} className="btn">See all {n(d.total)} jobs</Link>}
                 <LandingAlertButton name={title} filters={landingFilters(l)} next={landingPath(l)} />

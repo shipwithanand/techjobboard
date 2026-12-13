@@ -798,6 +798,7 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
   .cp-chips .chip { flex: none; }
   .lp-row.no-logo { grid-template-columns: minmax(0, 1fr); }
   .lp-row.no-logo .row-pay { display: none; }
+}
 
 /* Jobs near you: home box, search note, state picker */
 .near { background: var(--lil-soft); border: 0.1562rem solid var(--edge); border-radius: 1.625rem; padding: 1.375rem 1.375rem 1.25rem; margin: 1.25rem 0 0.5rem; box-shadow: 0 0.375rem 0 var(--sh); }

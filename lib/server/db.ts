@@ -27,6 +27,20 @@ export function db(): postgres.Sql {
 }
 
 let schemaReady: Promise<void> | null = null;
+let schemaFailedAt = 0;
+
+/**
+ * Run the idempotent schema with short lock and statement limits. Each ALTER TABLE asks for
+ * an exclusive lock on jobs; if a long query holds the table, a waiting ALTER makes every
+ * other query queue behind it and the whole site hangs. With lock_timeout it gives up instead.
+ */
+export async function applySchema(sql: postgres.Sql, lockTimeout = "2s"): Promise<void> {
+  const { SCHEMA_SQL } = await import("./schema");
+  await sql.begin(async (tx) => {
+    await tx.unsafe(`set local lock_timeout = '${lockTimeout}'; set local statement_timeout = '60s'`);
+    await tx.unsafe(SCHEMA_SQL);
+  });
+}
 
 /**
  * The client, after making sure the schema is current (once per server instance).
@@ -35,11 +49,18 @@ let schemaReady: Promise<void> | null = null;
  */
 export async function readyDb(): Promise<postgres.Sql> {
   const sql = db();
-  schemaReady ??= import("./schema")
-    .then(({ SCHEMA_SQL }) => sql.unsafe(SCHEMA_SQL))
-    .then(() => undefined)
+  // After a failed attempt (e.g. lock timeout) serve reads anyway; try again a minute later.
+  if (!schemaReady && Date.now() - schemaFailedAt < 60_000) return sql;
+  schemaReady ??= applySchema(sql)
+    .then(() => {
+      // Fill jobs.us_states for older rows in the background; reads don't wait for it.
+      import("./us-states")
+        .then(({ backfillStates }) => backfillStates(sql))
+        .catch((e) => console.error("states backfill failed", e));
+    })
     .catch((e) => {
       schemaReady = null;
+      schemaFailedAt = Date.now();
       console.error("schema check failed", e);
     });
   await schemaReady;

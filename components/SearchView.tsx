@@ -17,6 +17,7 @@ import { JobRow } from "./JobRow";
 import { EmailAlertModal } from "./EmailAlertModal";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
+import { useNearChip } from "./NearMe";
 
 type Open = { kind: "job"; job: Job } | { kind: "filters" } | null;
 
@@ -103,6 +104,7 @@ export function SearchView() {
   };
 
   const update = (patch: Partial<Filters>) => setFilters({ ...F, ...patch });
+  const near = useNearChip(F, update);
   const clear = () => {
     setFilters(emptyFilters());
     setQuery("");
@@ -125,6 +127,7 @@ export function SearchView() {
   const companyName = (slug: string) => search.jobs.find((j) => j.companyId === slug)?.company.name ?? slugLabel(slug);
   const qParts = splitQuery(F.q);
   const tags: { label: string; remove: () => void }[] = [
+    ...(near.tag ? [near.tag] : []),
     ...(F.companies ?? []).map((v) => ({ label: companyName(v), remove: () => update({ companies: F.companies.filter((x) => x !== v) }) })),
     // Each title phrase gets its own tag, named for what it matches; leftover words share one.
     ...qParts.phrases.map((p) => ({ label: phraseLabel(p), remove: () => update({ q: joinQuery(qParts.phrases.filter((x) => x !== p), qParts.words) }) })),
@@ -211,6 +214,7 @@ export function SearchView() {
       )}
 
       <div className="chips">
+        {near.chip}
         {chips.map(([label, on, fn]) => (
           <button key={label} className={`chip ${on ? "on" : ""}`} aria-pressed={on} onClick={fn}>{label}</button>
         ))}
@@ -219,6 +223,7 @@ export function SearchView() {
         </button>
       </div>
 
+      {near.picker}
       <div className="und">
         {tags.length > 0 && (
           <>
@@ -229,6 +234,7 @@ export function SearchView() {
                 <button onClick={t.remove} aria-label={`Remove ${t.label}`}>×</button>
               </span>
             ))}
+            {near.change}
             <button className="lnk save-alert" onClick={saveAlert}>🔔 Save as alert</button>
             <button className="lnk" onClick={clear}>Clear filters</button>
           </>

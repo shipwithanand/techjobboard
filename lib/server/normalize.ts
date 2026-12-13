@@ -6,6 +6,7 @@ import type { Posting } from "./ats/types";
 import { classifyFamily, classifyLevel, classifySetting, readClearance, readEmploymentType, readOnCall, readPay, readVisa, readYoe, type EmploymentType } from "./classify";
 import { cleanLocations, isOpenToUs, US_ONLY } from "./location";
 import { splitSections } from "./text";
+import { statesFor } from "./us-states";
 
 export interface NormalizedJob {
   atsJobId: string;
@@ -16,6 +17,8 @@ export interface NormalizedJob {
   setting: WorkSetting;
   location: string;
   locations: string[];
+  /** US state codes from the locations, e.g. ["TX"]. */
+  states: string[];
   department: string | null;
   payMin: number | null;
   payMax: number | null;
@@ -93,6 +96,7 @@ export function normalize(raw: Posting, companySlug: string, now = new Date(), o
     setting,
     location,
     locations: p.locations,
+    states: statesFor(p.locations),
     department: p.department,
     payMin: pay?.[0] ?? null,
     payMax: pay?.[1] ?? null,
@@ -112,7 +116,8 @@ export function normalize(raw: Posting, companySlug: string, now = new Date(), o
   };
   // Hash what we show, so unchanged postings don't rewrite their row every run.
   // posted_at is left out: it never changes after we first see a job.
-  const { postedAt: _posted, ...shown } = job;
+  // states is left out too: it follows from locations, and existing rows get it from backfillStates().
+  const { postedAt: _posted, states: _states, ...shown } = job;
   const contentHash = createHash("sha1").update(`v${NORMALIZE_VERSION}|${JSON.stringify(shown)}`).digest("hex");
   return { ...job, contentHash };
 }

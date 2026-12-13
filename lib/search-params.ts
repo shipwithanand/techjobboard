@@ -1,5 +1,6 @@
 // Filters <-> URL query string for /api/jobs. Shared by the browser and the route.
 import { COMPANY_SLUG, emptyFilters, isYoeBucket, YOE_BUCKETS } from "./filters";
+import { isStateCode } from "./us-states";
 import type { EmploymentType, Filters, Level, Stage, VisaFilter, WorkSetting } from "./types";
 
 export type ApiSort = "new" | "pay";
@@ -11,6 +12,7 @@ export function toSearchParams(f: Filters, hidden: string[], sort: ApiSort, limi
   list("family", f.families);
   if (f.level) p.set("level", f.level);
   if (f.setting) p.set("setting", f.setting);
+  if (f.state) p.set("state", f.state);
   list("stage", f.stages);
   list("include", f.include);
   list("exclude", f.exclude);
@@ -44,6 +46,7 @@ export function fromSearchParams(p: URLSearchParams) {
     families: list("family"),
     level: (p.get("level") ?? "") as Level | "",
     setting: (p.get("setting") ?? "") as WorkSetting | "",
+    state: isStateCode((p.get("state") ?? "").toUpperCase()) ? (p.get("state") ?? "").toUpperCase() : "",
     stages: list("stage") as Stage[],
     include: list("include"),
     exclude: list("exclude"),

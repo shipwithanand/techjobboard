@@ -9,6 +9,7 @@ import { jobPath } from "@/lib/job-url";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
+import { NearYouRow } from "./NearMe";
 
 const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
 const SOURCES = ["Greenhouse", "Lever", "Ashby", "Workable", "SmartRecruiters", "Workday", "Gem", "Rippling", "Recruitee", "iCIMS", "Eightfold", "Oracle", "BambooHR", "Jobvite"];
@@ -107,6 +108,8 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
           <div><b>2 h</b><span>max time between checks</span></div>
         </div>
       </section>
+
+      <NearYouRow />
 
       <section className="why">
         {WHY.map((w) => (

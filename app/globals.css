@@ -465,6 +465,7 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .announce p { margin: 0; flex: 1; font-weight: 800; font-size: 0.9375rem; color: var(--on-acc); line-height: 1.35; }
 .announce-x { flex: none; width: 2rem; height: 2rem; border-radius: 50%; border: 0.125rem solid var(--edge); background: var(--card); color: var(--ink); font-size: 1.125rem; font-weight: 900; line-height: 1; cursor: pointer; display: grid; place-items: center; }
 .announce-x:hover { background: var(--ink); color: var(--sun); }
+.announce-off .announce { display: none; }
 @keyframes announce-in { from { transform: translateY(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .announce { animation: none; } }
 @media (max-width: 680px) { .announce p { font-size: 0.875rem; } .announce-in { align-items: flex-start; } }

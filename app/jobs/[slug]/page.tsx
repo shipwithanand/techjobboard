@@ -5,7 +5,7 @@ import { cache } from "react";
 import { JobDetail } from "@/components/JobDetail";
 import { checkedAgo, payRange } from "@/lib/filters";
 import { jobIdFromSlug, jobPath } from "@/lib/job-url";
-import { jobPostingJsonLd } from "@/lib/server/job-posting";
+import { breadcrumbJsonLd, jobPostingJsonLd } from "@/lib/server/job-posting";
 import { getJobPage, relatedJobs } from "@/lib/server/jobs";
 import { siteUrl } from "@/lib/server/site";
 
@@ -43,6 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     // Closed jobs leave Google's index; their page stays for people with a saved link.
     robots: open ? { index: true, follow: true } : { index: false, follow: true },
     openGraph: { title, description, url, type: "website", siteName: "TechJobBoard" },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 
@@ -57,11 +58,18 @@ export default async function JobPage({ params }: Props) {
 
   const related = await relatedJobs(job);
   const paras = page.description.split(/\n+/).map((p) => p.trim()).filter(Boolean);
-  const ld = open ? jobPostingJsonLd(job, page, siteUrl() + path) : null;
+  const base = siteUrl();
+  const ld = open ? jobPostingJsonLd(job, page, base + path) : null;
+  const crumbs = breadcrumbJsonLd([
+    ["All jobs", `${base}/search`],
+    [job.company.name, `${base}/companies/${job.companyId}`],
+    [job.title, base + path],
+  ]);
 
   return (
     <section className="view job-page">
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, "\\u003c") }} />
       <div className="crumbs">
         <Link href="/search">All jobs</Link> <span aria-hidden="true">/</span> <Link href={`/search?company=${encodeURIComponent(job.companyId)}`}>{job.company.name}</Link>
       </div>

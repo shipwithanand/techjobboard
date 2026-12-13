@@ -175,6 +175,11 @@ export interface TopMatches {
 
 /** How much meaning-based closeness can lift a job in the order, on top of its match %. */
 const SIM_BOOST = 15;
+/** Fresh jobs rank higher (order only, the % is unchanged): full boost up to 3 days old, none by 21 days. */
+const FRESH_BOOST = 10;
+const freshness = (postedMs: number, now = Date.now()) => Math.max(0, Math.min(1, 1 - ((now - postedMs) / 86_400_000 - 3) / 18));
+/** Matches older than this aren't shown: most good roles get their interviews from the first few weeks of applicants. */
+const MAX_MATCH_AGE_DAYS = 30;
 
 /**
  * The person's best matches among open jobs posted in the last 30 days. Deal-breakers and jobs
@@ -196,6 +201,7 @@ export async function topMatches(
   if (p.noClearance) conds.push(sql`not j.clearance_required`);
   if (p.noContract) conds.push(sql`coalesce(j.employment_type, 'full_time') not in ('contract', 'temporary')`);
   if (opts.hidden?.length) conds.push(sql`not (c.slug = any(${opts.hidden}::text[]))`);
+  conds.push(sql`j.posted_at > now() - make_interval(days => ${MAX_MATCH_AGE_DAYS})`);
   if (opts.userId) conds.push(sql`not exists (select 1 from user_job_feedback f where f.user_id = ${opts.userId} and f.job_id = j.id and f.verdict = 'dislike')`);
   if (opts.firstSeen) {
     conds.push(sql`j.first_seen_at >= ${opts.firstSeen.after} and j.first_seen_at < ${opts.firstSeen.before}`);
@@ -238,7 +244,7 @@ export async function topMatches(
     .map((x) => {
       const score = scoreJob(x.job, p).score;
       // Unknown closeness (no embedding yet) counts as middling, so new jobs aren't buried.
-      return { ...x, score, rank: score + SIM_BOOST * (x.sim ?? (taste ? 0.4 : 0)) };
+      return { ...x, score, rank: score + SIM_BOOST * (x.sim ?? (taste ? 0.4 : 0)) + FRESH_BOOST * freshness(x.posted) };
     })
     .filter((x) => x.score >= (opts.minScore ?? 0))
     .sort((a, b) => b.rank - a.rank || b.posted - a.posted)

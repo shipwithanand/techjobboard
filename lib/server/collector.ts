@@ -116,10 +116,10 @@ interface CompanyRow {
   domain?: string | null;
 }
 
-const ATS_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|workable\.com|smartrecruiters\.com|gem\.com|rippling\.com|recruitee\.com|eightfold\.ai|amazon\.jobs|oraclecloud\.com|bamboohr\.com|icims\.com|jobvite\.com|linkedin\.com)$/i;
+const ATS_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|workable\.com|smartrecruiters\.com|gem\.com|rippling\.com|recruitee\.com|eightfold\.ai|amazon\.jobs|oraclecloud\.com|jobvite\.com|bamboohr\.com|icims\.com|jobvite\.com|linkedin\.com)$/i;
 
 /** Readers that fetch one page per job, so they skip jobs we already hold (ctx.known). */
-const DETAIL_READERS = new Set(["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr"]);
+const DETAIL_READERS = new Set(["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr", "jobvite"]);
 
 /** The company's own site, when its apply links point there (e.g. stripe.com/jobs/...). */
 export function domainFromLinks(urls: string[]): string | null {
@@ -200,7 +200,7 @@ export async function collectCompany(
   const res: CompanyResult = { slug: c.slug, ok: false, status: null, feed: 0, tech: 0, new: 0, updated: 0, closed: 0, ms: 0 };
   let postings: Posting[];
   try {
-    // Fetchers that read one page per job (Workday, Rippling, iCIMS, Eightfold, Oracle, BambooHR) skip the jobs we already hold.
+    // Fetchers that read one page per job (Workday, Rippling, iCIMS, Eightfold, Oracle, BambooHR, Jobvite) skip the jobs we already hold.
     const known = DETAIL_READERS.has(c.ats) && !refresh
       ? new Set((await sql`select ats_job_id from jobs where company_id = ${c.id} and closed_at is null`).map((r) => r.ats_job_id as string))
       : undefined;

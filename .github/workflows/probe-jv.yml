@@ -2,13 +2,14 @@ name: probe-jv (temporary)
 on:
   push:
     branches: [claude/sources-jobvite]
-    paths: [research/probe-jv.mjs, .github/workflows/probe-jv.yml]
+    paths: [research/probe-jv.mts, .github/workflows/probe-jv.yml]
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node research/probe-jv.mjs
+      - run: npm ci --ignore-scripts
+      - run: node --import tsx research/probe-jv.mts

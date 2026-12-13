@@ -8,16 +8,17 @@ export const THEME_COLOR = { light: "#fff7ec", dark: "#1a1724" } as const;
 
 /**
  * Runs in <head> before the first paint so the page never flashes the wrong theme.
- * Sets <html data-theme="light|dark"> from the saved choice, else from the system setting.
+ * Sets <html data-theme="light|dark"> from the saved choice. Light unless the person picked
+ * Dark, or picked "Match system" and their device is dark.
  */
-export const THEME_SCRIPT = `(function(){try{var c=localStorage.getItem("${THEME_KEY}");var d=c==="dark"||(c!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.setAttribute("data-theme",d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+export const THEME_SCRIPT = `(function(){try{var c=localStorage.getItem("${THEME_KEY}");var d=c==="dark"||(c==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.setAttribute("data-theme",d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
 
 export function readThemeChoice(): ThemeChoice {
   try {
     const c = localStorage.getItem(THEME_KEY);
-    if (c === "light" || c === "dark") return c;
+    if (c === "dark" || c === "system") return c;
   } catch {}
-  return "system";
+  return "light"; // the default for everyone until they pick something else
 }
 
 export function resolveTheme(choice: ThemeChoice): "light" | "dark" {
@@ -35,7 +36,7 @@ export function applyTheme(theme: "light" | "dark") {
 
 export function saveThemeChoice(choice: ThemeChoice) {
   try {
-    if (choice === "system") localStorage.removeItem(THEME_KEY);
+    if (choice === "light") localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, choice);
   } catch {}
 }

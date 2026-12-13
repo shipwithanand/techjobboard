@@ -90,6 +90,7 @@ One email per person holding every alert that has new jobs (template: `lib/alert
 - Stays within Resend's free plan: at most `ALERT_EMAILS_PER_DAY` (80) a day and `ALERT_EMAILS_PER_MONTH` (2700) per 30 days; daily/weekly go first, the rest wait for the next run.
 - Links in the email: job pages, the alert's search, `/email/settings?f=…` (frequency / unsubscribe, confirmed with a button) and a one-click `List-Unsubscribe` header → `POST /api/email/unsubscribe`. Links are signed with `BETTER_AUTH_SECRET`.
 - Sender address: `ALERTS_FROM`, else `EMAIL_FROM` with `login@` swapped for `alerts@`.
+- Reply-To on every email: `EMAIL_REPLY_TO`, else `hello@techjobboard.dev` (`NEXT_PUBLIC_CONTACT_EMAIL`). Set `EMAIL_REPLY_TO=""` to turn it off.
 - Preview: `npm run preview:alert-email` writes `.preview/alert-email.html`. Dry run against a database: `DATABASE_URL=... npm run send-alerts -- --dry`.
 
 ## Owner notices

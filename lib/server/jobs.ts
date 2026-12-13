@@ -171,9 +171,9 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.level) conds.push(sql`j.level = ${f.level}`);
   // Near me: jobs in the state. With Remote picked too, remote jobs count as well ("jobs I can do from here").
   const state = isStateCode(f.state) ? f.state : "";
-  if (state && f.setting === "Remote") conds.push(sql`(j.states @> ${[state]}::text[] or j.setting = 'Remote')`);
+  if (state && f.setting === "Remote") conds.push(sql`(j.us_states @> ${[state]}::text[] or j.setting = 'Remote')`);
   else {
-    if (state) conds.push(sql`j.states @> ${[state]}::text[]`);
+    if (state) conds.push(sql`j.us_states @> ${[state]}::text[]`);
     if (f.setting) conds.push(sql`j.setting = ${f.setting}`);
   }
   if (f.stages.length) conds.push(sql`c.stage = any(${f.stages}::text[])`);

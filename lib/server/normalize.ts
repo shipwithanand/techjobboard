@@ -44,7 +44,7 @@ const MAX_DESCRIPTION = 20_000;
  * Part of every job's content hash. Bump it after changing what normalize() reads,
  * and the next collector run rewrites every open job with the new fields.
  */
-export const NORMALIZE_VERSION = 9; // 9: rewrite every job once so the new states column is filled
+export const NORMALIZE_VERSION = 8; // 8: rewrite every job once so posted_at dates pulled back by req churn are fixed
 
 export const normTitle = (t: string) =>
   t
@@ -116,7 +116,8 @@ export function normalize(raw: Posting, companySlug: string, now = new Date(), o
   };
   // Hash what we show, so unchanged postings don't rewrite their row every run.
   // posted_at is left out: it never changes after we first see a job.
-  const { postedAt: _posted, ...shown } = job;
+  // states is left out too: it follows from locations, and existing rows get it from backfillStates().
+  const { postedAt: _posted, states: _states, ...shown } = job;
   const contentHash = createHash("sha1").update(`v${NORMALIZE_VERSION}|${JSON.stringify(shown)}`).digest("hex");
   return { ...job, contentHash };
 }

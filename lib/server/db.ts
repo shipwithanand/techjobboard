@@ -37,6 +37,7 @@ export async function readyDb(): Promise<postgres.Sql> {
   const sql = db();
   schemaReady ??= import("./schema")
     .then(({ SCHEMA_SQL }) => sql.unsafe(SCHEMA_SQL))
+    .then(() => import("./us-states").then(({ backfillStates }) => backfillStates(sql)))
     .then(() => undefined)
     .catch((e) => {
       schemaReady = null;

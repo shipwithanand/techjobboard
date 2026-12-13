@@ -36,8 +36,8 @@ export async function nearJobs(state: string, limit = 4): Promise<NearResult> {
   const sql = await readyDb();
   const live = sql`j.closed_at is null and j.duplicate_of is null and c.active`;
   const [locs, countRows] = await Promise.all([
-    sql<{ locations: string[] }[]>`select j.locations from jobs j join companies c on c.id = j.company_id where ${live} and j.states @> ${[state]}::text[] limit 5000`,
-    sql<{ s: string; n: number }[]>`select s, count(*)::int as n from jobs j join companies c on c.id = j.company_id, unnest(j.states) s where ${live} group by s`,
+    sql<{ locations: string[] }[]>`select j.locations from jobs j join companies c on c.id = j.company_id where ${live} and j.us_states @> ${[state]}::text[] limit 5000`,
+    sql<{ s: string; n: number }[]>`select s, count(*)::int as n from jobs j join companies c on c.id = j.company_id, unnest(j.us_states) s where ${live} group by s`,
   ]);
   return {
     state,

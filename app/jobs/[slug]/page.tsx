@@ -9,7 +9,7 @@ import { ReadMore } from "@/components/ReadMore";
 import { descriptionBlocks } from "@/lib/description";
 import { checkedAgo, payRange } from "@/lib/filters";
 import { jobIdFromSlug, jobPath } from "@/lib/job-url";
-import { breadcrumbJsonLd, jobPostingJsonLd } from "@/lib/server/job-posting";
+import { breadcrumbJsonLd, jobPostingJsonLd, logoUrlFor } from "@/lib/server/job-posting";
 import { getJobPage, relatedJobs } from "@/lib/server/jobs";
 import { landingTitle } from "@/lib/landing";
 import { jobLandings } from "@/lib/server/landing";
@@ -71,9 +71,9 @@ export default async function JobPage({ params }: Props) {
   // Lines we saved as list items come back as bullets; the rest are headings and paragraphs.
   const blocks = descriptionBlocks(page.description, [...page.responsibilities, ...page.requirements]);
   const base = siteUrl();
-  const ld = open ? jobPostingJsonLd(job, page, base + path) : null;
+  const ld = open ? jobPostingJsonLd(job, { ...page, logoUrl: logoUrlFor(base, page.domain) }, base + path) : null;
   const crumbs = breadcrumbJsonLd([
-    ["All jobs", `${base}/search`],
+    ["Software and tech jobs", `${base}/tech-jobs`],
     [job.company.name, `${base}/companies/${job.companyId}`],
     [job.title, base + path],
   ]);
@@ -140,7 +140,7 @@ export default async function JobPage({ params }: Props) {
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, "\\u003c") }} />
       <div className="crumbs">
-        <Link href="/search">All jobs</Link> <span aria-hidden="true">/</span> <Link href={`/search?company=${encodeURIComponent(job.companyId)}`}>{co.name}</Link>
+        <Link href="/tech-jobs">Software and tech jobs</Link> <span aria-hidden="true">/</span> <Link href={`/search?company=${encodeURIComponent(job.companyId)}`}>{co.name}</Link>
       </div>
 
       {!open && (

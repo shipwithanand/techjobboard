@@ -14,7 +14,7 @@ export function JobRow({ job, noCompany = false }: { job: Job; noCompany?: boole
   const where = job.setting === "Remote" ? "Remote" : `${job.location} · ${job.setting}`;
   return (
     <li className="row">
-      <Link href={jobPath(job)} className={`row-body lp-row ${noCompany ? "no-logo" : ""}`}>
+      <Link href={jobPath(job)} prefetch={false} className={`row-body lp-row ${noCompany ? "no-logo" : ""}`}>
         {!noCompany && <CompanyLogo company={job.company} />}
         <span className="row-main">
           <b className="row-title">

@@ -34,7 +34,7 @@ const FEATURES = [
 function JobTicker({ jobs }: { jobs: Job[] }) {
   if (!jobs.length) return null;
   const card = (j: Job, copy: boolean) => (
-    <Link key={`${copy ? "b" : "a"}${j.id}`} href={jobPath(j)} className="card mini" tabIndex={copy ? -1 : undefined}>
+    <Link key={`${copy ? "b" : "a"}${j.id}`} href={jobPath(j)} prefetch={false} className="card mini" tabIndex={copy ? -1 : undefined}>
       <CompanyLogo company={j.company} />
       <div className="t">{j.title}</div>
       <div className="c">{j.company.name} · {j.location}</div>

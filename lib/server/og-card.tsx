@@ -46,6 +46,10 @@ function titleSize(t: string) {
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
+// Share images for jobs, companies and landing pages are drawn on request (not stored as ISR), so
+// keep them in Vercel's CDN for a week and in browsers and link-preview bots for a day.
+const OG_CACHE = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800";
+
 export async function ogImage(card: OgCard): Promise<ImageResponse> {
   const title = clip(card.title, 110);
   const chips = (card.chips ?? []).filter(Boolean).slice(0, 3);
@@ -103,6 +107,6 @@ export async function ogImage(card: OgCard): Promise<ImageResponse> {
         </div>
       </div>
     ),
-    { ...OG_SIZE, fonts: await loadFonts() },
+    { ...OG_SIZE, fonts: await loadFonts(), headers: { "cache-control": OG_CACHE } },
   );
 }

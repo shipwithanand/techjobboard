@@ -16,16 +16,13 @@ import { jobLandings } from "@/lib/server/landing";
 import { companyGlance } from "@/lib/server/company-pages";
 import { siteUrl } from "@/lib/server/site";
 
-// Pages are built on first visit and refreshed at most every 30 minutes, so a job that
-// closes drops its Google markup within about 2.5 hours (2 h collector + 30 min).
-export const revalidate = 1800;
+// Rendered on every visit, not cached as ISR. There are 20,000+ job pages and each is visited
+// rarely (mostly by search engine crawlers), so ISR rebuilt and re-stored a page on nearly every
+// visit, which used up Vercel's free ISR write allowance. Rendering costs about the same CPU,
+// writes nothing, and a closed job shows as closed at once.
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
-
-// No pages at build time: each job page is built on its first visit, then cached (ISR).
-export async function generateStaticParams() {
-  return [];
-}
 
 const load = cache(async (slug: string) => {
   const id = jobIdFromSlug(slug);
@@ -120,7 +117,7 @@ export default async function JobPage({ params }: Props) {
           <h2 className="bh">Related searches</h2>
           <ul>
             {searches.map((x) => (
-              <li key={x.slug}><Link href={`/${x.slug}`}>{landingTitle(x)}</Link><span className="c">{n(x.jobs)}</span></li>
+              <li key={x.slug}><Link href={`/${x.slug}`} prefetch={false}>{landingTitle(x)}</Link><span className="c">{n(x.jobs)}</span></li>
             ))}
           </ul>
         </section>

@@ -101,7 +101,7 @@ export function NearYouRow() {
       {data.jobs.length > 0 && (
         <div className="near-grid">
           {data.jobs.map((j) => (
-            <Link key={j.id} href={jobPath(j)} className="card mini">
+            <Link key={j.id} href={jobPath(j)} prefetch={false} className="card mini">
               <CompanyLogo company={j.company} />
               <div className="t">{j.title}</div>
               <div className="c">{j.company.name} · {j.location}</div>

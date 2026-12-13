@@ -5,8 +5,10 @@ import { liveLandings } from "@/lib/server/landing";
 import { sitemapJobs } from "@/lib/server/jobs";
 import { siteUrl } from "@/lib/server/site";
 
-// Rebuilt at most hourly; the collector adds and closes jobs every 2 hours.
-export const revalidate = 3600;
+// Rebuilt at most daily: it lists 20,000+ URLs (several MB), so hourly rebuilds cost a lot of
+// ISR writes. New jobs still reach search engines within hours through IndexNow and the
+// Indexing API (scripts/ping-search.ts).
+export const revalidate = 86400;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();

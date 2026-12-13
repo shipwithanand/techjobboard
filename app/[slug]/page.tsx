@@ -13,14 +13,11 @@ import { siteUrl } from "@/lib/server/site";
 // Landing pages for common searches ("remote React jobs", "tech jobs in Austin, TX"); see lib/landing.ts.
 // Laid out like job sites' search pages: title and key numbers, one-step narrowing chips, then the
 // jobs as a scannable list, with companies and nearby searches in a side column.
-// Built on first visit, refreshed at most hourly (the collector runs every 2 hours).
-export const revalidate = 3600;
+// Rendered on every visit, like job pages: 1,200+ landing pages, each visited rarely, cost more
+// as ISR writes than as renders. Unknown slugs (bots probing /wp-login.php...) store nothing.
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
-
-export async function generateStaticParams() {
-  return [];
-}
 
 const load = cache(async (slug: string) => {
   const l = parseLanding(slug);
@@ -67,7 +64,7 @@ function SideList({ title, items, label }: Side) {
       <ul>
         {items.map((x) => (
           <li key={x.slug}>
-            <Link href={`/${x.slug}`}>{label ? label(x) : landingTitle(x)}</Link>
+            <Link href={`/${x.slug}`} prefetch={false}>{label ? label(x) : landingTitle(x)}</Link>
             <span className="c">{n(x.jobs)}</span>
           </li>
         ))}
@@ -159,7 +156,7 @@ export default async function LandingPage({ params }: Props) {
         </div>
         {narrow.length > 0 && (
           <div className="lp-chips">
-            {narrow.map((x) => <Link key={x.href} href={x.href} className="chip">{x.label}</Link>)}
+            {narrow.map((x) => <Link key={x.href} href={x.href} prefetch={false} className="chip">{x.label}</Link>)}
           </div>
         )}
       </header>
@@ -183,7 +180,7 @@ export default async function LandingPage({ params }: Props) {
               <h2 className="bh">Hiring the most</h2>
               <ul>
                 {d.top.map((c) => (
-                  <li key={c.slug}><Link href={`/companies/${c.slug}`}>{c.name}</Link><span className="c">{c.jobs}</span></li>
+                  <li key={c.slug}><Link href={`/companies/${c.slug}`} prefetch={false}>{c.name}</Link><span className="c">{c.jobs}</span></li>
                 ))}
               </ul>
             </section>

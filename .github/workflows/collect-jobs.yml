@@ -44,6 +44,15 @@ jobs:
           REFRESH_ALL: ${{ inputs.refresh && '1' || '0' }}
         run: npm run collect
 
+      # New and closed job pages -> Bing and others (IndexNow, no setup) and Google (Indexing API,
+      # only with the GOOGLE_INDEXING_KEY secret). A failure here doesn't fail the collection.
+      - name: Tell search engines
+        if: env.DATABASE_URL != ''
+        continue-on-error: true
+        env:
+          GOOGLE_INDEXING_KEY: ${{ secrets.GOOGLE_INDEXING_KEY }}
+        run: npm run ping-search
+
       - name: Collect (through the site, no DATABASE_URL secret)
         if: env.DATABASE_URL == ''
         run: |

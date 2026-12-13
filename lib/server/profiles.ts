@@ -106,7 +106,11 @@ export async function readResumeFor(userId: string, text: string): Promise<Resum
     return { ok: true, reading: await readResume(text) };
   } catch (e) {
     if (e instanceof AiLimitError) return { ok: false, status: 429, error: e.message };
-    console.error("resume read failed", e instanceof Error ? e.message : e);
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("resume read failed", msg);
+    if (msg.includes("ANTHROPIC_API_KEY")) {
+      return { ok: false, status: 503, error: "Resume reading isn't switched on for this site yet. Fill in the next step yourself for now." };
+    }
     return { ok: false, status: 502, error: "We couldn't read that resume just now. Try again, or fill in the next step yourself." };
   }
 }

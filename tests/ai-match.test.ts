@@ -49,7 +49,7 @@ test("skill names compare across spellings", () => {
 
 test("a job that fits on every count scores high", () => {
   const m = scoreJob(job, me);
-  assert.ok(m.score >= 95, `score ${m.score}`);
+  assert.ok(m.score >= 90, `score ${m.score}`);
   assert.deepEqual(m.matchedSkills, ["Go", "Postgres", "AWS"]);
   assert.deepEqual(m.missingSkills, []);
   assert.deepEqual(m.matchedNice, ["Kafka"]);
@@ -57,11 +57,19 @@ test("a job that fits on every count scores high", () => {
 
 test("missing skills, wrong role, onsite and low pay each cost points", () => {
   const full = scoreJob(job, me).score;
-  assert.ok(scoreJob({ ...job, mustHave: ["Rust", "C++", "AWS"] }, me).score < full - 20);
+  assert.ok(scoreJob({ ...job, mustHave: ["Rust", "C++", "AWS"] }, me).score < full - 10);
   assert.ok(scoreJob({ ...job, family: "Frontend" }, me).score <= full - 20);
   assert.equal(scoreJob({ ...job, family: "Infra / SRE" }, me).score, full - 10); // close role: half the role points
   assert.ok(scoreJob({ ...job, setting: "Onsite", location: "NYC" }, me).score <= full - 10);
   assert.ok(scoreJob({ ...job, pay: [100, 130] }, me).score <= full - 10);
+});
+
+test("skills: short lists and side skills count for less", () => {
+  const pts = (mustHave: string[]) => scoreJob({ ...job, mustHave }, me).parts.find((p) => p.key === "skills")!.points;
+  assert.ok(pts(["Go", "Postgres"]) < pts(["Go", "Postgres", "AWS", "Kubernetes", "Kafka"]));
+  assert.ok(pts(["Kafka", "Kubernetes"]) <= pts(["Go", "Postgres"]));
+  const side = { ...me, skills: [...me.skills, "a", "b", "c", "d", "e", "f", "g", "h", "Git", "SQL"] };
+  assert.ok(scoreJob({ ...job, mustHave: ["Git", "SQL"] }, side).score < scoreJob({ ...job, mustHave: ["Go", "Postgres"] }, side).score);
 });
 
 test("experience: short by a lot scores low, no roles means any role", () => {

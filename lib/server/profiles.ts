@@ -117,8 +117,18 @@ export async function readResumeFor(userId: string, text: string): Promise<Resum
 
 /* ---------- top matches ---------- */
 
+/** The same posting listed on two boards (same title, place and pay) shows once. */
+function sameJobKey(title: string, j: MatchJob): string {
+  return [title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), j.location.toLowerCase(), j.pay?.[0] ?? "", j.pay?.[1] ?? ""].join("|");
+}
+function firstOfEach<T>(key: (x: T) => string) {
+  const seen = new Set<string>();
+  return (x: T) => (seen.has(key(x)) ? false : (seen.add(key(x)), true));
+}
+
 interface ScoreRow {
   id: string;
+  title: string;
   family: string;
   level: Level;
   yoe: string;
@@ -192,7 +202,7 @@ export async function topMatches(
     conds.push(sql`j.posted_at > ${opts.firstSeen.before}::timestamptz - interval '14 days'`);
   }
   const and = (xs: typeof conds) => xs.reduce((a, b) => sql`${a} and ${b}`);
-  const cols = sql`j.id, j.family, j.level, j.yoe, j.setting, j.location, j.us_states, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
+  const cols = sql`j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.us_states, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
       j.visa_sponsorship, j.employment_type, j.clearance_required, j.posted_at,
       a.skills_must as ai_must, a.skills_nice as ai_nice, a.years_min as ai_years`;
 
@@ -223,7 +233,7 @@ export async function topMatches(
   }
 
   const scored = rows
-    .map((r) => ({ id: Number(r.id), job: toMatchJob(r), posted: r.posted_at.getTime(), sim: r.sim == null ? null : simStrength(Number(r.sim)) }))
+    .map((r) => ({ id: Number(r.id), title: r.title, job: toMatchJob(r), posted: r.posted_at.getTime(), sim: r.sim == null ? null : simStrength(Number(r.sim)) }))
     .filter((x) => !dealBreaker(x.job, p))
     .map((x) => {
       const score = scoreJob(x.job, p).score;
@@ -232,6 +242,7 @@ export async function topMatches(
     })
     .filter((x) => x.score >= (opts.minScore ?? 0))
     .sort((a, b) => b.rank - a.rank || b.posted - a.posted)
+    .filter(firstOfEach((x) => sameJobKey(x.title, x.job)))
     .slice(0, opts.limit ?? 50);
 
   const byId = new Map((await getJobsByIds(scored.map((x) => x.id))).map((j) => [j.id, j]));

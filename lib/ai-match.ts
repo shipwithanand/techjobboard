@@ -86,14 +86,25 @@ export function avoidedSkills(job: Pick<MatchJob, "mustHave">, p: Pick<Profile, 
 
 const status = (points: number, max: number): FitStatus => (points >= max * 0.8 ? "good" : points >= max * 0.4 ? "partial" : "miss");
 
+/** How many "unknown" skills a short skill list is padded with, at half credit. */
+const SKILL_PRIOR = 2;
+
 export function scoreJob(job: MatchJob, p: Profile): MatchResult {
   const have = new Set(p.skills.map(skillKey));
   const matchedSkills = job.mustHave.filter((s) => have.has(skillKey(s)));
   const missingSkills = job.mustHave.filter((s) => !have.has(skillKey(s)));
   const matchedNice = job.niceToHave.filter((s) => have.has(skillKey(s)));
 
-  // Skills: a job that lists none can't be judged on skills, so it gets most (not all) of the points.
-  const skillPts = job.mustHave.length ? (WEIGHTS.skills * matchedSkills.length) / job.mustHave.length : WEIGHTS.skills * 0.6;
+  // Skills, in two parts:
+  // - coverage (80%): share of the job's must-haves you have, pulled toward half when the job lists only a few,
+  //   so "2 of 2" counts for less than "6 of 6".
+  // - core (20%): whether the job uses your main skills (resume order = most used first), not just side ones like Git.
+  const n = job.mustHave.length;
+  const coverage = n ? (matchedSkills.length + SKILL_PRIOR * 0.5) / (n + SKILL_PRIOR) : 0.5;
+  const top = p.skills.slice(0, 12).map(skillKey);
+  const coreRank = Math.min(...matchedSkills.map((s) => top.indexOf(skillKey(s))).filter((i) => i >= 0), 99);
+  const core = !n ? 0.5 : coreRank < 6 ? 1 : coreRank < 12 ? 0.6 : 0;
+  const skillPts = WEIGHTS.skills * (0.8 * coverage + 0.2 * core);
   const nicePts = job.niceToHave.length ? (WEIGHTS.nice * matchedNice.length) / job.niceToHave.length : WEIGHTS.nice * 0.6;
 
   // Role.

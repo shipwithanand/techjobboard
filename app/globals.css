@@ -605,12 +605,12 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 
 /* Landing pages (app/[slug]): title + numbers, narrowing chips, job list with a side column */
 .lp-head { margin-bottom: 1.25rem; }
-.lp-head h1.dt { font-size: 2rem; margin: 0.25rem 0 0.5rem; }
+.lp-head h1.dt { font-size: 2rem; margin: 0.25rem 0 0.5rem; max-width: none; }
 .lp-stats { display: flex; flex-wrap: wrap; gap: 0.375rem 1.25rem; margin: 0; font-size: 1rem; color: var(--mute); }
 .lp-stats b { color: var(--ink); font-weight: 900; }
 .lp-stats .pay { margin: 0; }
 .lp-sub { margin: 0.375rem 0 0; font-size: 0.875rem; }
-.lp-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem 2rem; }
+.lp-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
 .lp-intro { min-width: 0; flex: 1 1 auto; }
 .lp-head > .lp-chips { margin-top: 1rem; }
 .lp-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }

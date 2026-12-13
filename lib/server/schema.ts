@@ -134,6 +134,9 @@ alter table companies add constraint companies_ats_check check (ats in ('greenho
 create index if not exists jobs_closed on jobs (closed_at) where closed_at is not null;
 -- Repost count for the trust line: other rows (closed or duplicate) with the same title + location.
 create index if not exists jobs_company_dedupe on jobs (company_id, dedupe_key);
+-- US states a job is in (two-letter codes, read from its locations) for "Near me".
+alter table jobs add column if not exists states text[] not null default '{}';
+create index if not exists jobs_live_states on jobs using gin (states) where closed_at is null and duplicate_of is null;
 
 -- Every job board we have heard of, from open data and (later) suggestions. The verifier
 -- checks each one and promotes boards with enough open tech jobs into companies.

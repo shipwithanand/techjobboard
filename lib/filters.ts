@@ -1,4 +1,5 @@
 import { STACK } from "./constants";
+import { isStateCode, stateName } from "./us-states";
 import type { EmploymentType, Filters, Job, Level, WorkSetting, YoeBucket } from "./types";
 
 export const emptyFilters = (): Filters => ({
@@ -18,6 +19,7 @@ export const emptyFilters = (): Filters => ({
   yoe: [],
   yoeStated: false,
   companies: [],
+  state: "",
   minMatch: 0,
 });
 
@@ -227,7 +229,7 @@ export function parseQuery(q: string): ParsedQuery {
 
 export function describeFilters(f: Filters): string {
   return (
-    [...(f.companies ?? []).map(slugLabel), f.q ? (/["“”]/.test(f.q) ? f.q : `"${f.q}"`) : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
+    [...(f.companies ?? []).map(slugLabel), f.q ? (/["“”]/.test(f.q) ? f.q : `"${f.q}"`) : "", f.level, ...f.families, ...f.include, ...f.exclude.map((x) => "no " + x), isStateCode(f.state) ? (f.setting === "Remote" ? `In ${stateName(f.state)} or remote` : `In ${stateName(f.state)}`) : "", isStateCode(f.state) && f.setting === "Remote" ? "" : f.setting, ...f.stages, f.minPay ? `$${f.minPay}k+` : "", postedLabel(f.postedWithinHours),
       f.visa === "yes" ? "Sponsors visas" : f.visa === "open" ? "Visa not ruled out" : "", ...f.types.map(typeLabel), f.noClearance ? "No clearance" : "",
       (f.yoe ?? []).length ? (f.yoe ?? []).map(yoeTag).join(" or ") + (f.yoeStated ? " (stated)" : "") : "", f.minMatch ? `${f.minMatch}%+ match` : ""]
       .filter(Boolean)

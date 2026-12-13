@@ -79,6 +79,8 @@ export interface Filters {
   yoeStated: boolean;
   /** Only jobs at these companies (our slugs, e.g. "stripe"). Empty = any company. */
   companies: string[];
+  /** "Near me": only jobs in this US state (two-letter code). With setting Remote, remote jobs too. "" = anywhere. */
+  state: string;
   /** Only show jobs at or above this match %, when a resume is loaded. 0 = off. */
   minMatch: number;
 }

@@ -81,14 +81,13 @@ export function SearchView() {
     }, 2000);
     return () => clearTimeout(t);
   }, [hydrated, search.loading, search.error, search.source, search.total, F, query]);
-  const near = useNearChip();
   const results = useMemo(() => {
-    let r = near.filter(search.jobs);
+    let r = search.jobs;
     if (profile && F.minMatch) r = r.filter((j) => (matchFor(j)?.score ?? 0) >= F.minMatch);
     if (sort === "match" && profile) r = [...r].sort((a, b) => (matchFor(b)?.score ?? 0) - (matchFor(a)?.score ?? 0) || a.postedHoursAgo - b.postedHoursAgo);
     return r;
-  }, [search.jobs, profile, F.minMatch, sort, matchFor, near]);
-  const total = near.on ? near.count : profile && F.minMatch ? results.length : search.total;
+  }, [search.jobs, profile, F.minMatch, sort, matchFor]);
+  const total = profile && F.minMatch ? results.length : search.total;
   const companyCount = search.companies;
   // Highest matches among loaded jobs, shown above the list.
   const topMatches = useMemo(() => {
@@ -105,6 +104,7 @@ export function SearchView() {
   };
 
   const update = (patch: Partial<Filters>) => setFilters({ ...F, ...patch });
+  const near = useNearChip(F, update);
   const clear = () => {
     setFilters(emptyFilters());
     setQuery("");

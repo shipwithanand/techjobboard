@@ -275,6 +275,7 @@ export async function collectCompany(
         setting: j.setting,
         location: j.location,
         locations: j.locations,
+        states: j.states,
         department: j.department,
         pay_min: j.payMin,
         pay_max: j.payMax,
@@ -302,7 +303,7 @@ export async function collectCompany(
           insert into jobs ${tx(batch)}
           on conflict (company_id, ats_job_id) do update set
             title = excluded.title, family = excluded.family, level = excluded.level, yoe = excluded.yoe,
-            setting = excluded.setting, location = excluded.location, locations = excluded.locations,
+            setting = excluded.setting, location = excluded.location, locations = excluded.locations, states = excluded.states,
             department = excluded.department, pay_min = excluded.pay_min, pay_max = excluded.pay_max,
             skills_must = excluded.skills_must, skills_nice = excluded.skills_nice, skills = excluded.skills,
             on_call = excluded.on_call, responsibilities = excluded.responsibilities, requirements = excluded.requirements,

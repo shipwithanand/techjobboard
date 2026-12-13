@@ -6,6 +6,8 @@ import { SAMPLE } from "../sample-data";
 import type { Ats, Company, EmploymentType, Filters, Job, Level, Stage, WorkSetting } from "../types";
 import { SEED_COMPANIES, seedDomain } from "./companies";
 import { hasDb, readyDb } from "./db";
+import { isStateCode } from "../us-states";
+import { statesFor } from "./us-states";
 
 export type SortKey = "new" | "pay";
 
@@ -167,7 +169,13 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (Array.isArray(f.companies) && f.companies.length) conds.push(sql`c.slug = any(${f.companies.map(String)}::text[])`);
   if (f.families.length) conds.push(sql`j.family = any(${f.families}::text[])`);
   if (f.level) conds.push(sql`j.level = ${f.level}`);
-  if (f.setting) conds.push(sql`j.setting = ${f.setting}`);
+  // Near me: jobs in the state. With Remote picked too, remote jobs count as well ("jobs I can do from here").
+  const state = isStateCode(f.state) ? f.state : "";
+  if (state && f.setting === "Remote") conds.push(sql`(j.states @> ${[state]}::text[] or j.setting = 'Remote')`);
+  else {
+    if (state) conds.push(sql`j.states @> ${[state]}::text[]`);
+    if (f.setting) conds.push(sql`j.setting = ${f.setting}`);
+  }
   if (f.stages.length) conds.push(sql`c.stage = any(${f.stages}::text[])`);
   if (f.include.length) conds.push(sql`j.skills @> ${f.include}::text[]`);
   if (f.exclude.length) conds.push(sql`not (j.skills && ${f.exclude}::text[])`);
@@ -222,7 +230,11 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
 }
 
 function searchSample(f: Filters, p: SearchParams): SearchResult {
-  const all = SAMPLE.filter((j) => matches(j, f, p.hidden));
+  const state = isStateCode(f.state) ? f.state : "";
+  const orRemote = !!state && f.setting === "Remote";
+  const all = SAMPLE.filter(
+    (j) => matches(j, orRemote ? { ...f, setting: "" } : f, p.hidden) && (!state || statesFor([j.location]).includes(state) || (orRemote && j.setting === "Remote")),
+  );
   const now = Date.now();
   const sorted =
     p.sort === "pay"

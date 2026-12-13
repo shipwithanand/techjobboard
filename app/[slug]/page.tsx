@@ -163,6 +163,8 @@ export default async function LandingPage({ params }: Props) {
       </div>
 
       <header className="lp-head">
+        <div className="lp-top">
+        <div className="lp-intro">
         <h1 className="dt">{title}</h1>
         {d.total ? (
           <p className="lp-stats">
@@ -175,17 +177,17 @@ export default async function LandingPage({ params }: Props) {
           <p className="c">No open jobs here right now. New ones come in every few hours.</p>
         )}
         <p className="c lp-sub">Straight from companies&apos; own hiring sites, checked every 2 hours. No reposts, no recruiters.</p>
-        <div className="lp-bar">
-          {narrow.length > 0 && (
-            <div className="lp-chips">
-              {narrow.map((x) => <Link key={x.href} href={x.href} className="chip">{x.label}</Link>)}
-            </div>
-          )}
+        </div>
           <div className="lp-acts">
             <Link href={landingSearchHref(l)} className="btn">Filter these jobs</Link>
             <LandingAlertButton name={title} filters={landingFilters(l)} next={landingPath(l)} />
           </div>
         </div>
+        {narrow.length > 0 && (
+          <div className="lp-chips">
+            {narrow.map((x) => <Link key={x.href} href={x.href} className="chip">{x.label}</Link>)}
+          </div>
+        )}
       </header>
 
       <div className="lp-grid">

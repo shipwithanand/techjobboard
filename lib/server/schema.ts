@@ -180,4 +180,14 @@ create table if not exists company_daily (
   open_jobs   int not null,
   primary key (company_id, day)
 );
+
+-- Which job pages we've told search engines about (scripts/ping-search.ts, after each collector
+-- run): IndexNow (Bing and others) and Google's Indexing API, once when open and once when closed.
+create table if not exists search_pings (
+  job_id              bigint primary key references jobs(id) on delete cascade,
+  indexnow_open_at    timestamptz,
+  indexnow_closed_at  timestamptz,
+  google_open_at      timestamptz,
+  google_closed_at    timestamptz
+);
 `;

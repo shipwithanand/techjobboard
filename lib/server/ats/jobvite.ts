@@ -48,8 +48,8 @@ const text = (s: string) => decodeEntities(s.replace(/<[^>]+>/g, " ")).replace(/
 export function parseJobviteList(board: string, html: string): JvListItem[] {
   const out: JvListItem[] = [];
   const seen = new Set<string>();
-  // Department headings (older table layout) apply to the jobs that follow them.
-  const heads = [...html.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/gi)].map((m) => ({ at: m.index ?? 0, name: text(m[1]) }));
+  // Department headings (older table layout: <h3 class="h2">) apply to the jobs that follow them.
+  const heads = [...html.matchAll(/<h3 class="h2"[^>]*>([\s\S]*?)<\/h3>/gi)].map((m) => ({ at: m.index ?? 0, name: text(m[1]) }));
   const re = new RegExp(`href="/${board}/job/([A-Za-z0-9]+)"[^>]*>([\\s\\S]*?)</a>([\\s\\S]*?)(?=href="/${board}/job/|</ul>|</table>|$)`, "gi");
   for (const m of html.matchAll(re)) {
     const id = m[1];
@@ -188,7 +188,7 @@ export function jobviteNameFromHtml(html: string): string | null {
   const h = /class="jv-logo"[^>]*>([\s\S]*?)<\/h1>/i.exec(html);
   const raw = h ? text(h[1]) : text(/<title>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "");
   const name = raw.replace(/\s*[-|–:]?\s*(careers?|jobs?|job openings|open positions)\s*$/i, "").replace(/^(careers?|jobs?)\s+(at|with)\s+/i, "").trim();
-  return name && !/^(jobvite|careers?|jobs?)$/i.test(name) ? name : null;
+  return name && name.length <= 60 && name.split(" ").length <= 6 && !/^(jobvite|careers?|jobs?|home)\b/i.test(name) ? name : null;
 }
 
 export async function jobviteName(board: string): Promise<string | null> {

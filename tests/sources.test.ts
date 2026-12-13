@@ -241,3 +241,9 @@ test("Jobvite locations and jobs", () => {
   assert.equal(p.postedAt?.toISOString().slice(0, 10), "2026-10-14");
   assert.equal(jobviteNameFromHtml(`<h1 class="jv-logo"><a href="/egnyte/jobs">Egnyte Careers   </a></h1>`), "Egnyte");
 });
+
+test("Jobvite: search-page headings are not departments; junk headers are not names", () => {
+  const html = `<h3>Search</h3><ul><li><a class="jv-job-list-name" href="/src-inc/job/oO3jwfwq">Software Engineer</a><p class="jv-job-list-location">Syracuse, New York</p></li></ul>`;
+  assert.equal(parseJobviteList("src-inc", html)[0].department, null);
+  assert.equal(jobviteNameFromHtml(`<h1 class="jv-logo">Home Open positions Teams Values Slide 1 Slide 2 Join our team!</h1>`), null);
+});

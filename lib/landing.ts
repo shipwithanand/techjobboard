@@ -104,7 +104,7 @@ export const CITIES: City[] = [
   c("cambridge-ma", "Cambridge, MA", "Cambridge", "\\mcambridge,?\\s*(ma|massachusetts)\\M"),
 ];
 
-const ALL: Subject = { kind: "all", slug: "tech", label: "Tech" };
+const ALL: Subject = { kind: "all", slug: "tech", label: "Software and tech" };
 export const SUBJECTS: Subject[] = [
   ALL,
   ...FAMILY_PAGES.map((f) => ({ kind: "family" as const, ...f })),

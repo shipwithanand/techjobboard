@@ -20,13 +20,13 @@ test("landing addresses that don't name a page", () => {
 
 test("landing titles", () => {
   const t = (s: string) => landingTitle(parseLanding(s)!);
-  assert.equal(t("tech-jobs"), "Tech jobs");
-  assert.equal(t("remote-tech-jobs"), "Remote tech jobs");
+  assert.equal(t("tech-jobs"), "Software and tech jobs");
+  assert.equal(t("remote-tech-jobs"), "Remote software and tech jobs");
   assert.equal(t("remote-react-jobs"), "Remote React jobs");
   assert.equal(t("remote-backend-engineer-jobs"), "Remote backend engineer jobs");
   assert.equal(t("backend-engineer-jobs-in-austin-tx"), "Backend engineer jobs in Austin, TX");
   assert.equal(t("golang-jobs-in-new-york-ny"), "Go jobs in New York, NY");
-  assert.equal(t("tech-jobs-in-seattle-wa"), "Tech jobs in Seattle, WA");
+  assert.equal(t("tech-jobs-in-seattle-wa"), "Software and tech jobs in Seattle, WA");
   assert.equal(t("remote-devops-sre-jobs"), "Remote DevOps, SRE and infrastructure jobs");
   assert.equal(t("remote-qa-engineer-jobs"), "Remote QA and test engineer jobs");
   assert.equal(t("remote-machine-learning-engineer-jobs"), "Remote machine learning and AI engineer jobs");

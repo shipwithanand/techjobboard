@@ -48,7 +48,7 @@ const COLUMNS: { title: string; links: { href: string; label: string; external?:
     links: [
       { href: "/search", label: "Search all jobs" },
       { href: searchHref({ ...emptyFilters(), postedWithinHours: 24 }), label: "Posted today" },
-      { href: "/remote-tech-jobs", label: "Remote tech jobs" },
+      { href: "/remote-tech-jobs", label: "Remote software and tech jobs" },
       { href: "/tech-jobs", label: "Browse by role, skill and city" },
       { href: "/companies", label: "Companies hiring" },
     ],
@@ -93,7 +93,7 @@ export function SiteFooter() {
         </div>
 
         <div className="foot-browse">
-          <h2>Browse tech jobs by role, skill and location</h2>
+          <h2>Browse software and tech jobs by role, skill and location</h2>
           {ROWS.map((r) => (
             <div key={r.title} className="foot-row">
               <h3>{r.title}</h3>

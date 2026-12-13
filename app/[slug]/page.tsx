@@ -112,7 +112,7 @@ export default async function LandingPage({ params }: Props) {
   const same = (a: Landing, b: Landing) => a.subject.slug === b.subject.slug;
   const isAll = l.subject.kind === "all";
 
-  const crumbs: [string, string][] = [["Tech jobs", `${base}/tech-jobs`]];
+  const crumbs: [string, string][] = [["Software and tech jobs", `${base}/tech-jobs`]];
   if (l.slug !== "tech-jobs") crumbs.push([title, base + landingPath(l)]);
   const ld = breadcrumbJsonLd(crumbs);
 
@@ -132,7 +132,7 @@ export default async function LandingPage({ params }: Props) {
   // Side column: nearby searches, so people (and Google) can move sideways.
   const side: Side[] = [];
   if (l.city) {
-    side.push({ title: `More in ${l.city.label}`, items: pick(others, (x) => x.city?.slug === l.city!.slug && x.subject.kind !== "family" && !same(x, l), 12), label: (x) => x.subject.kind === "all" ? "All tech jobs" : x.subject.label });
+    side.push({ title: `More in ${l.city.label}`, items: pick(others, (x) => x.city?.slug === l.city!.slug && x.subject.kind !== "family" && !same(x, l), 12), label: (x) => x.subject.kind === "all" ? "All software and tech jobs" : x.subject.label });
     side.push({ title: "Other cities", items: pick(others, (x) => same(x, l) && !!x.city, 10), label: (x) => x.city!.label });
     side.push({ title: "Anywhere in the US", items: pick(others, (x) => same(x, l) && !x.city, 2) });
   } else if (isAll && !l.remote) {
@@ -156,7 +156,7 @@ export default async function LandingPage({ params }: Props) {
           <span>Browse</span>
         ) : (
           <>
-            <Link href="/tech-jobs">Tech jobs</Link> <span aria-hidden="true">/</span> <span>{title}</span>
+            <Link href="/tech-jobs">Software and tech jobs</Link> <span aria-hidden="true">/</span> <span>{title}</span>
           </>
         )}
       </div>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { jobIdFromSlug, jobSlug } from "../lib/job-url";
-import { breadcrumbJsonLd, jobPostingJsonLd, parsePlace } from "../lib/server/job-posting";
+import { breadcrumbJsonLd, jobPostingJsonLd, logoUrlFor, minYears, parsePlace } from "../lib/server/job-posting";
 import { SAMPLE } from "../lib/sample-data";
 
 test("job slugs", () => {
@@ -56,4 +56,21 @@ test("breadcrumb markup", () => {
   const ld = breadcrumbJsonLd([["Companies", "https://x.dev/companies"], ["Stripe", "https://x.dev/companies/stripe"]]);
   assert.equal(ld["@type"], "BreadcrumbList");
   assert.deepEqual((ld.itemListElement as unknown[])[1], { "@type": "ListItem", position: 2, name: "Stripe", item: "https://x.dev/companies/stripe" });
+});
+
+test("JobPosting logo and years of experience", () => {
+  assert.equal(logoUrlFor("https://x.dev", "stripe.com"), "https://x.dev/api/logo?d=stripe.com");
+  assert.equal(logoUrlFor("https://x.dev", null), null);
+  assert.equal(minYears("3–5 yrs"), 3);
+  assert.equal(minYears("5+ yrs"), 5);
+  assert.equal(minYears(""), null);
+  assert.equal(minYears("0–2 yrs"), null);
+  const job = { ...SAMPLE[0], yoe: "5+ yrs" };
+  const extras = { description: "x", responsibilities: [], requirements: [], locations: [], postedAt: new Date(), domain: "stripe.com" };
+  const ld = jobPostingJsonLd(job, { ...extras, logoUrl: "https://x.dev/api/logo?d=stripe.com" }, "u");
+  assert.equal((ld.hiringOrganization as { logo: string }).logo, "https://x.dev/api/logo?d=stripe.com");
+  assert.deepEqual(ld.experienceRequirements, { "@type": "OccupationalExperienceRequirements", monthsOfExperience: 60 });
+  const none = jobPostingJsonLd({ ...job, yoe: "" }, extras, "u");
+  assert.equal(none.experienceRequirements, undefined);
+  assert.equal((none.hiringOrganization as { logo?: string }).logo, undefined);
 });

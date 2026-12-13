@@ -8,7 +8,7 @@ import { LandingAlertButton } from "@/components/LandingAlertButton";
 import { plural } from "@/lib/company-stats";
 import { emptyFilters, payRange } from "@/lib/filters";
 import { getCompanyPage } from "@/lib/server/company-pages";
-import { breadcrumbJsonLd } from "@/lib/server/job-posting";
+import { breadcrumbJsonLd, logoUrlFor } from "@/lib/server/job-posting";
 import { siteUrl } from "@/lib/server/site";
 
 // Built on first visit, refreshed at most every 30 minutes (like job pages).
@@ -59,6 +59,7 @@ export default async function CompanyPage({ params }: Props) {
     "@type": "Organization",
     name: co.name,
     ...(site ? { url: site } : {}),
+    ...(co.domain ? { logo: logoUrlFor(siteUrl(), co.domain) } : {}),
   };
   const crumbs = breadcrumbJsonLd([
     ["Companies", `${siteUrl()}/companies`],

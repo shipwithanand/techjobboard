@@ -18,11 +18,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
-    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
-  ],
-  colorScheme: "light dark",
+  themeColor: THEME_COLOR.light, // light by default; ThemeToggle switches it for Dark
+  colorScheme: "light", // dark only when picked in the theme menu (THEME_SCRIPT sets it)
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

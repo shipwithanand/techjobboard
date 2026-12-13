@@ -16,14 +16,18 @@ const OPTIONS: { value: ThemeChoice; icon: React.ReactNode; label: string }[] = 
   { value: "system", icon: AUTO, label: "Match system" },
 ];
 
-/** Header button with a small menu: Light, Dark or Match system (the default). */
+/** Header button with a small menu: Light (the default), Dark or Match system. */
 export function ThemeToggle() {
   // null until mounted: the server can't know the choice, so the button shows a neutral icon first.
   const [choice, setChoice] = useState<ThemeChoice | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setChoice(readThemeChoice()), []);
+  useEffect(() => {
+    const c = readThemeChoice();
+    setChoice(c);
+    applyTheme(resolveTheme(c)); // also sets the browser bar colour for a saved Dark choice
+  }, []);
 
   // Follow the system setting live while "Match system" is on.
   useEffect(() => {
@@ -75,10 +79,10 @@ export function ThemeToggle() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Theme: ${current?.label ?? "Match system"}`}
+        aria-label={`Theme: ${current?.label ?? "Light"}`}
         title="Light or dark"
       >
-        {current?.icon ?? AUTO}
+        {current?.icon ?? SUN}
       </button>
       {open && (
         <div className="acct-menu theme-menu" role="menu">

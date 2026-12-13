@@ -35,10 +35,14 @@ function JobTicker({ jobs }: { jobs: Job[] }) {
   const card = (j: Job, copy: boolean) => (
     <Link key={`${copy ? "b" : "a"}${j.id}`} href={jobPath(j)} className="card mini" tabIndex={copy ? -1 : undefined}>
       <CompanyLogo company={j.company} />
-      <div className="t">{j.title}</div>
-      <div className="c">{j.company.name} · {j.location}</div>
-      <div className={`pay ${j.pay ? "" : "none"}`}>{payRange(j.pay)}</div>
-      <div className="f"><span className="dot" />Posted {ago(j.postedHoursAgo)}</div>
+      <div className="tx">
+        <div className="t">{j.title}</div>
+        <div className="c">{j.company.name} · {j.location}</div>
+        <div className="f">
+          {j.pay && <span className="pay">{payRange(j.pay)}</span>}
+          <span className="dot" />{ago(j.postedHoursAgo)}
+        </div>
+      </div>
     </Link>
   );
   return (

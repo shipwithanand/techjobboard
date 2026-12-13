@@ -3,12 +3,17 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { JobDetail } from "@/components/JobDetail";
+import { CompanyLogo } from "@/components/CompanyLogo";
+import { JobRow } from "@/components/JobRows";
+import { ReadMore } from "@/components/ReadMore";
+import { descriptionBlocks } from "@/lib/description";
 import { checkedAgo, payRange } from "@/lib/filters";
 import { jobIdFromSlug, jobPath } from "@/lib/job-url";
-import { breadcrumbJsonLd, jobPostingJsonLd } from "@/lib/server/job-posting";
+import { breadcrumbJsonLd, jobPostingJsonLd, logoUrlFor } from "@/lib/server/job-posting";
 import { getJobPage, relatedJobs } from "@/lib/server/jobs";
 import { landingTitle } from "@/lib/landing";
 import { jobLandings } from "@/lib/server/landing";
+import { companyGlance } from "@/lib/server/company-pages";
 import { siteUrl } from "@/lib/server/site";
 
 // Pages are built on first visit and refreshed at most every 30 minutes, so a job that
@@ -58,70 +63,96 @@ export default async function JobPage({ params }: Props) {
   // Old or hand-typed words after the id: send people (and Google) to the current address.
   if (`/jobs/${slug}` !== path) permanentRedirect(path);
 
-  const [related, searches] = await Promise.all([relatedJobs(job), jobLandings(job, page.locations).catch(() => [])]);
-  const paras = page.description.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const [related, searches, glance] = await Promise.all([
+    relatedJobs(job),
+    jobLandings(job, page.locations).catch(() => []),
+    companyGlance(job.companyId).catch(() => null),
+  ]);
+  // Lines we saved as list items come back as bullets; the rest are headings and paragraphs.
+  const blocks = descriptionBlocks(page.description, [...page.responsibilities, ...page.requirements]);
   const base = siteUrl();
-  const ld = open ? jobPostingJsonLd(job, page, base + path) : null;
+  const ld = open ? jobPostingJsonLd(job, { ...page, logoUrl: logoUrlFor(base, page.domain) }, base + path) : null;
   const crumbs = breadcrumbJsonLd([
-    ["All jobs", `${base}/search`],
+    ["Software and tech jobs", `${base}/tech-jobs`],
     [job.company.name, `${base}/companies/${job.companyId}`],
     [job.title, base + path],
   ]);
+  const co = job.company;
+  const n = (x: number) => x.toLocaleString("en-US");
+  const about = [co.industry, co.size && `${co.size} people`].filter(Boolean).join(" · ");
+
+  const description = blocks.length > 0 && (
+    <section>
+      <h2>Full job description <span className="c">from {co.name}&apos;s posting</span></h2>
+      <ReadMore>
+        {blocks.map((b, i) =>
+          b.kind === "h" ? <h3 key={i}>{b.text}</h3> : b.kind === "ul" ? <ul key={i}>{b.items.map((x, k) => <li key={k}>{x}</li>)}</ul> : <p key={i}>{b.text}</p>,
+        )}
+      </ReadMore>
+    </section>
+  );
+
+  const aside = (
+    <>
+      {glance && (
+        <section className="box jd-co-card">
+          <div className="jd-co-top">
+            <CompanyLogo company={co} />
+            <div>
+              <b>{co.name}</b>
+              {about && <span className="c">{about}</span>}
+            </div>
+          </div>
+          <ul className="jd-kv">
+            <li><span>Open tech jobs</span><b>{n(glance.open)}</b></li>
+            <li><span>New in 30 days</span><b>{n(glance.new30)}</b></li>
+            <li><span>Remote jobs</span><b>{glance.remote ? n(glance.remote) : "None"}</b></li>
+            <li><span>Visa sponsorship</span><b>{glance.visaYes ? `${n(glance.visaYes)} ${glance.visaYes === 1 ? "job says" : "jobs say"} yes` : "Not mentioned"}</b></li>
+          </ul>
+          <div className="jd-co-links">
+            <Link href={`/search?company=${encodeURIComponent(job.companyId)}`}>See all {n(glance.open)} {co.name} jobs →</Link>
+            <Link href={`/companies/${job.companyId}`}>Pay, places and visas →</Link>
+          </div>
+        </section>
+      )}
+      {searches.length > 0 && (
+        <section className="box lp-side">
+          <h2 className="bh">Related searches</h2>
+          <ul>
+            {searches.map((x) => (
+              <li key={x.slug}><Link href={`/${x.slug}`}>{landingTitle(x)}</Link><span className="c">{n(x.jobs)}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+
+  const below = related.length > 0 && (
+    <section className="jd-related">
+      <h2 className="lp-h">{open ? "More jobs like this" : "Similar open jobs"}</h2>
+      <ul className="rows lp-rows">{related.map((r) => <JobRow key={r.id} job={r} />)}</ul>
+    </section>
+  );
 
   return (
     <section className="view job-page">
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, "\\u003c") }} />
       <div className="crumbs">
-        <Link href="/search">All jobs</Link> <span aria-hidden="true">/</span> <Link href={`/search?company=${encodeURIComponent(job.companyId)}`}>{job.company.name}</Link>
+        <Link href="/tech-jobs">Software and tech jobs</Link> <span aria-hidden="true">/</span> <Link href={`/search?company=${encodeURIComponent(job.companyId)}`}>{co.name}</Link>
       </div>
 
       {!open && (
         <div className="box closed-note" role="status">
           <h3>This job has closed</h3>
           <p className="c">
-            It was taken down from {job.company.name}&apos;s hiring site {checkedAgo(job.checkedMinutesAgo)}. {related.length > 0 ? "Here are similar jobs that are still open." : ""}
+            It was taken down from {co.name}&apos;s hiring site {checkedAgo(job.checkedMinutesAgo)}. {related.length > 0 ? "Similar jobs that are still open are below." : ""}
           </p>
         </div>
       )}
 
-      <div className="job-main">
-        <JobDetail job={job} />
-      </div>
-
-      {paras.length > 0 && (
-        <details className="box full-desc">
-          <summary>Full job description</summary>
-          {paras.map((p, i) => <p key={i}>{p}</p>)}
-        </details>
-      )}
-
-      {related.length > 0 && (
-        <section className="related">
-          <h2>{open ? "More jobs like this" : "Similar open jobs"}</h2>
-          <ul>
-            {related.map((r) => (
-              <li key={r.id}>
-                <Link href={jobPath(r)}>
-                  <b>{r.title}</b>
-                  <span className="c">{r.company.name} · {r.location} · {payRange(r.pay)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {searches.length > 0 && (
-        <section className="box">
-          <h2 className="bh">Related searches</h2>
-          <ul className="co-places">
-            {searches.map((x) => (
-              <li key={x.slug}><Link href={`/${x.slug}`}>{landingTitle(x)}</Link><b>{x.jobs.toLocaleString("en-US")}</b></li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <JobDetail job={job} page={{ description, aside, below }} />
     </section>
   );
 }

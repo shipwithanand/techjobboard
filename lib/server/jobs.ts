@@ -81,7 +81,6 @@ export function isCompanyBlurb(sentence: string, company: string): boolean {
 
 function summaryOf(r: Row): string[] {
   if (r.responsibilities.length) return r.responsibilities.slice(0, 4);
-  if (r.requirements.length) return r.requirements.slice(0, 3);
   // No bullet lists: use the first couple of sentences that look like the role.
   const s = (r.description.replace(/\s+/g, " ").match(/[^.!?]{40,240}[.!?]/g) ?? []).map((x) => x.trim()).filter((x) => !isCompanyBlurb(x, r.company_name));
   return s.slice(0, 2);
@@ -123,6 +122,7 @@ export function toJob(r: Row, now = Date.now()): Job {
     employmentType: r.employment_type,
     clearance: r.clearance_required,
     summary: summaryOf(r),
+    wants: r.requirements.slice(0, 5),
     applyUrl: r.apply_url,
     postingUrl: r.posting_url && r.posting_url !== r.apply_url ? r.posting_url : undefined,
   };

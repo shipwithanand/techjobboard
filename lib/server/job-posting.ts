@@ -11,6 +11,20 @@ export interface JobPageExtras {
   postedAt: Date;
   /** Company website, e.g. "stripe.com". */
   domain: string | null;
+  /** Absolute URL of the company's logo (our /api/logo), for the logo Google shows beside the job. */
+  logoUrl?: string | null;
+}
+
+/** Our logo address for a company website; robots.txt lets crawlers read /api/logo. */
+export function logoUrlFor(base: string, domain: string | null | undefined): string | null {
+  return domain ? `${base}/api/logo?d=${encodeURIComponent(domain)}` : null;
+}
+
+/** "3–5 yrs" / "5+ yrs" -> the minimum years asked for; null when it doesn't say. */
+export function minYears(yoe: string): number | null {
+  const m = /^(\d+)/.exec(yoe.trim());
+  const n = m ? Number(m[1]) : 0;
+  return n > 0 && n < 40 ? n : null;
 }
 
 const TYPES: Record<EmploymentType, string> = {
@@ -101,6 +115,7 @@ export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string, no
       "@type": "Organization",
       name: job.company.name,
       ...(x.domain ? { sameAs: `https://${x.domain}` } : {}),
+      ...(x.logoUrl ? { logo: x.logoUrl } : {}),
     },
     identifier: { "@type": "PropertyValue", name: job.company.name, value: String(job.id) },
     directApply: false,
@@ -115,6 +130,10 @@ export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string, no
   if (remote || !unique.length) {
     ld.jobLocationType = "TELECOMMUTE";
     ld.applicantLocationRequirements = { "@type": "Country", name: "USA" };
+  }
+  const years = minYears(job.yoe ?? "");
+  if (years) {
+    ld.experienceRequirements = { "@type": "OccupationalExperienceRequirements", monthsOfExperience: years * 12 };
   }
   if (job.pay) {
     ld.baseSalary = {

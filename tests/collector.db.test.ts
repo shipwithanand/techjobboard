@@ -22,7 +22,7 @@ const search = (f: Partial<ReturnType<typeof emptyFilters>> = {}, sort: "new" | 
   searchJobs({ filters: { ...emptyFilters(), ...f }, hidden: [], sort, limit: 50, offset: 0 });
 
 before(async () => {
-  await sql`drop table if exists company_daily, company_checks, collect_runs, jobs, companies, locks, board_candidates cascade`;
+  await sql`drop table if exists schema_version, company_daily, company_checks, collect_runs, jobs, companies, locks, board_candidates cascade`;
   await ensureSetup(sql);
   // Only our test company should be collected in this test.
   await sql`update companies set active = false`;
@@ -410,4 +410,17 @@ test("verifier: a board that throws inside the check is recorded, and the run go
   const rows = await sql`select board, status, last_error from board_candidates where board like 'boom%' order by board`;
   assert.deepEqual(rows.map((r) => r.status), ["error", "error"]);
   assert.match(rows[0].last_error, /^internal:/);
+});
+
+test("schema runs once, then is skipped while the version matches", async () => {
+  const { applySchema } = await import("../lib/server/db");
+  const [before] = await sql`select applied_at from schema_version where id = 1`;
+  assert.ok(before, "version recorded after first setup");
+  // Hold a lock on jobs; a real ALTER would now wait and time out. A skip must return at once.
+  await sql.begin(async (tx) => {
+    await tx`lock table jobs in access share mode`;
+    await applySchema(sql, "1s");
+  });
+  const [after] = await sql`select applied_at from schema_version where id = 1`;
+  assert.equal(String(after.applied_at), String(before.applied_at));
 });

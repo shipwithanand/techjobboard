@@ -129,7 +129,8 @@ export function useNearChip(F: Filters, update: (patch: Partial<Filters>) => voi
   const [picker, setPicker] = useState(false);
   const on = !!F.state;
   const shown = F.state || home.state;
-  const toggle = () => (on ? update({ state: "" }) : home.state ? update({ state: home.state }) : setPicker(true));
+  // Off: ask which state (the detected or saved one is first in the list). On: turn it off.
+  const toggle = () => (on ? update({ state: "" }) : setPicker(true));
   const choose = (s: string) => {
     home.choose(s);
     update({ state: s });
@@ -144,6 +145,6 @@ export function useNearChip(F: Filters, update: (patch: Partial<Filters>) => voi
     /** Shown after the "In Texas" tag, so the state can be changed without turning Near me off. */
     change: on ? <button className="lnk" onClick={() => setPicker(true)}>Change state</button> : null,
     tag: on ? { label: `In ${name}`, remove: () => update({ state: "" }) } : null,
-    picker: <StatePicker open={picker} onClose={() => setPicker(false)} current={F.state || home.state} detected={home.detected} onChoose={choose} />,
+    picker: <StatePicker open={picker} onClose={() => setPicker(false)} current={F.state || home.state} detected={home.state || home.detected} onChoose={choose} />,
   };
 }

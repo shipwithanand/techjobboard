@@ -3,9 +3,8 @@
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type FetchContext, type Posting } from "./ats";
 import { SEED_CANDIDATES, SEED_COMPANIES, seedDomain } from "./companies";
-import { db } from "./db";
+import { applySchema, db } from "./db";
 import { normalize, type NormalizedJob } from "./normalize";
-import { SCHEMA_SQL } from "./schema";
 import { backfillStates } from "./us-states";
 import { workdayPaused } from "./ats/workday";
 
@@ -71,7 +70,8 @@ let setupDone: Promise<void> | null = null;
 /** Create tables and upsert the starter company list. Runs once per server instance. */
 export function ensureSetup(sql: postgres.Sql = db()): Promise<void> {
   setupDone ??= (async () => {
-    await sql.unsafe(SCHEMA_SQL);
+    // The collector can wait a little longer for the table, but never block the site for long.
+    await applySchema(sql, "10s").catch((e) => console.error("schema update skipped (table busy?)", e));
     await backfillStates(sql);
     const rows = SEED_COMPANIES.map((c) => ({
       slug: c.slug,

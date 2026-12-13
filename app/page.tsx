@@ -5,6 +5,6 @@ import { getStats, latestJobs } from "@/lib/server/jobs";
 export const revalidate = 300;
 
 export default async function Home() {
-  const [stats, latest] = await Promise.all([getStats(), latestJobs(3)]);
+  const [stats, latest] = await Promise.all([getStats(), latestJobs(16)]);
   return <HomeView stats={stats} latest={latest} />;
 }

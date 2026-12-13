@@ -25,6 +25,32 @@ const FEATURES = [
   { title: "Alerts that are actually fast", body: "Get new matches within about an hour, or a daily digest at 7:30 AM." },
 ];
 
+/**
+ * "Just posted" jobs sliding slowly from right to left in an endless loop.
+ * The list is drawn twice so the loop has no gap; the copy is hidden from screen readers.
+ * Pauses while hovered or focused; people who ask for less motion get a plain swipeable row.
+ */
+function JobTicker({ jobs }: { jobs: Job[] }) {
+  if (!jobs.length) return null;
+  const card = (j: Job, copy: boolean) => (
+    <Link key={`${copy ? "b" : "a"}${j.id}`} href={jobPath(j)} className="card mini" tabIndex={copy ? -1 : undefined}>
+      <CompanyLogo company={j.company} />
+      <div className="t">{j.title}</div>
+      <div className="c">{j.company.name} · {j.location}</div>
+      <div className={`pay ${j.pay ? "" : "none"}`}>{payRange(j.pay)}</div>
+      <div className="f"><span className="dot" />Posted {ago(j.postedHoursAgo)}</div>
+    </Link>
+  );
+  return (
+    <div className="ticker" aria-label="Just posted jobs">
+      <div className="ticker-track" style={{ animationDuration: `${jobs.length * 5}s` }}>
+        <div className="ticker-set">{jobs.map((j) => card(j, false))}</div>
+        <div className="ticker-set" aria-hidden="true">{jobs.map((j) => card(j, true))}</div>
+      </div>
+    </div>
+  );
+}
+
 export interface HomeStats {
   openJobs: number;
   newToday: number;
@@ -104,20 +130,7 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
           <h2 style={{ margin: 0 }}>Just posted</h2>
           <span><Link href="/companies" className="lnk">Companies</Link> <Link href="/search" className="lnk" onClick={() => runQuery("")}>See all jobs →</Link></span>
         </div>
-        <div className="grid">
-          {latest.map((j) => {
-            const co = j.company;
-            return (
-              <Link key={j.id} href={jobPath(j)} className="card mini">
-                <CompanyLogo company={co} />
-                <div className="t">{j.title}</div>
-                <div className="c">{co.name} · {j.location}</div>
-                <div className={`pay ${j.pay ? "" : "none"}`}>{payRange(j.pay)}</div>
-                <div className="f"><span className="dot" />Posted {ago(j.postedHoursAgo)}</div>
-              </Link>
-            );
-          })}
-        </div>
+        <JobTicker jobs={latest} />
       </section>
 
       <section className="features">

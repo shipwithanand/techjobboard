@@ -9,7 +9,7 @@ import { backfillStates } from "./us-states";
 import { workdayPaused } from "./ats/workday";
 
 /**
- * How often each company is fetched, by tier (minutes). Runs start every 2 hours, so
+ * How often each company is fetched, by tier (minutes). Daytime runs start every 3 hours (see collect-jobs.yml), so
  * "hot" = every run, "warm" = about twice a day, "cold" = weekly.
  */
 const HOT_MINUTES = Number(process.env.RECHECK_MINUTES ?? 90);

@@ -79,7 +79,7 @@ async function countAll(): Promise<Map<string, number>> {
   return counts;
 }
 
-// One count per server instance for up to 30 minutes: the collector runs every 2 hours, and the
+// One count per server instance for up to 30 minutes: the collector runs every 3 hours by day, and the
 // sitemap, every landing page and every job page's links read it.
 let cached: { at: number; counts: Promise<Map<string, number>> } | null = null;
 export function landingCounts(): Promise<Map<string, number>> {

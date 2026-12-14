@@ -1,4 +1,4 @@
-// Alert emails. Each run (after every job collection, so every 2 hours) finds the alerts that
+// Alert emails. Each run (after every job collection, 6 a day) finds the alerts that
 // are due, looks for jobs we first saw since each alert's last email, and sends each person ONE
 // email holding all their due alerts. Nothing is sent when nothing is new.
 //
@@ -218,7 +218,7 @@ export async function runAlertEmails(opts: { budgetMs?: number; dryRun?: boolean
     if (!isDue(a.frequency, a.last_sent_at, a.created_at, now)) continue;
     byUser.set(a.user_id, [...(byUser.get(a.user_id) ?? []), a]);
   }
-  // Daily and weekly people first: instant ones get another chance in 2 hours.
+  // Daily and weekly people first: instant ones get another chance on the next run.
   const users = [...byUser.values()].sort((x, y) => Math.min(...x.map((a) => ORDER[a.frequency])) - Math.min(...y.map((a) => ORDER[a.frequency])));
 
   const s: AlertRunSummary = { dueUsers: users.length, sent: 0, empty: 0, failed: 0, deferred: 0, dryRun, limitLeft: left };

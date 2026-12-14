@@ -1,4 +1,4 @@
-// Run the collector outside Vercel: from GitHub Actions (every 2 hours) or your machine.
+// Run the collector outside Vercel: from GitHub Actions (on its schedule) or your machine.
 //   DATABASE_URL=... npm run collect                 every company that is due
 //   DATABASE_URL=... npm run collect -- stripe,figma just these, even if not due
 // Env: COLLECT_BUDGET_MINUTES (default 30), REFRESH_ALL=1 to rewrite every open job

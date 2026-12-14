@@ -192,7 +192,7 @@ export function ForYouView() {
           ) : (
             <div className="empty box">
               <b style={{ fontSize: "1.125rem" }}>{m.error ?? (chip === "all" ? "No matches yet" : "Nothing here right now")}</b>
-              {!m.error && <p className="c">New jobs arrive every 2 hours. Try more roles or fewer must-haves on <Link href="/profile" className="lnk" style={{ padding: 0 }}>your profile</Link>.</p>}
+              {!m.error && <p className="c">New jobs arrive several times a day. Try more roles or fewer must-haves on <Link href="/profile" className="lnk" style={{ padding: 0 }}>your profile</Link>.</p>}
             </div>
           )}
         </div>

@@ -325,7 +325,7 @@ export function SearchView() {
       <p className="sample">
         {search.source === "sample"
           ? "Sample data: made-up companies and jobs (no database connected). "
-          : "Every job comes straight from the company's own hiring system and is re-checked about every 2 hours. "}
+          : "Every job comes straight from the company's own hiring system and is re-checked several times a day. "}
         {user ? "Your saved jobs and alerts sync to your account." : "Saved jobs stay in this browser until you log in."}
       </p>
 

@@ -67,7 +67,7 @@ Discover companies workflow
 
 1. **Database**: Vercel project → Storage (Marketplace) → Neon → create and connect it. That sets `DATABASE_URL`. Use the pooled connection string if you set it by hand. Tables are created automatically on the first collector run.
 2. **CRON_SECRET**: Vercel project → Settings → Environment Variables → add `CRON_SECRET` (any long random string, e.g. `openssl rand -hex 32`) for Production. Redeploy.
-3. **Every-2-hours schedule and discovery**: GitHub repo → Settings → Secrets and variables → Actions → add `DATABASE_URL` (the same Neon connection string as in Vercel). `Collect jobs` then runs in Actions every 2 hours and `Discover companies` daily; run each once by hand from the Actions tab. Without `DATABASE_URL`, `Collect jobs` calls the site instead and needs `SITE_URL` and `CRON_SECRET` (same value as in Vercel). `vercel.json` keeps a daily run on Vercel as a backup.
+3. **Every-2-hours schedule and discovery**: GitHub repo → Settings → Secrets and variables → Actions → add `DATABASE_URL` (the same Neon connection string as in Vercel). `Collect jobs` then runs in Actions every 3 hours from 6 AM to 6 PM Central plus once at 2 AM (see the times in `collect-jobs.yml`) and `Discover companies` daily; run each once by hand from the Actions tab. Without `DATABASE_URL`, `Collect jobs` calls the site instead and needs `SITE_URL` and `CRON_SECRET` (same value as in Vercel). `vercel.json` keeps a daily run on Vercel as a backup.
 4. Check `/status` after the first run.
 
 No Redis is needed: the run lease and the per-company schedule live in Postgres.
@@ -85,7 +85,7 @@ Sign-in uses [Better Auth](https://better-auth.com) inside this app (no per-user
 
 One email per person holding every alert that has new jobs (template: `lib/alert-email.ts`, sender: `lib/server/alerts.ts`).
 
-- After each `Collect jobs` run (every 2 hours) the workflow calls `/api/cron/alerts` on the site (needs `SITE_URL` + `CRON_SECRET` GitHub secrets). Instant alerts go every run; daily ones on the first run after 7:00 AM Eastern; weekly ones Monday after 7:00 AM.
+- After each `Collect jobs` run the workflow calls `/api/cron/alerts` on the site (needs `SITE_URL` + `CRON_SECRET` GitHub secrets). Instant alerts go every run; daily ones on the first run after 7:00 AM Eastern; weekly ones Monday after 7:00 AM.
 - "New" means first seen by the collector since the alert's last email, and posted in the last 14 days. No new jobs, no email.
 - Stays within Resend's free plan: at most `ALERT_EMAILS_PER_DAY` (80) a day and `ALERT_EMAILS_PER_MONTH` (2700) per 30 days; daily/weekly go first, the rest wait for the next run.
 - Links in the email: job pages, the alert's search, `/email/settings?f=…` (frequency / unsubscribe, confirmed with a button) and a one-click `List-Unsubscribe` header → `POST /api/email/unsubscribe`. Links are signed with `BETTER_AUTH_SECRET`.

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Sends the alert emails that are due. Called by GitHub Actions after each job collection
- * (every 2 hours) with `Authorization: Bearer $CRON_SECRET`.
+ * (after each collection) with `Authorization: Bearer $CRON_SECRET`.
  * ?dry=1 builds the emails and logs subjects without sending; &email=you@x.com limits it to one person.
  * Returns `deferred` > 0 when it ran out of time or hit the email limit.
  */

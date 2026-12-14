@@ -147,7 +147,7 @@ export default async function LandingPage({ params }: Props) {
         ) : (
           <p className="c">No open jobs here right now. New ones come in every few hours.</p>
         )}
-        <p className="c lp-sub">Straight from companies&apos; own hiring sites, checked every 2 hours. No reposts, no recruiters.</p>
+        <p className="c lp-sub">Straight from companies&apos; own hiring sites, checked several times a day. No reposts, no recruiters.</p>
         </div>
           <div className="lp-acts">
             <Link href={landingSearchHref(l)} className="btn">Filter these jobs</Link>

@@ -9,10 +9,10 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
   { href: "/search", label: "Search" },
+  ...(FEATURES.aiMatch ? [{ href: "/for-you", label: "For you" }] : []),
   { href: "/companies", label: "Companies" },
   { href: "/tracker", label: "Tracker" },
   { href: "/alerts", label: "Alerts" },
-  ...(FEATURES.resumeMatch ? [{ href: "/resume", label: "Resume" }] : []),
 ];
 
 export function Header() {

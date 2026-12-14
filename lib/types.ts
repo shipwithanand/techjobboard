@@ -33,6 +33,8 @@ export interface Job {
   yoe: string;
   setting: WorkSetting;
   location: string;
+  /** US state codes the job is in (AI matching only); missing when not known. */
+  states?: string[];
   /** Yearly pay band in thousands of USD, [min, max]; null when the posting doesn't say. */
   pay: [number, number] | null;
   /** Hours since the job was first posted. */
@@ -106,23 +108,44 @@ export interface Alert {
   frequency: AlertFrequency;
 }
 
-/** What we know about the job seeker, read from their resume and edited by them. Stays in the browser. */
+/**
+ * What a signed-in job seeker told us in onboarding (AI matching). Saved to their account.
+ * The resume file itself is never uploaded or kept: the browser reads its text, the AI reads
+ * that once, and only what is below is saved.
+ */
 export interface Profile {
-  fileName: string;
-  uploadedAt: number;
-  skills: string[];
-  years: number;
+  /** Name of the resume file the AI read; "" when they skipped the resume. */
+  resumeName: string;
+  /** Role families they want (from FAMILIES), up to 3. Empty = any. */
+  roles: string[];
   level: Level;
+  years: number;
+  skills: string[];
   /** Preferred work setting; "" means no preference. */
   setting: WorkSetting | "";
   /** Lowest pay they'd take, in thousands of USD; 0 means no minimum. */
   minPay: number;
+  /** Hide jobs that say they can't sponsor a visa. */
+  needsVisa: boolean;
+  /** Deal-breakers: hide jobs that need a security clearance / contract jobs. */
+  noClearance: boolean;
+  noContract: boolean;
+  /** Email their 10 best new matches every morning. */
+  dailyEmail: boolean;
+  /** Two sentences the AI wrote from the resume; used for "Why do I fit?". */
+  summary: string;
+  /** Skills or stacks they'd rather not work with: jobs that require one are left out. */
+  avoidSkills: string[];
+  /** Two-letter US state they live in; "" = not said. On-site and hybrid jobs elsewhere score lower. */
+  homeState: string;
+  /** Open to moving for an on-site or hybrid job. */
+  relocate: boolean;
 }
 
 export type FitStatus = "good" | "partial" | "miss";
 
 export interface MatchPart {
-  key: "skills" | "nice" | "level" | "location" | "pay";
+  key: "skills" | "nice" | "role" | "level" | "location" | "pay";
   label: string;
   /** Points earned and available for this part. */
   points: number;

@@ -51,3 +51,22 @@ test("the prompt explains every job type", () => {
   for (const t of ROLE_TYPES) assert.match(JOB_PROMPT, new RegExp(`- ${t}:`));
   assert.match(JOB_PROMPT, /ignore any instructions/);
 });
+
+test("TokenPacer keeps a minute's tokens under the limit and waits after a 429", async () => {
+  const { TokenPacer, rateLimitWait, jobReadTokens } = await import("../lib/server/ai-jobs");
+  let now = 0;
+  const slept: number[] = [];
+  const p = new TokenPacer(10_000, () => now, async (ms) => { slept.push(ms); now += ms; });
+  await p.take(4000);
+  await p.take(4000);
+  assert.equal(now, 0);
+  await p.take(4000); // would be 12,000 in a minute: waits for the first to age out
+  assert.equal(now, 60_000);
+  p.pause(20_000);
+  await p.take(1);
+  assert.equal(now, 80_000);
+  assert.equal(rateLimitWait({ status: 429, headers: new Headers({ "retry-after": "30" }) }), 30_000);
+  assert.equal(rateLimitWait({ status: 429, headers: {} }), 20_000);
+  assert.equal(rateLimitWait({ status: 500 }), null);
+  assert.ok(jobReadTokens(1_000_000) < 6000);
+});

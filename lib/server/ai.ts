@@ -23,6 +23,9 @@ export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
 let client: Anthropic | null = null;
 const anthropic = () => (client ??= new Anthropic({ maxRetries: 3 }));
 
+/** Longest posting text sent to the AI (about 1,700 tokens); the start holds what we need. */
+export const JOB_TEXT_MAX = 6000;
+
 export type AiKind = "job" | "resume" | "explain" | "tailor";
 
 export class AiLimitError extends Error {
@@ -165,7 +168,7 @@ export async function readJob(job: { title: string; company: string; text: strin
   const r = await ask<Record<string, unknown> & JobReading & { visa: string }>(
     "job",
     JOB_PROMPT,
-    `Job title: ${job.title}\nCompany: ${job.company}\n\nPosting:\n${job.text.slice(0, 8000)}`,
+    `Job title: ${job.title}\nCompany: ${job.company}\n\nPosting:\n${job.text.slice(0, JOB_TEXT_MAX)}`,
     JOB_SCHEMA,
     900,
   );

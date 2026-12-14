@@ -2,7 +2,7 @@
 // GitHub Actions (npm run ai-read-jobs), newest jobs first, until AI_READ_PER_RUN jobs or the
 // time budget. A posting that changes (new content_hash) is read again, and so is every job read
 // with an older prompt (AI_READ_VERSION). About $0.0004 a job.
-import { AI_MODEL, AiLimitError, aiEnabled, readJob, ROLE_TYPES } from "./ai";
+import { AI_MODEL, AiLimitError, aiEnabled, JOB_PROMPT, JOB_TEXT_MAX, readJob, ROLE_TYPES } from "./ai";
 import { readyDb } from "./db";
 
 /** Bump when JOB_PROMPT asks for something new: every open job is read once more. */
@@ -19,12 +19,57 @@ export function techKeep(env = process.env.AI_TECH_KEEP): string[] {
 
 export const techCheckOn = () => process.env.AI_TECH_CHECK === "1";
 
+/** Rough input tokens of one job read: prompt + schema + posting (about 3.5 characters a token). */
+export const jobReadTokens = (textChars: number) => Math.ceil((JOB_PROMPT.length + 2500 + Math.min(textChars, JOB_TEXT_MAX)) / 3.5);
+
+/** The API status of an error (429 = rate limited) and how long it asks us to wait, in ms. */
+export function rateLimitWait(e: unknown): number | null {
+  const err = e as { status?: number; headers?: Headers | Record<string, string> } | null;
+  if (!err || err.status !== 429) return null;
+  const h = err.headers;
+  const raw = h ? (typeof (h as Headers).get === "function" ? (h as Headers).get("retry-after") : (h as Record<string, string>)["retry-after"]) : null;
+  const sec = Number(raw);
+  return Math.min(Math.max(Number.isFinite(sec) && sec > 0 ? sec * 1000 : 20_000, 5_000), 90_000);
+}
+
+/**
+ * Keeps estimated input tokens under a per-minute limit (the API's is 500,000 for Haiku on this
+ * account; we aim for AI_INPUT_TPM, default 400,000). take() waits until the last 60 seconds have
+ * room for the next call. pause() holds every worker after a 429.
+ */
+export class TokenPacer {
+  private log: { at: number; n: number }[] = [];
+  private until = 0;
+  constructor(private perMinute: number, private now = () => Date.now(), private sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))) {}
+  pause(ms: number) {
+    this.until = Math.max(this.until, this.now() + ms);
+  }
+  async take(n: number) {
+    for (;;) {
+      const t = this.now();
+      if (t < this.until) {
+        await this.sleep(this.until - t);
+        continue;
+      }
+      this.log = this.log.filter((x) => t - x.at < 60_000);
+      const used = this.log.reduce((a, x) => a + x.n, 0);
+      if (used + n <= this.perMinute || this.log.length === 0) {
+        this.log.push({ at: t, n });
+        return;
+      }
+      await this.sleep(Math.max(60_000 - (t - this.log[0].at), 50));
+    }
+  }
+}
+
 export interface AiReadSummary {
   waiting: number;
   read: number;
   failed: number;
   /** Open jobs hidden as not tech after this run (0 when AI_TECH_CHECK is off). */
   hiddenNotTech?: number;
+  /** Calls retried after a rate-limit answer (429). */
+  retried?: number;
   stopped?: string;
   ms: number;
 }
@@ -50,16 +95,21 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
     limit ${limit}`;
   s.waiting = todo.length;
 
-  let i = 0;
+  // Rate limits: pace by estimated input tokens, and on a 429 wait (as the API says) and put the
+  // job back in the queue, up to 6 tries, instead of counting it as failed.
+  const pacer = new TokenPacer(Number(process.env.AI_INPUT_TPM ?? 400_000));
+  const queue = todo.map((j) => ({ j, tries: 0 }));
   const worker = async () => {
-    while (i < todo.length && !s.stopped && Date.now() - t0 < budget) {
-      const j = todo[i++];
+    while (queue.length && !s.stopped && Date.now() - t0 < budget) {
+      const item = queue.shift()!;
+      const j = item.j;
       const text = [
         j.requirements.length ? `Requirements:\n- ${j.requirements.join("\n- ")}` : "",
         j.responsibilities.length ? `Responsibilities:\n- ${j.responsibilities.join("\n- ")}` : "",
         j.description,
       ].filter(Boolean).join("\n\n");
       try {
+        await pacer.take(jobReadTokens(text.length));
         const r = await readJob({ title: j.title, company: j.company, text });
         const row = {
           job_id: j.id, content_hash: j.content_hash, version: AI_READ_VERSION, model: AI_MODEL,
@@ -75,6 +125,14 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
         if (e instanceof AiLimitError) {
           s.stopped = "daily AI limit reached";
           break;
+        }
+        const wait = rateLimitWait(e);
+        if (wait != null && item.tries < 5) {
+          item.tries++;
+          s.retried = (s.retried ?? 0) + 1;
+          pacer.pause(wait);
+          queue.push(item);
+          continue;
         }
         s.failed++;
         console.error("ai read failed", j.id, e instanceof Error ? e.message : e);

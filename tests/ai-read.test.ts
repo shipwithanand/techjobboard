@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { JOB_PROMPT, ROLE_TYPES, tidyJobReading } from "../lib/server/ai";
+import { JOB_PROMPT, ROLE_TYPES, tidyJobReading, tidyTitleVerdicts } from "../lib/server/ai";
 import { techKeep } from "../lib/server/ai-jobs";
 
 test("tidyJobReading keeps good answers and converts pay to thousands", () => {
@@ -81,4 +81,15 @@ test("soft skills move from skills to keywords", () => {
 test("technical 'management' skills stay skills", () => {
   const r = tidyJobReading({ must_have: ["Identity and access management", "Configuration management", "Project management"] });
   assert.deepEqual(r.must_have, ["Identity and access management", "Configuration management"]);
+});
+
+test("title sort: missing or odd answers count as unsure, and listed kinds are never dropped", () => {
+  const v = tidyTitleVerdicts([
+    { n: 1, verdict: "not_tech", role_type: "hardware" },
+    { n: 2, verdict: "tech", role_type: "other" },
+    { n: 3, verdict: "not_tech", role_type: "software" },
+    { n: 9, verdict: "not_tech", role_type: "other" },
+  ], 4);
+  assert.deepEqual(v.map((x) => x.verdict), ["not_tech", "tech", "unsure", "unsure"]);
+  assert.equal(v[0].role_type, "hardware");
 });

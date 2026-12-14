@@ -3,6 +3,7 @@
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type FetchContext, type Posting } from "./ats";
 import { SEED_CANDIDATES, SEED_COMPANIES, seedDomain } from "./companies";
+import { techCheckOn, techKeep } from "./ai-jobs";
 import { applySchema, db } from "./db";
 import { normalize, type NormalizedJob } from "./normalize";
 import { backfillStates } from "./us-states";
@@ -184,6 +185,8 @@ export interface CompanyResult {
   new: number;
   updated: number;
   closed: number;
+  /** Postings left out because the AI already said they aren't tech (skipped_jobs). */
+  skipped?: number;
   ms: number;
   error?: string;
   warning?: string;
@@ -204,7 +207,8 @@ export async function collectCompany(
   try {
     // Fetchers that read one page per job (Workday, Rippling, iCIMS, Eightfold, Oracle, BambooHR, Jobvite) skip the jobs we already hold.
     const known = DETAIL_READERS.has(c.ats) && !refresh
-      ? new Set((await sql`select ats_job_id from jobs where company_id = ${c.id} and closed_at is null`).map((r) => r.ats_job_id as string))
+      ? new Set((await sql`select ats_job_id from jobs where company_id = ${c.id} and closed_at is null
+                           union all select ats_job_id from skipped_jobs where company_id = ${c.id}`).map((r) => r.ats_job_id as string))
       : undefined;
     postings = await (fetcher ?? FETCHERS[c.ats])(c.board, { known });
     res.status = 200;
@@ -251,6 +255,23 @@ export async function collectCompany(
     }
     const j = normalize(p, c.slug, now, { strict: !!c.strict_titles });
     if (j) jobs.push(j);
+  }
+
+  // Jobs the AI already said aren't tech (and were deleted) stay out while the posting is unchanged.
+  const skips = techCheckOn()
+    ? new Map((await sql<{ ats_job_id: string; content_hash: string; role_type: string }[]>`
+        select ats_job_id, content_hash, role_type from skipped_jobs where company_id = ${c.id}`).map((r) => [r.ats_job_id, r]))
+    : new Map<string, { content_hash: string; role_type: string }>();
+  if (skips.size) {
+    const keep = techKeep();
+    const isSkipped = (id: string, hash?: string) => {
+      const k = skips.get(id);
+      return !!k && !keep.includes(k.role_type) && (hash == null || k.content_hash === hash);
+    };
+    const before = jobs.length + unchangedIds.length;
+    for (let i = jobs.length - 1; i >= 0; i--) if (isSkipped(jobs[i].atsJobId, jobs[i].contentHash)) jobs.splice(i, 1);
+    for (let i = unchangedIds.length - 1; i >= 0; i--) if (isSkipped(unchangedIds[i])) unchangedIds.splice(i, 1);
+    res.skipped = before - jobs.length - unchangedIds.length;
   }
   res.tech = jobs.length + unchangedIds.length;
 
@@ -326,6 +347,8 @@ export async function collectCompany(
       where company_id = ${c.id} and closed_at is null and not (ats_job_id = any(${ids}::text[]))
       returning id`;
     res.closed = closed.length;
+    // A skipped posting that left the feed needs no record any more.
+    await tx`delete from skipped_jobs where company_id = ${c.id} and not (ats_job_id = any(${[...seenIds]}::text[]))`;
 
     // A role taken down and put up again (old one closed within a day of the new one appearing)
     // keeps its first posted date, so a repost doesn't jump to the top of "newest". Not for roles

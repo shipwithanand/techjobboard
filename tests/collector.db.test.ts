@@ -424,3 +424,49 @@ test("schema runs once, then is skipped while the version matches", async () => 
   const [after] = await sql`select applied_at from schema_version where id = 1`;
   assert.equal(String(after.applied_at), String(before.applied_at));
 });
+
+test("AI tech check deletes non-tech jobs and the collector keeps them out until they change", async () => {
+  const { applyTechCheck } = await import("../lib/server/ai-jobs");
+  const old = process.env.AI_TECH_CHECK;
+  process.env.AI_TECH_CHECK = "1";
+  try {
+    await reload();
+    await sql`update jobs set closed_at = null where company_id = ${company.id}`;
+    await collectCompany(company, null, sql, async () => gh);
+    const open = await sql<{ id: string; ats_job_id: string; content_hash: string }[]>`
+      select id, ats_job_id, content_hash from jobs where company_id = ${company.id} and closed_at is null and duplicate_of is null order by id`;
+    assert.ok(open.length >= 2);
+    const [bad, good] = open;
+    await sql`delete from job_ai where job_id in ${sql([bad.id, good.id])}`;
+    await sql`insert into job_ai (job_id, content_hash, version, model, role_type) values
+      (${bad.id}, ${bad.content_hash}, 2, 't', 'hardware'), (${good.id}, ${good.content_hash}, 2, 't', 'software')`;
+
+    assert.ok((await applyTechCheck(true, ["software"])) >= 1);
+    assert.equal((await sql`select 1 from jobs where id = ${bad.id}`).length, 0);
+    assert.equal((await sql`select 1 from jobs where id = ${good.id}`).length, 1);
+    const [skip] = await sql`select role_type from skipped_jobs where company_id = ${company.id} and ats_job_id = ${bad.ats_job_id}`;
+    assert.equal(skip.role_type, "hardware");
+
+    // Next collection: still skipped, not re-inserted.
+    await reload();
+    const r = await collectCompany(company, null, sql, async () => gh);
+    assert.equal(r.skipped, 1);
+    assert.equal(r.new, 0);
+
+    // Hardware added to the kinds we list: it comes back as new.
+    process.env.AI_TECH_KEEP = "software,hardware";
+    await reload();
+    const r2 = await collectCompany(company, null, sql, async () => gh);
+    assert.equal(r2.new, 1);
+    delete process.env.AI_TECH_KEEP;
+
+    // Posting gone from the feed: its skip record is dropped.
+    await sql`delete from jobs where company_id = ${company.id} and ats_job_id = ${bad.ats_job_id}`;
+    await reload();
+    await collectCompany(company, null, sql, async () => gh.filter((p) => p.atsJobId !== bad.ats_job_id));
+    assert.equal((await sql`select 1 from skipped_jobs where ats_job_id = ${bad.ats_job_id}`).length, 0);
+  } finally {
+    process.env.AI_TECH_CHECK = old;
+    if (old === undefined) delete process.env.AI_TECH_CHECK;
+  }
+});

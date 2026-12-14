@@ -175,12 +175,15 @@ The same one call per job (prompt: `JOB_PROMPT` in `lib/server/ai.ts`) also retu
 the real level, visa, clearance, remote states, pay found in the text, and resume keywords (table `job_ai`; `keywords` = posting words beyond the skills, for resume tailoring). Every open job read with
 the older prompt is read once more (`AI_READ_VERSION` in `lib/server/ai-jobs.ts`).
 
-- **Hide jobs that aren't tech:** GitHub variable `AI_TECH_CHECK` = `1`. After each read, open jobs whose type isn't in
-  `AI_TECH_KEEP` (default `software,qa_test,data_analytics`) get `jobs.ai_not_tech` and disappear from search, home,
-  company pages, the sitemap and emails. Other types: `design`, `product`, `it_support`, `business_analyst`,
-  `sales_customer`, `hardware`, `other`. Add one to `AI_TECH_KEEP` to list it, no re-read needed. Set `AI_TECH_CHECK`
-  to `0` to show everything again. The title rules still run first. To see what it would hide:
-  `select a.role_type, count(*) from job_ai a join jobs j on j.id = a.job_id where j.closed_at is null group by 1;`
+- **Drop jobs that aren't tech:** GitHub variable `AI_TECH_CHECK` = `1`. Two steps, to keep AI calls down:
+  1. Titles of new jobs are sorted ~100 per call (tech / not tech / unsure). Clear non-tech titles skip the full read.
+  2. Tech and unsure jobs get the full read. Jobs whose type isn't in `AI_TECH_KEEP` (default
+     `software,qa_test,data_analytics`) are **deleted** from `jobs`, and a small `skipped_jobs` record (company, ATS id,
+     content hash, type, title) stops the collector adding them back while the posting is unchanged.
+  Other types: `design`, `product`, `it_support`, `business_analyst`, `sales_customer`, `hardware`, `other`. Add one to
+  `AI_TECH_KEEP`, or set `AI_TECH_CHECK` to `0`, and the next collection adds those jobs back as new (and the AI reads
+  them again). A skip record goes away when the posting leaves the feed. To see what was dropped:
+  `select role_type, count(*) from skipped_jobs group by 1;`
 - **Read every existing job at once:** Actions → "AI read all jobs" → Run workflow. One long run (up to ~3 hours)
   reads every open job not read yet, instead of 1,500 per collection. It lifts that day's call limit to the number
   of jobs plus 4,000. Afterwards, each collection only reads new and changed jobs.

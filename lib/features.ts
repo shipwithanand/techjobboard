@@ -20,10 +20,11 @@ export const FEATURES = {
   /**
    * "Tailor my resume" on job pages for signed-in people: the AI rewrites their saved resume for
    * that job (their own layout or a clean template), with a cover note. Resume files are kept in
-   * Cloudflare R2. OFF unless NEXT_PUBLIC_RESUME_TAILOR=1 is set in Vercel (and the site is redeployed).
+   * Cloudflare R2 (Postgres when R2 isn't set up). ON by default; needs ANTHROPIC_API_KEY.
+   * Off switch: NEXT_PUBLIC_RESUME_TAILOR=0 in Vercel, then redeploy.
    * See README "Resume tailoring".
    */
-  resumeTailor: process.env.NEXT_PUBLIC_RESUME_TAILOR === "1",
+  resumeTailor: process.env.NEXT_PUBLIC_RESUME_TAILOR !== "0",
   trustLine: process.env.NEXT_PUBLIC_TRUST_LINE === "1" || false,
   /**
    * What the AI read from each job, for every visitor: a 3-line "In short" summary at the top of

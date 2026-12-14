@@ -17,6 +17,13 @@ export const FEATURES = {
    * "Open 5 days · still live, checked 40 min ago · reposted twice" on job cards, list rows and job pages.
    * Turn on here, or set NEXT_PUBLIC_TRUST_LINE=1 in Vercel (Production or Preview) and redeploy.
    */
+  /**
+   * "Tailor my resume" on job pages for signed-in people: the AI rewrites their saved resume for
+   * that job (their own layout or a clean template), with a cover note. Resume files are kept in
+   * Cloudflare R2. OFF unless NEXT_PUBLIC_RESUME_TAILOR=1 is set in Vercel (and the site is redeployed).
+   * See README "Resume tailoring".
+   */
+  resumeTailor: process.env.NEXT_PUBLIC_RESUME_TAILOR === "1",
   trustLine: process.env.NEXT_PUBLIC_TRUST_LINE === "1" || false,
   /**
    * What the AI read from each job, for every visitor: a 3-line "In short" summary at the top of

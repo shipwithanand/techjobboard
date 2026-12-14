@@ -2,7 +2,7 @@
 // sign-ups and alerts are sent from the server (lib/server/events.ts). Alert email clicks are
 // counted from the utm_* tags on email links, which PostHog reads from the page view.
 
-export const CLIENT_KINDS = ["apply", "search", "save", "hide", "report", "match_like", "match_dislike", "match_undo"] as const;
+export const CLIENT_KINDS = ["apply", "search", "save", "hide", "report", "match_like", "match_dislike", "match_undo", "tailor", "tailor_download"] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 export type ServerKind = "signup" | "alert";
 

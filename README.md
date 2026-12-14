@@ -150,7 +150,7 @@ and a daily top-10 email.
 How it stays cheap: the AI (Claude Haiku 5.5) reads each **job** once and each **resume** once. The match % itself is
 plain rules in `lib/ai-match.ts` (must-have skills 40, role 20, experience 15, where 10, pay 10, nice-to-have 5), so it
 costs nothing per person. "Why do I fit?" is the only per-person AI call; it is cached per person and job.
-The resume file never leaves the browser: only its text is sent, read once, and not stored.
+The resume text is read once by the AI. With resume tailoring on, the file itself is also kept (see below).
 
 To turn it on:
 
@@ -190,6 +190,30 @@ the older prompt is read once more (`AI_READ_VERSION` in `lib/server/ai-jobs.ts`
 Limits (env): `AI_DAILY_CALLS` (all AI calls per day, default 4,000), `AI_RESUME_READS_PER_DAY` (per person, 5),
 `AI_FIT_NOTES_PER_DAY` (per person, 30), `MATCH_EMAIL_MIN_SCORE` (50). Daily emails share the alert email limits.
 Cost so far: `select * from ai_usage order by day desc;` (tokens per day; Haiku 5.5 is $0.10 / $0.50 per million in / out).
+
+## Resume tailoring (behind a flag, off by default)
+
+"Tailor my resume" on job pages (signed-in people): a big modal with three steps (your resume, tailoring, review and
+download). The AI (Haiku 5.5) rewrites the resume to the job: summary, skills lines, bullets reworded, up to 4 new
+bullets, most relevant bullet moved up, and a short cover note. It never changes names, companies, titles, dates or
+schools, and keeps existing numbers. Every change is highlighted, can be edited or undone, and highlights never end up
+in the file. 5 a day per person (`AI_TAILORS_PER_DAY`).
+
+Output: **your layout** (default) or a **clean template**.
+- Word upload, your layout: the original .docx is edited in place (fonts, spacing, colors stay exactly the same).
+- PDF upload, your layout: rebuilt as a close match (fonts, sizes, colors, order) with standard PDF fonts; not pixel exact.
+- Clean template: one column, Word or PDF.
+
+Storage: one current resume per person (`user_resumes`; tailored results in `user_tailored`). The file goes to a
+private Cloudflare R2 bucket when the R2 env vars are set, otherwise into Postgres. Re-uploading replaces the old file
+(deleted from R2) and re-reads the profile. "Delete my resume" on `/profile` removes it; deleting the profile does too.
+Files up to 3 MB are kept (Vercel's 4.5 MB request limit).
+
+To turn it on (Vercel env vars, then redeploy):
+1. Cloudflare dashboard → R2 → Create bucket (e.g. `tjb-resumes`, keep it private, no public access).
+2. R2 → Manage API tokens → Create API token: "Object Read & Write", only that bucket. Copy the Access Key ID and Secret.
+3. Vercel: `R2_ACCOUNT_ID` (Cloudflare account id), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`,
+   and `NEXT_PUBLIC_RESUME_TAILOR=1` (needs `ANTHROPIC_API_KEY` too).
 
 ## Next steps
 

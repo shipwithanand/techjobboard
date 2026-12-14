@@ -1,0 +1,89 @@
+// Turns the AI's answer (rewrites, new bullets, moves) into a tailored resume, checking every
+// change against the rules: only summary, skills and bullet lines change; names, contact details,
+// headings and role lines (company, title, dates) never do; bullets move only within their role.
+import type { Block, OutBlock } from "./types";
+
+export interface TailorAnswer {
+  rewrites: { id: string; text: string }[];
+  additions: { after: string; text: string }[];
+  moves: { id: string; before: string }[];
+  keywords: string[];
+  cover_note: string;
+}
+
+const EDITABLE = new Set(["bullet", "line"]);
+const MAX_ADDS = 5;
+const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").replace(/^[•●▪■◦\-–*]\s+/, "").trim().slice(0, 600);
+
+/** The run of bullets a block belongs to (same role), as [start, end) indexes, or null. */
+function bulletRun(list: { kind: string }[], i: number): [number, number] | null {
+  if (list[i]?.kind !== "bullet") return null;
+  let s = i;
+  while (s > 0 && list[s - 1].kind === "bullet") s--;
+  let e = i + 1;
+  while (e < list.length && list[e].kind === "bullet") e++;
+  return [s, e];
+}
+
+export function applyAnswer(blocks: Block[], a: TailorAnswer): OutBlock[] {
+  const out: OutBlock[] = blocks.map((b) => ({ ...b, change: "same" }));
+  const at = (id: string) => out.findIndex((b) => b.id === id);
+
+  for (const r of a.rewrites ?? []) {
+    const i = at(String(r.id));
+    const text = clean(r.text);
+    if (i < 0 || !text || !EDITABLE.has(out[i].kind) || out[i].text.includes("\t") || text === out[i].text) continue;
+    if (out[i].change === "reworded") continue; // the first rewrite of a line wins
+    out[i] = { ...out[i], was: out[i].text, text, change: "reworded" };
+  }
+
+  for (const m of a.moves ?? []) {
+    const from = at(String(m.id));
+    const to = at(String(m.before));
+    const run = bulletRun(out, from);
+    if (!run || from === to || to < run[0] || to >= run[1]) continue;
+    const [b] = out.splice(from, 1);
+    out.splice(from < to ? to - 1 : to, 0, { ...b, change: b.change === "same" ? "moved" : b.change });
+  }
+
+  let n = 0;
+  for (const add of a.additions ?? []) {
+    if (n >= MAX_ADDS) break;
+    const text = clean(add.text);
+    let i = at(String(add.after));
+    if (!text || i < 0) continue;
+    const anchor = out[i];
+    if (anchor.kind !== "bullet" && anchor.kind !== "role") continue;
+    // Under a role line: goes after that role's last bullet, looking like its bullets.
+    const run = bulletRun(out, anchor.kind === "role" ? i + 1 : i);
+    if (anchor.kind === "role") {
+      if (!run) continue;
+      i = run[1] - 1;
+    }
+    const like = out[i];
+    out.splice(i + 1, 0, { id: `n${n++}`, kind: "bullet", text, style: like.style, change: "added" });
+  }
+  return out;
+}
+
+/** Plain-text view of the blocks for the AI: one line each, with id and part. */
+export const blocksForAi = (blocks: Block[]) => blocks.map((b) => `[${b.id}|${b.kind}] ${b.text.replace(/\t+/g, "  |  ")}`).join("\n");
+
+/**
+ * The job's own terms (must-have, nice-to-have, other keywords) that the tailored resume shows,
+ * in that order, for the "Job keywords" box. Matching ignores case and punctuation around words.
+ */
+export function coveredTerms(terms: string[], blocks: { text: string }[], max = 15): string[] {
+  const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").replace(/\.+(?= |$)/g, "").replace(/ +/g, " ").trim()} `;
+  const text = norm(blocks.map((b) => b.text).join(" "));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of terms) {
+    const k = norm(t);
+    if (k.trim().length === 0 || seen.has(k)) continue;
+    seen.add(k);
+    if (text.includes(k)) out.push(t.trim());
+    if (out.length >= max) break;
+  }
+  return out;
+}

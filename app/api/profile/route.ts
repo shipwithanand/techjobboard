@@ -1,5 +1,7 @@
 import { aiUser, jsonBody, noStore } from "@/lib/server/api-guard";
+import { FEATURES } from "@/lib/features";
 import { deleteProfile, getProfile, saveProfile } from "@/lib/server/profiles";
+import { deleteResume } from "@/lib/server/resume-store";
 
 export const dynamic = "force-dynamic";
 
@@ -26,5 +28,6 @@ export async function DELETE() {
   const user = await aiUser();
   if (user instanceof Response) return user;
   await deleteProfile(user.id);
+  if (FEATURES.resumeTailor) await deleteResume(user.id);
   return Response.json({ ok: true }, { headers: noStore });
 }

@@ -1,7 +1,7 @@
 // Resume tailoring (FEATURES.resumeTailor): rewrite the person's stored resume for one job.
 import { applyAnswer, blocksForAi, coveredTerms } from "../tailor/apply";
 import type { OutBlock, Tailored } from "../tailor/types";
-import { AiLimitError, shortenLines, tailorResume } from "./ai";
+import { AiCreditError, AiLimitError, shortenLines, tailorResume } from "./ai";
 import { readyDb } from "./db";
 import { pdfFit, type PdfFit } from "./pdf-keep";
 import { getResumeBlocks, getResumeFile, putTailored } from "./resume-store";
@@ -87,6 +87,7 @@ export async function tailorFor(userId: string, jobId: number): Promise<TailorRe
   } catch (e) {
     await giveBack(userId).catch(() => undefined);
     if (e instanceof AiLimitError) return { ok: false, status: 429, error: e.message };
+    if (e instanceof AiCreditError) return { ok: false, status: 503, error: e.message };
     const msg = e instanceof Error ? e.message : String(e);
     console.error("tailor failed", msg);
     if (msg.includes("ANTHROPIC_API_KEY")) return { ok: false, status: 503, error: "Resume tailoring isn't switched on for this site yet." };

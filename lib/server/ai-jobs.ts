@@ -2,7 +2,7 @@
 // GitHub Actions (npm run ai-read-jobs), newest jobs first, until AI_READ_PER_RUN jobs or the
 // time budget. A posting that changes (new content_hash) is read again, and so is every job read
 // with an older prompt (AI_READ_VERSION). About $0.0004 a job.
-import { AI_MODEL, AiLimitError, aiEnabled, JOB_PROMPT, JOB_TEXT_MAX, readJob, ROLE_TYPES } from "./ai";
+import { AI_MODEL, AiCreditError, AiLimitError, aiEnabled, JOB_PROMPT, JOB_TEXT_MAX, readJob, ROLE_TYPES } from "./ai";
 import { readyDb } from "./db";
 
 /** Bump when JOB_PROMPT asks for something new: every open job is read once more. */
@@ -124,6 +124,10 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
       } catch (e) {
         if (e instanceof AiLimitError) {
           s.stopped = "daily AI limit reached";
+          break;
+        }
+        if (e instanceof AiCreditError) {
+          s.stopped = "the API account is out of credit";
           break;
         }
         const wait = rateLimitWait(e);

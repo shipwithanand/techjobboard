@@ -7,7 +7,9 @@
 // Matching itself is plain math (lib/ai-match.ts), so cost doesn't grow with the number of people.
 //
 // Guard rails: nothing runs without ANTHROPIC_API_KEY, every call is counted per day in ai_usage,
-// and calls stop for the day at AI_DAILY_CALLS (default 4,000, roughly $1.50 a day at most).
+// and calls stop for the day at two separate caps: job reading at AI_DAILY_CALLS (default 4,000), and
+// people's calls (resume reads, fit notes, tailoring) at AI_PEOPLE_DAILY_CALLS (default 2,000), so big
+// job-reading batches never lock people out.
 import Anthropic from "@anthropic-ai/sdk";
 import { FAMILIES, LEVELS } from "../constants";
 import type { TailorAnswer } from "../tailor/apply";
@@ -17,6 +19,7 @@ import { readyDb } from "./db";
 
 export const AI_MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
 const DAILY_CALLS = Number(process.env.AI_DAILY_CALLS ?? 4000);
+const PEOPLE_DAILY_CALLS = Number(process.env.AI_PEOPLE_DAILY_CALLS ?? 2000);
 
 export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
 
@@ -34,12 +37,21 @@ export class AiLimitError extends Error {
   }
 }
 
-/** Calls made today (UTC), all kinds together. */
-export async function aiCallsToday(): Promise<number> {
+/** Calls made today (UTC): job reads, or people's calls (every other kind). */
+export async function aiCallsToday(jobs: boolean): Promise<number> {
   const sql = await readyDb();
-  const [r] = await sql<{ n: number }[]>`select coalesce(sum(calls), 0)::int as n from ai_usage where day = current_date`;
+  const [r] = await sql<{ n: number }[]>`select coalesce(sum(calls), 0)::int as n from ai_usage
+    where day = current_date and ${jobs ? sql`kind = 'job'` : sql`kind <> 'job'`}`;
   return r.n;
 }
+
+/** The API account is out of credit (HTTP 400 "credit balance is too low"). */
+export class AiCreditError extends Error {
+  constructor() {
+    super("The AI is paused for a moment on our side. Try again in a little while.");
+  }
+}
+const isCreditError = (e: unknown) => /credit balance/i.test(e instanceof Error ? e.message : String(e));
 
 async function record(kind: AiKind, input: number, output: number) {
   const sql = await readyDb();
@@ -51,16 +63,23 @@ async function record(kind: AiKind, input: number, output: number) {
 /** One structured call: the reply is JSON that matches `schema`. */
 async function ask<T>(kind: AiKind, system: string, user: string, schema: Record<string, unknown>, maxTokens = 1200, effort: "low" | "medium" = "low"): Promise<T> {
   if (!aiEnabled()) throw new Error("ANTHROPIC_API_KEY is not set");
-  if ((await aiCallsToday()) >= DAILY_CALLS) throw new AiLimitError();
-  const res = await anthropic().messages.create({
-    model: AI_MODEL,
-    max_tokens: maxTokens,
-    // Reading and listing, no reasoning needed: the cheapest settings.
-    thinking: { type: "disabled" },
-    output_config: { effort, format: { type: "json_schema", schema } },
-    system,
-    messages: [{ role: "user", content: user }],
-  });
+  const jobs = kind === "job";
+  if ((await aiCallsToday(jobs)) >= (jobs ? DAILY_CALLS : PEOPLE_DAILY_CALLS)) throw new AiLimitError();
+  let res: Anthropic.Message;
+  try {
+    res = await anthropic().messages.create({
+      model: AI_MODEL,
+      max_tokens: maxTokens,
+      // Reading and listing, no reasoning needed: the cheapest settings.
+      thinking: { type: "disabled" },
+      output_config: { effort, format: { type: "json_schema", schema } },
+      system,
+      messages: [{ role: "user", content: user }],
+    });
+  } catch (e) {
+    if (isCreditError(e)) throw new AiCreditError();
+    throw e;
+  }
   await record(kind, res.usage.input_tokens, res.usage.output_tokens);
   if (res.stop_reason === "refusal") throw new Error("The AI declined to read this text.");
   if (res.stop_reason === "max_tokens") throw new Error("The AI's answer was cut off.");

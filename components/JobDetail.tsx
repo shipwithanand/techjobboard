@@ -147,8 +147,15 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
     <article className="jd-art">
       {FEATURES.aiFacts && job.aiSummary?.length ? (
         <section className="jd-short">
-          <h2>In short</h2>
-          <ul>{job.aiSummary.map((x) => <li key={x}>{x}</li>)}</ul>
+          <h2>At a glance</h2>
+          <ul>
+            {job.aiSummary.map((x, i) => {
+              // Lines read "what you'd do", "Stack: ...", "Team: ..."; show the label in bold.
+              const m = /^(Stack|Team)\s*:\s*(.*)$/i.exec(x);
+              const label = m ? m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() : i === 0 ? "Work" : "";
+              return <li key={x}>{label && <b>{label}: </b>}{m ? m[2] : x}</li>;
+            })}
+          </ul>
         </section>
       ) : null}
       {job.summary.length > 0 && (

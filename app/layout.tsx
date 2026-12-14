@@ -16,7 +16,7 @@ import "./globals.css";
 const nunito = Nunito({ subsets: ["latin"], weight: ["600", "700", "800", "900"], variable: "--font-nunito", display: "swap" });
 
 const TITLE = "TechJobBoard · Tech jobs straight from the company";
-const DESCRIPTION = "Free tech job search. Every job comes straight from the employer's hiring system, checked live.";
+const DESCRIPTION = "Free tech job search. Every job is posted by the employer itself and checked to be still open.";
 
 export const metadata: Metadata = {
   // Lets pages give relative canonical and image URLs.

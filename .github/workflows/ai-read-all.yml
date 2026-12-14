@@ -40,6 +40,8 @@ jobs:
           MAX_JOBS: ${{ inputs.max_jobs }}
           AI_READ_BUDGET_MINUTES: "170"
           AI_READ_CONCURRENCY: "10"
+          # Stays under the API's 500,000 input tokens a minute (about 100 jobs a minute).
+          AI_INPUT_TPM: ${{ vars.AI_INPUT_TPM || '400000' }}
           AI_TECH_CHECK: ${{ vars.AI_TECH_CHECK || '0' }}
           AI_TECH_KEEP: ${{ vars.AI_TECH_KEEP || '' }}
         run: |

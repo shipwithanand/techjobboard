@@ -75,7 +75,8 @@ create table if not exists user_profiles (
   last_match_email_at timestamptz,            -- end of the window the last daily top-10 email covered
   avoid_skills     text[] not null default '{}',  -- stacks they'd rather skip: jobs that require one are left out
   home_state       text not null default '',      -- two-letter US state, '' = not said
-  relocate         boolean not null default false
+  relocate         boolean not null default false,
+  titles           text[] not null default '{}'   -- job titles they want, typed freely ("Java Developer")
 );
 -- Columns added after the first preview made the table. Checked first so nothing takes a lock
 -- when they're already there (an ALTER on every cold start once froze the site).
@@ -84,6 +85,11 @@ do $$ begin
     alter table user_profiles add column if not exists avoid_skills text[] not null default '{}',
       add column if not exists home_state text not null default '',
       add column if not exists relocate boolean not null default false;
+  end if;
+end $$;
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_name = 'user_profiles' and column_name = 'titles') then
+    alter table user_profiles add column if not exists titles text[] not null default '{}';
   end if;
 end $$;
 -- "More like this" / "Not for me" on matches. Not-for-me jobs never show in their matches again;

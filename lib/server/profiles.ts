@@ -1,6 +1,6 @@
 // AI matching (FEATURES.aiMatch), server side: each signed-in person's profile, their top
 // matches across every open job, and "Why do I fit?" notes. Tables: see USERS_SCHEMA_SQL.
-import { cleanProfile, dealBreaker, nearbyFamilies, scoreJob, type MatchJob } from "../ai-match";
+import { cleanProfile, dealBreaker, nearbyFamilies, scoreJob, titleWords, type MatchJob } from "../ai-match";
 import { FAMILIES } from "../constants";
 import type { EmploymentType, Job, Level, Profile, WorkSetting } from "../types";
 import { AiLimitError, explainFit, readResume, type FitNote, type ResumeReading } from "./ai";
@@ -30,11 +30,13 @@ interface ProfileRow {
   avoid_skills: string[] | null;
   home_state: string | null;
   relocate: boolean | null;
+  titles: string[] | null;
 }
 
 export const fromRow = (r: ProfileRow): Profile => ({
   resumeName: r.resume_name,
   roles: r.roles,
+  titles: r.titles ?? [],
   level: r.level,
   years: r.years,
   skills: r.skills,
@@ -64,12 +66,13 @@ export async function saveProfile(userId: string, input: unknown): Promise<Profi
   await ensureUserTables();
   const sql = await readyDb();
   await sql.begin(async (tx) => {
-    await tx`insert into user_profiles (user_id, resume_name, roles, level, years, skills, setting, min_pay, needs_visa, no_clearance, no_contract, daily_email, summary, avoid_skills, home_state, relocate)
-      values (${userId}, ${p.resumeName}, ${p.roles}, ${p.level}, ${p.years}, ${p.skills}, ${p.setting}, ${p.minPay}, ${p.needsVisa}, ${p.noClearance}, ${p.noContract}, ${p.dailyEmail}, ${p.summary}, ${p.avoidSkills}, ${p.homeState}, ${p.relocate})
+    await tx`insert into user_profiles (user_id, resume_name, roles, level, years, skills, setting, min_pay, needs_visa, no_clearance, no_contract, daily_email, summary, avoid_skills, home_state, relocate, titles)
+      values (${userId}, ${p.resumeName}, ${p.roles}, ${p.level}, ${p.years}, ${p.skills}, ${p.setting}, ${p.minPay}, ${p.needsVisa}, ${p.noClearance}, ${p.noContract}, ${p.dailyEmail}, ${p.summary}, ${p.avoidSkills}, ${p.homeState}, ${p.relocate}, ${p.titles})
       on conflict (user_id) do update set resume_name = excluded.resume_name, roles = excluded.roles, level = excluded.level, years = excluded.years,
         skills = excluded.skills, setting = excluded.setting, min_pay = excluded.min_pay, needs_visa = excluded.needs_visa,
         no_clearance = excluded.no_clearance, no_contract = excluded.no_contract, daily_email = excluded.daily_email,
-        summary = excluded.summary, avoid_skills = excluded.avoid_skills, home_state = excluded.home_state, relocate = excluded.relocate, updated_at = now()`;
+        summary = excluded.summary, avoid_skills = excluded.avoid_skills, home_state = excluded.home_state, relocate = excluded.relocate,
+        titles = excluded.titles, updated_at = now()`;
     // Old "Why do I fit?" answers were about the old profile.
     await tx`delete from user_fit_notes where user_id = ${userId}`;
   });
@@ -149,6 +152,7 @@ interface ScoreRow {
 }
 
 const toMatchJob = (r: ScoreRow): MatchJob => ({
+  title: r.title,
   family: r.family,
   level: r.level,
   yoe: r.yoe || (r.ai_years != null ? `${r.ai_years}+ yrs` : ""),
@@ -173,6 +177,9 @@ export interface TopMatches {
   liked: number[];
 }
 
+/** Extra order points for a job whose title matches one they want (on top of the role points in the %). */
+const TITLE_BOOST = 8;
+
 /** How much meaning-based closeness can lift a job in the order, on top of its match %. */
 const SIM_BOOST = 15;
 /** Fresh jobs rank higher (order only, the % is unchanged): full boost up to 3 days old, none by 21 days. */
@@ -196,6 +203,15 @@ export async function topMatches(
 ): Promise<TopMatches> {
   const sql = await readyDb();
   const fams = nearbyFamilies(p.roles);
+  // Which jobs to look at: the roles they want, plus any job whose title has the words of a title
+  // they want ("Java Developer" finds Java jobs filed under any role). Plain words only, for ILIKE.
+  const titleConds = (p.titles ?? [])
+    .map((t) => titleWords(t).filter((w) => /^[a-z0-9]{2,}$/.test(w) && w !== "engineer" && w !== "software"))
+    .filter((ws) => ws.length)
+    .map((ws) => ws.map((w) => sql`j.title ilike ${"%" + w + "%"}`).reduce((a, b) => sql`${a} and ${b}`));
+  const wanted = fams.length
+    ? [titleConds.reduce((a, b) => sql`${a} or ${b}`, sql`j.family = any(${fams}::text[])`)]
+    : [];
   const conds = [sql`j.closed_at is null`, sql`j.duplicate_of is null`, sql`not j.ai_not_tech`, sql`c.active`, sql`j.posted_at > now() - interval '30 days'`];
   if (p.needsVisa) conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
   if (p.noClearance) conds.push(sql`not j.clearance_required`);
@@ -226,7 +242,7 @@ export async function topMatches(
       sql<ScoreRow[]>`
         select ${cols}
         from jobs j join companies c on c.id = j.company_id left join job_ai a on a.job_id = j.id
-        where ${and([...conds, ...(fams.length ? [sql`j.family = any(${fams}::text[])`] : []), sql`not exists (select 1 from job_embed e where e.job_id = j.id)`])}
+        where ${and([...conds, ...wanted.map((w) => sql`(${w})`), sql`not exists (select 1 from job_embed e where e.job_id = j.id)`])}
         order by j.posted_at desc limit 800`,
     ]);
     rows = [...near, ...fresh];
@@ -234,7 +250,7 @@ export async function topMatches(
     rows = await sql<ScoreRow[]>`
       select ${cols}
       from jobs j join companies c on c.id = j.company_id left join job_ai a on a.job_id = j.id
-      where ${and(fams.length ? [...conds, sql`j.family = any(${fams}::text[])`] : conds)}
+      where ${and([...conds, ...wanted.map((w) => sql`(${w})`)])}
       order by j.posted_at desc limit 5000`;
   }
 
@@ -242,9 +258,10 @@ export async function topMatches(
     .map((r) => ({ id: Number(r.id), title: r.title, job: toMatchJob(r), posted: r.posted_at.getTime(), sim: r.sim == null ? null : simStrength(Number(r.sim)) }))
     .filter((x) => !dealBreaker(x.job, p))
     .map((x) => {
-      const score = scoreJob(x.job, p).score;
+      const m = scoreJob(x.job, p);
+      const score = m.score;
       // Unknown closeness (no embedding yet) counts as middling, so new jobs aren't buried.
-      return { ...x, score, rank: score + SIM_BOOST * (x.sim ?? (taste ? 0.4 : 0)) + FRESH_BOOST * freshness(x.posted) };
+      return { ...x, score, rank: score + TITLE_BOOST * (m.titleMatch ?? 0) + SIM_BOOST * (x.sim ?? (taste ? 0.4 : 0)) + FRESH_BOOST * freshness(x.posted) };
     })
     .filter((x) => x.score >= (opts.minScore ?? 0))
     .sort((a, b) => b.rank - a.rank || b.posted - a.posted)

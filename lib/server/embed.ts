@@ -201,8 +201,9 @@ export async function embedNewJobs(opts: { limit?: number; budgetMs?: number } =
 /* ---------- people ---------- */
 
 /** What a person is embedded from: the kind of work they do and want. */
-export function profileText(p: { roles: string[]; level: string; years: number; skills: string[]; summary: string }): string {
+export function profileText(p: { roles: string[]; titles?: string[]; level: string; years: number; skills: string[]; summary: string }): string {
   return [
+    p.titles?.length ? `Wants a job as ${p.titles.join(" or ")}.` : "",
     p.roles.length ? `Looking for ${p.roles.join(" or ")} roles, ${p.level} level, ${p.years} years of experience.` : `${p.level} level, ${p.years} years of experience.`,
     p.skills.length ? `Skills: ${p.skills.join(", ")}` : "",
     p.summary,

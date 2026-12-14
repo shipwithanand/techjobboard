@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { avoidedSkills, cleanProfile, dealBreaker, nearbyFamilies, scoreJob, skillKey, whyLine, type MatchJob } from "../lib/ai-match";
+import { avoidedSkills, cleanProfile, dealBreaker, nearbyFamilies, scoreJob, skillKey, titleMatch, titleWords, whyLine, type MatchJob } from "../lib/ai-match";
 import { normalize, simStrength, tasteVector } from "../lib/server/embed";
 import { cleanFeedback } from "../lib/server/match-feedback";
 import { FAMILIES } from "../lib/constants";
@@ -9,6 +9,7 @@ import type { Profile } from "../lib/types";
 const me: Profile = {
   resumeName: "me.pdf",
   roles: ["Backend"],
+  titles: [],
   level: "Senior",
   years: 6,
   skills: ["Golang", "PostgreSQL", "Kubernetes", "Amazon Web Services (AWS)", "Kafka"],
@@ -175,4 +176,40 @@ test("taste moves toward liked jobs and away from disliked ones", () => {
   assert.deepEqual(tasteVector(me3, [], []), [1, 0, 0]);
   assert.equal(simStrength(0.1), 0);
   assert.equal(simStrength(0.9), 1);
+});
+
+test("job titles compare by the words that say what the job is", () => {
+  assert.deepEqual(titleWords("Sr. Full-Stack Developer (React)"), ["fullstack", "engineer", "react"]);
+  assert.equal(titleMatch("Senior Software Engineer, Java", "Java Developer"), 1);
+  assert.equal(titleMatch("Java Developer II", "Senior Java Developer"), 1); // level words don't count
+  assert.equal(titleMatch("Back End Engineer", "Backend Engineer"), 1);
+  assert.equal(titleMatch("SWE, Payments", "Software Engineer"), 1);
+  assert.equal(titleMatch("Java Architect", "Java Developer"), 0.5); // the specific word, a different kind of job
+  assert.equal(titleMatch("Software Engineer", "Backend Engineer"), 0);
+  assert.equal(titleMatch("Software Engineering Manager", "Software Engineer"), 0);
+  assert.equal(titleMatch("JavaScript Engineer", "Java Developer"), 0);
+  assert.equal(titleMatch("Anything", ""), 0);
+});
+
+test("a wanted title lifts the role points, even outside the roles asked for", () => {
+  const withTitles = { ...me, titles: ["Java Developer"] };
+  const role = (j: MatchJob, p: Profile) => scoreJob(j, p).parts.find((x) => x.key === "role")!;
+  // Right family, no titles given: full role points, as before.
+  assert.equal(role(job, me).points, 20);
+  // Titles given: a right-family job whose title doesn't match keeps 3/4.
+  assert.equal(role({ ...job, title: "Backend Engineer" }, withTitles).points, 15);
+  // A matching title counts in full, even in another family.
+  const java = role({ ...job, family: "Software", title: "Senior Java Developer" }, withTitles);
+  assert.equal(java.points, 20);
+  assert.match(java.detail, /Java Developer/);
+  assert.equal(scoreJob({ ...job, family: "Software", title: "Senior Java Developer" }, withTitles).titleMatch, 1);
+  // A close title (same specific word, other kind of job) in the right family: in between.
+  assert.equal(role({ ...job, title: "Java Architect" }, withTitles).points, 17.5);
+  assert.match(whyLine(scoreJob({ ...job, title: "Java Developer" }, withTitles)), /your title/);
+});
+
+test("wanted titles are cleaned: trimmed, no repeats, at most 5", () => {
+  const p = cleanProfile({ ...me, titles: [" Java Developer ", "java developer", "", 7, "A", "B", "C", "D", "E"] }, FAMILIES)!;
+  assert.deepEqual(p.titles, ["Java Developer", "A", "B", "C", "D"]);
+  assert.deepEqual(cleanProfile({ ...me, titles: undefined }, FAMILIES)!.titles, []);
 });

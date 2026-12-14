@@ -10,7 +10,10 @@ import { isStateCode } from "./us-states";
 import type { FitStatus, Job, Level, MatchPart, MatchResult, Profile } from "./types";
 
 /** The job fields scoring reads. */
-export type MatchJob = Pick<Job, "family" | "level" | "yoe" | "setting" | "location" | "states" | "pay" | "mustHave" | "niceToHave" | "visa" | "clearance" | "employmentType">;
+export type MatchJob = Pick<Job, "family" | "level" | "yoe" | "setting" | "location" | "states" | "pay" | "mustHave" | "niceToHave" | "visa" | "clearance" | "employmentType"> & {
+  /** The posting's title, for "Job titles you want". */
+  title?: string;
+};
 
 const LEVEL_ORDER: Level[] = ["Intern", "New grad", "Mid", "Senior", "Staff+"];
 
@@ -63,6 +66,85 @@ export function skillKey(raw: string): string {
   return ALIAS.get(bare) ?? bare;
 }
 
+/* ---------- job titles ---------- */
+
+// Phrases that mean one thing, written as one word so "Full Stack" and "full-stack" compare equal.
+const TITLE_PHRASES: [RegExp, string][] = [
+  [/\bfull[\s-]?stack\b/g, "fullstack"],
+  [/\bfront[\s-]?end\b/g, "frontend"],
+  [/\bback[\s-]?end\b/g, "backend"],
+  [/\bdev[\s-]?ops\b/g, "devops"],
+  [/\bmachine learning\b/g, "ml"],
+  [/\bartificial intelligence\b/g, "ai"],
+  [/\bsite reliability\b/g, "sre"],
+  [/\bquality assurance\b/g, "qa"],
+  [/\bdata base\b/g, "database"],
+  [/\bsoftware development engineer in test\b|\bsdet\b/g, "qa engineer"],
+  [/\bsoftware development engineer\b|\bsde\b|\bswe\b/g, "software engineer"],
+  [/\bc\+\+/g, "cpp"],
+  [/\bc#/g, "csharp"],
+  [/\.net\b/g, "dotnet"],
+  [/\bnode\.?js\b/g, "node"],
+  [/\breact\.?js\b/g, "react"],
+  [/\bgolang\b/g, "go"],
+];
+// Same word, different spelling. Engineer, developer and programmer count as one job here.
+const TITLE_WORDS: Record<string, string> = {
+  developer: "engineer", dev: "engineer", programmer: "engineer", eng: "engineer", engr: "engineer", engineers: "engineer",
+  mgr: "manager", ml: "ml", ai: "ml", "ml/ai": "ml", "ai/ml": "ml", reliability: "sre", ios: "ios", android: "android",
+  scientists: "scientist", analysts: "analyst", architects: "architect",
+};
+// Level and filler words: level has its own points, so "Senior Java Developer" still matches a plain "Java Developer" job.
+const TITLE_SKIP = new Set([
+  "senior", "sr", "junior", "jr", "staff", "principal", "lead", "mid", "level", "entry", "associate", "intern", "internship", "new", "grad", "graduate",
+  "i", "ii", "iii", "iv", "v", "1", "2", "3", "4", "5", "the", "and", "of", "for", "in", "at", "with", "a", "an", "to", "remote", "hybrid", "onsite", "us", "usa",
+  "contract", "fulltime", "full", "time", "part", "role", "position", "team",
+]);
+
+/** The words of a job title that say what the job is: "Sr. Full-Stack Developer (React)" -> fullstack, engineer, react. */
+export function titleWords(raw: string): string[] {
+  let s = ` ${raw.toLowerCase()} `;
+  for (const [re, to] of TITLE_PHRASES) s = s.replace(re, ` ${to} `);
+  const out = s
+    .split(/[^a-z0-9+#/]+/)
+    .flatMap((w) => (w.includes("/") && !TITLE_WORDS[w] ? w.split("/") : [w]))
+    .map((w) => TITLE_WORDS[w] ?? w)
+    .filter((w) => w && !TITLE_SKIP.has(w));
+  return [...new Set(out)];
+}
+
+/** Words common to most tech titles: on their own they don't make a match. */
+const GENERIC = new Set(["engineer", "software", "engineering"]);
+
+/**
+ * How well a job's title matches one the person wants: 1 = every word of theirs is in it
+ * ("Java Developer" vs "Senior Software Engineer, Java"), 0.5 = the specific words are but the
+ * kind of job differs, or most of them are; 0 = not really.
+ */
+export function titleMatch(jobTitle: string, wanted: string): number {
+  const want = titleWords(wanted);
+  if (!want.length) return 0;
+  const job = new Set(titleWords(jobTitle));
+  const hit = want.filter((w) => job.has(w));
+  if (hit.length === want.length) return 1;
+  const specific = want.filter((w) => !GENERIC.has(w));
+  const specificHit = specific.filter((w) => job.has(w));
+  if (!specific.length) return 0; // "Software Engineer" wanted, but the job is something else
+  if (specificHit.length === specific.length) return 0.5;
+  return specific.length >= 3 && specificHit.length >= specific.length - 1 && want.some((w) => GENERIC.has(w) && job.has(w)) ? 0.5 : 0;
+}
+
+/** The best of the person's wanted titles for this job, or null when they gave none. */
+export function bestTitle(jobTitle: string | undefined, wanted: string[] | undefined): { title: string; strength: number } | null {
+  if (!wanted?.length || !jobTitle) return null;
+  let best = { title: wanted[0], strength: 0 };
+  for (const t of wanted) {
+    const m = titleMatch(jobTitle, t);
+    if (m > best.strength) best = { title: t, strength: m };
+  }
+  return best;
+}
+
 /* ---------- deal-breakers ---------- */
 
 /** Why a job is left out of someone's matches entirely, or null. */
@@ -107,14 +189,24 @@ export function scoreJob(job: MatchJob, p: Profile): MatchResult {
   const skillPts = WEIGHTS.skills * (0.8 * coverage + 0.2 * core);
   const nicePts = job.niceToHave.length ? (WEIGHTS.nice * matchedNice.length) / job.niceToHave.length : WEIGHTS.nice * 0.6;
 
-  // Role.
-  let rolePts: number = WEIGHTS.role;
+  // Role: the kind of role (family), and the job titles they want when they gave any.
+  let famFrac = 1;
   let roleDetail = `${job.family} role`;
   if (p.roles.length && !p.roles.includes(job.family)) {
     const near = p.roles.some((r) => NEAR[r]?.includes(job.family));
-    rolePts = near ? WEIGHTS.role * 0.5 : 0;
+    famFrac = near ? 0.5 : 0;
     roleDetail = `${job.family} role; you asked for ${p.roles.join(" or ")}`;
   } else if (p.roles.length) roleDetail += ", as you asked";
+  // A title they asked for is the strongest sign: it counts in full even outside their role
+  // families. With titles given, a right-family job whose title doesn't match keeps 3/4.
+  const title = bestTitle(job.title, p.titles);
+  let roleFrac = famFrac;
+  if (title) {
+    roleFrac = Math.max(title.strength, famFrac * 0.75 + title.strength * 0.25);
+    if (title.strength === 1) roleDetail = `Title matches "${title.title}"`;
+    else if (title.strength > 0) roleDetail = `Title is close to "${title.title}"; ${roleDetail.charAt(0).toLowerCase()}${roleDetail.slice(1)}`;
+  }
+  const rolePts = WEIGHTS.role * roleFrac;
 
   // Level: the years the posting asks for when it says, else its level.
   const min = yoeMin(job.yoe);
@@ -175,7 +267,7 @@ export function scoreJob(job: MatchJob, p: Profile): MatchResult {
   ];
   let score = Math.round(parts.reduce((s, x) => s + x.points, 0));
   if (dealBreaker(job, p)) score = Math.min(score, 20);
-  return { score, parts, matchedSkills, missingSkills, matchedNice };
+  return { score, parts, matchedSkills, missingSkills, matchedNice, titleMatch: title?.strength ?? 0 };
 }
 
 /** One short line on why a job fits, from the score's parts: "5 of 6 skills · right level · remote". No AI call. */
@@ -184,7 +276,8 @@ export function whyLine(m: MatchResult): string {
   const bits: string[] = [];
   const sk = part("skills");
   if (sk && sk.detail.startsWith("You have")) bits.push(`${m.matchedSkills.length} of ${m.matchedSkills.length + m.missingSkills.length} skills`);
-  if (part("role")?.status === "good") bits.push("your role");
+  if (m.titleMatch === 1) bits.push("your title");
+  else if (part("role")?.status === "good") bits.push("your role");
   const lv = part("level");
   if (lv?.status === "good") bits.push("right level");
   else if (lv?.status === "miss") bits.push(/below/.test(lv.detail) ? "below your level" : "a stretch on level");
@@ -205,9 +298,12 @@ export const matchWord = (score: number) => (score >= 75 ? "Great match" : score
 export const MAX_ROLES = 3;
 export const MAX_SKILLS = 60;
 export const MAX_AVOID = 30;
+export const MAX_TITLES = 5;
 
 const LEVELS: Level[] = LEVEL_ORDER;
 const SETTINGS = ["Remote", "Hybrid", "Onsite"] as const;
+
+const uniqueCi = (xs: string[]) => xs.filter((s, i) => xs.findIndex((o) => o.toLowerCase() === s.toLowerCase()) === i);
 
 /** A profile from untrusted input (the browser), with every field checked and capped. */
 export function cleanProfile(input: unknown, families: readonly string[]): Profile | null {
@@ -220,6 +316,7 @@ export function cleanProfile(input: unknown, families: readonly string[]): Profi
   return {
     resumeName: typeof x.resumeName === "string" ? x.resumeName.slice(0, 200) : "",
     roles: strs(x.roles, 50).filter((r) => families.includes(r)).slice(0, MAX_ROLES),
+    titles: uniqueCi(strs(x.titles, 20, 80)).slice(0, MAX_TITLES),
     level,
     years,
     skills: strs(x.skills, MAX_SKILLS),

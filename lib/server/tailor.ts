@@ -1,9 +1,10 @@
 // Resume tailoring (FEATURES.resumeTailor): rewrite the person's stored resume for one job.
 import { applyAnswer, blocksForAi, coveredTerms } from "../tailor/apply";
-import type { Tailored } from "../tailor/types";
-import { AiCreditError, AiLimitError, tailorResume } from "./ai";
+import type { OutBlock, Tailored } from "../tailor/types";
+import { AiCreditError, AiLimitError, shortenLines, tailorResume } from "./ai";
 import { readyDb } from "./db";
-import { getResumeBlocks, putTailored } from "./resume-store";
+import { pdfFit, type PdfFit } from "./pdf-keep";
+import { getResumeBlocks, getResumeFile, putTailored } from "./resume-store";
 
 /** Tailored resumes one person may make per day. */
 export const TAILORS_PER_DAY = Number(process.env.AI_TAILORS_PER_DAY ?? 5);
@@ -60,10 +61,19 @@ export async function tailorFor(userId: string, jobId: number): Promise<TailorRe
     return { ok: false, status: 429, error: `You've tailored ${TAILORS_PER_DAY} resumes today. You get ${TAILORS_PER_DAY} more tomorrow.` };
   }
   const terms = jobTerms(job);
+  // PDF resumes keep their own design: each line gets a length budget, and nothing is added or moved.
+  let fit: PdfFit | null = null;
+  const file = await getResumeFile(userId).catch(() => null);
+  if (file?.meta.kind === "pdf") fit = await pdfFit(file.bytes, blocks).catch((e) => (console.error("pdf fit failed", e), null));
   try {
     const text = [job.requirements.length ? `Requirements:\n- ${job.requirements.join("\n- ")}` : "", job.description].filter(Boolean).join("\n\n");
-    const answer = await tailorResume(blocksForAi(blocks), { title: job.title, company: job.company, mustHave: terms.must, niceToHave: terms.nice, keywords: terms.keywords, text });
-    const out = applyAnswer(blocks, answer);
+    const answer = await tailorResume(
+      blocksForAi(blocks, fit?.budgets),
+      { title: job.title, company: job.company, mustHave: terms.must, niceToHave: terms.nice, keywords: terms.keywords, text },
+      { keepLayout: !!fit },
+    );
+    const out = applyAnswer(blocks, answer, { keepLayout: !!fit });
+    if (fit) await fitRewrites(out, fit);
     const covered = coveredTerms([...terms.must, ...terms.nice, ...terms.keywords], out);
     const tailored: Tailored = {
       jobId,
@@ -82,5 +92,32 @@ export async function tailorFor(userId: string, jobId: number): Promise<TailorRe
     console.error("tailor failed", msg);
     if (msg.includes("ANTHROPIC_API_KEY")) return { ok: false, status: 503, error: "Resume tailoring isn't switched on for this site yet." };
     return { ok: false, status: 502, error: "The AI couldn't tailor your resume just now. Try again in a minute." };
+  }
+}
+
+/**
+ * Rewrites that don't fit their space in the person's PDF get one more try, shorter; any still too
+ * long keep their old words, so the preview matches the PDF the person downloads.
+ */
+async function fitRewrites(out: OutBlock[], fit: PdfFit) {
+  const over = async () => {
+    const bad: OutBlock[] = [];
+    for (const b of out) if (b.change === "reworded" && (!fit.budgets[b.id] || !(await fit.fits(b.id, b.text)))) bad.push(b);
+    return bad;
+  };
+  let bad = await over();
+  if (!bad.length) return;
+  // Lines we couldn't find on the page can't change at all; the rest get one shorter try.
+  const short = await shortenLines(bad.filter((b) => fit.budgets[b.id]).map((b) => ({ id: b.id, text: b.text, max: Math.round((fit.budgets[b.id] ?? b.text.length) * 0.95) }))).catch(() => []);
+  for (const r of short) {
+    const b = bad.find((x) => x.id === r.id);
+    const text = String(r.text ?? "").replace(/\s+/g, " ").trim();
+    if (b && text) b.text = text;
+  }
+  bad = await over();
+  for (const b of bad) {
+    b.text = b.was ?? b.text;
+    b.change = "same";
+    delete b.was;
   }
 }

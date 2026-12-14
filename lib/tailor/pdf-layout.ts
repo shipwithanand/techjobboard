@@ -18,6 +18,8 @@ interface Item {
 
 interface Line {
   page: number;
+  /** Text column on the page (0 = whole page or the first column), for two-column designs. */
+  col: number;
   y: number;
   x: number;
   right: number;
@@ -78,9 +80,10 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
       const m = colors.get(f);
       if (!m) return "";
       const best = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      // Near-black counts as plain black.
+      // Near-black counts as plain black. Near-white too: it sits on a dark band or sidebar that the
+      // rebuilt page doesn't have, so it would vanish as white on white.
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(best.slice(i, i + 2), 16));
-      return Math.max(r, g, b) < 0x48 ? "" : best;
+      return Math.max(r, g, b) < 0x48 || 0.299 * r + 0.587 * g + 0.114 * b > 0xb0 ? "" : best;
     };
     const fontInfo = (f: string) => {
       let name = "";
@@ -98,13 +101,22 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
       const size = Math.hypot(it.transform[2], it.transform[3]);
       items.push({ str: it.str, x: it.transform[4], y: view.height - it.transform[5], w: it.width, size, font: it.fontName });
     }
-    items.sort((a, b) => a.y - b.y || a.x - b.x);
-    const rows: Item[][] = [];
-    for (const it of items) {
-      const row = rows.find((r) => Math.abs(r[0].y - it.y) < Math.max(2, it.size * 0.35));
-      if (row) row.push(it);
-      else rows.push([it]);
-    }
+    // Two-column designs (a sidebar, or two text columns) are read one column at a time, top to
+    // bottom, so a sidebar's lines don't get joined to the main column's lines beside them.
+    const rows: (Item[] & { col?: number })[] = [];
+    // Each group's left and right edge; null = the group spans the page (one column, or a header).
+    const bounds: ([number, number] | null)[] = [];
+    columns(items, view.width).forEach(({ items: group, side }, col) => {
+      bounds[col] = side === "page" ? null : [Math.min(...group.map((i) => i.x)), Math.max(...group.map((i) => i.x + i.w))];
+      group.sort((a, b) => a.y - b.y || a.x - b.x);
+      const groupRows: Item[][] = [];
+      for (const it of group) {
+        const row = groupRows.find((r) => Math.abs(r[0].y - it.y) < Math.max(2, it.size * 0.35));
+        if (row) row.push(it);
+        else groupRows.push([it]);
+      }
+      for (const r of groupRows) rows.push(Object.assign(r, { col }));
+    });
     for (const row of rows) {
       row.sort((a, b) => a.x - b.x);
       let bullet = false;
@@ -130,7 +142,6 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
       const info = fontInfo(main.font);
       const x = row[0].x;
       const right = row[row.length - 1].x + row[row.length - 1].w;
-      const center = (x + right) / 2;
       const style: BlockStyle = {
         ...DEFAULT_STYLE,
         font: info.family,
@@ -139,23 +150,31 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
         bold: info.bold,
         italic: info.italic,
         color: colorOf(main.font),
-        align: Math.abs(center - view.width / 2) < 12 && right - x < view.width * 0.75 && !text.includes("\t") ? "center" : "left",
+        // Centered within its column (or the page), and not starting at the column's left edge.
+        align: centered(x, right, bounds[row.col ?? 0] ?? null, view.width) && !text.includes("\t") ? "center" : "left",
         caps: text.length > 3 && text === text.toUpperCase() && /[A-Z]/.test(text),
       };
-      lines.push({ page: n, y: main.y, x, right, text, bullet, style });
+      lines.push({ page: n, col: row.col ?? 0, y: main.y, x, right, text, bullet, style });
     }
   }
   // Bullets drawn as shapes leave no text: an indented line that starts a paragraph is a bullet.
-  const xs = new Map<number, number>();
-  for (const l of lines) xs.set(Math.round(l.x), (xs.get(Math.round(l.x)) ?? 0) + 1);
-  const margin = Math.min(...[...xs.entries()].filter(([, c]) => c >= 3).map(([x]) => x), Infinity);
-  if (Number.isFinite(margin)) for (const l of lines) if (!l.bullet && l.style.align === "left" && l.x > margin + 6 && l.x < margin + 40) l.bullet = l.guessed = true;
+  // (Each column has its own left edge.)
+  const margins = new Map<string, number>();
+  for (const key of new Set(lines.map((l) => `${l.page}:${l.col}`))) {
+    const xs = new Map<number, number>();
+    for (const l of lines) if (`${l.page}:${l.col}` === key) xs.set(Math.round(l.x), (xs.get(Math.round(l.x)) ?? 0) + 1);
+    margins.set(key, Math.min(...[...xs.entries()].filter(([, c]) => c >= 3).map(([x]) => x), Infinity));
+  }
+  for (const l of lines) {
+    const margin = margins.get(`${l.page}:${l.col}`) ?? Infinity;
+    if (Number.isFinite(margin) && !l.bullet && l.style.align === "left" && l.x > margin + 6 && l.x < margin + 40) l.bullet = l.guessed = true;
+  }
   // Join wrapped lines back into one paragraph or bullet.
   const widest = Math.max(...lines.map((l) => l.right - l.x), 1);
   const merged: Line[] = [];
   for (const l of lines) {
     const prev = merged[merged.length - 1];
-    const same = prev && prev.page === l.page && Math.abs(prev.style.size - l.style.size) < 0.6 && prev.style.bold === l.style.bold && prev.style.font === l.style.font;
+    const same = prev && prev.page === l.page && prev.col === l.col && l.y > prev.y && Math.abs(prev.style.size - l.style.size) < 0.6 && prev.style.bold === l.style.bold && prev.style.font === l.style.font;
     const close = prev && l.y - prev.y < l.style.size * 1.75;
     const fullPrev = prev && prev.right - prev.x > widest * 0.6 && !prev.text.includes("\t");
     const label = /^[A-Z][\w &/+.()-]{1,30}:\s/.test(l.text) || (/[.!?]$/.test(prev?.text ?? "") && /^[A-Z]/.test(l.text));
@@ -168,4 +187,67 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
     } else merged.push({ ...l });
   }
   return classify(merged.map((l) => ({ text: l.text, style: l.style, list: l.bullet })));
+}
+
+/**
+ * Splits a page's text into reading groups: anything across the top that spans both columns, then
+ * the left column, then the right column, then anything else that spans. A page with no clear gutter
+ * (one column, or dates pushed to the right edge) stays one group.
+ */
+export function columns<T extends { x: number; y: number; w: number }>(items: T[], pageWidth: number): { items: T[]; side: "page" | "left" | "right" }[] {
+  const whole = [{ items, side: "page" as const }];
+  if (items.length < 12) return whole;
+  const crosses = (it: T, g: number) => it.x < g - 1 && it.x + it.w > g + 1;
+  const allowed = Math.max(2, Math.floor(items.length * 0.08));
+  // Every 2pt from 20% to 80% across: how many items would a gutter there cut through?
+  const cand: { g: number; cut: number }[] = [];
+  for (let g = pageWidth * 0.2; g <= pageWidth * 0.8; g += 2) {
+    let cut = 0;
+    let left = 0;
+    let right = 0;
+    for (const it of items) {
+      if (crosses(it, g)) cut++;
+      else if (it.x + it.w <= g + 1) left++;
+      else right++;
+    }
+    const minSide = Math.max(5, items.length * 0.15);
+    if (cut <= allowed && left >= minSide && right >= minSide) cand.push({ g, cut });
+  }
+  if (!cand.length) return whole;
+  // The widest run of gutter positions (a real gutter is wide; a gap between two words is not).
+  // A header line across the top may cut it; that's allowed above.
+  let run: number[] = [cand[0].g];
+  let widest = run;
+  for (let i = 1; i < cand.length; i++) {
+    run = cand[i].g - cand[i - 1].g <= 2.5 ? [...run, cand[i].g] : [cand[i].g];
+    if (run.length > widest.length) widest = run;
+  }
+  if (widest.length < 5) return whole; // under ~10pt of free space: not a gutter
+  const g = widest[Math.floor(widest.length / 2)];
+  const left: T[] = [];
+  const right: T[] = [];
+  const span: T[] = [];
+  for (const it of items) (crosses(it, g) ? span : it.x + it.w <= g + 1 ? left : right).push(it);
+  // Both sides must really run side by side, not one above the other.
+  const yr = (a: T[]) => [Math.min(...a.map((i) => i.y)), Math.max(...a.map((i) => i.y))];
+  const [lt, lb] = yr(left);
+  const [rt, rb] = yr(right);
+  if (Math.min(lb, rb) - Math.max(lt, rt) < Math.min(lb - lt, rb - rt) * 0.5) return whole;
+  const top = Math.min(lt, rt);
+  const head = span.filter((i) => i.y < top);
+  const tail = span.filter((i) => i.y >= top);
+  const out = [
+    { items: head, side: "page" as const },
+    { items: left, side: "left" as const },
+    { items: right, side: "right" as const },
+    { items: tail, side: "page" as const },
+  ];
+  return out.filter((g) => g.items.length);
+}
+
+function centered(x: number, right: number, col: [number, number] | null, pageWidth: number): boolean {
+  const mid = (x + right) / 2;
+  if (!col) return Math.abs(mid - pageWidth / 2) < 12 && right - x < pageWidth * 0.75;
+  const [lo, hi] = col;
+  return Math.abs(mid - (lo + hi) / 2) < 8 && right - x < (hi - lo) * 0.75 && x > lo + 8;
 }

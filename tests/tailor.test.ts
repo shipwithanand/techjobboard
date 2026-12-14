@@ -128,3 +128,58 @@ test("job terms: AI read v2 keywords, older rows and covered terms", async () =>
   ]);
   assert.deepEqual(shown, ["Kubernetes", "Go", "incident response", "SOC 2"]);
 });
+
+/* ---------- PDF reading order (two-column designs) ---------- */
+import { columns, pdfBlocks } from "../lib/tailor/pdf-layout";
+
+const box = (x: number, y: number, w: number) => ({ x, y, w });
+
+test("splits a sidebar design into columns and keeps a one-column page whole", () => {
+  // Sidebar at x 20-170, main column at x 200-580, a name across the top.
+  const side = Array.from({ length: 10 }, (_, i) => box(20, 100 + i * 14, 120));
+  const main = Array.from({ length: 20 }, (_, i) => box(200, 90 + i * 14, i % 3 ? 370 : 200));
+  const name = box(150, 40, 300);
+  const g = columns([name, ...side, ...main], 612);
+  assert.deepEqual(g.map((x) => [x.side, x.items.length]), [["page", 1], ["left", 10], ["right", 20]]);
+
+  // One column with dates pushed to the right edge: no split.
+  const body = Array.from({ length: 20 }, (_, i) => box(50, 90 + i * 14, i % 4 ? 480 : 250));
+  const dates = Array.from({ length: 4 }, (_, i) => box(500, 90 + i * 56, 60));
+  assert.equal(columns([...body, ...dates], 612).length, 1);
+});
+
+test("reads a two-column PDF one column at a time", async () => {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([612, 792]);
+  const f = await doc.embedFont(StandardFonts.Helvetica);
+  const fb = await doc.embedFont(StandardFonts.HelveticaBold);
+  page.drawRectangle({ x: 0, y: 0, width: 180, height: 792, color: rgb(0.12, 0.23, 0.37) });
+  const white = rgb(1, 1, 1);
+  const side: [string, boolean][] = [["CONTACT", true], ["sam@example.com", false], ["(555) 010-2000", false], ["SKILLS", true], ["Python, Go", false], ["AWS, Docker", false], ["Kubernetes", false], ["EDUCATION", true], ["B.S. Computer Science", false], ["State University, 2018", false]];
+  page.drawText("Sam Park", { x: 24, y: 740, size: 22, font: fb, color: white });
+  side.forEach(([t, b], i) => page.drawText(t, { x: 24, y: 700 - i * 16, size: b ? 10 : 10, font: b ? fb : f, color: white }));
+  const main: [string, number, boolean][] = [
+    ["EXPERIENCE", 210, true],
+    ["Senior Engineer", 210, true],
+    ["Built the billing service in Go for 400 customers and moved it to", 224, false],
+    ["Kubernetes.", 224, false],
+    ["Cut deploy time from 40 to 9 minutes with new CI checks.", 224, false],
+    ["Led the on-call rotation for the payments team of six.", 224, false],
+    ["Engineer", 210, true],
+    ["Wrote data pipelines in Python for daily sales reports and", 224, false],
+    ["dashboards.", 224, false],
+    ["Added tests that caught 30 bugs before release.", 224, false],
+  ];
+  main.forEach(([t, x, b], i) => page.drawText(t, { x, y: 700 - i * 14, size: 10.5, font: b ? fb : f }));
+  const blocks = await pdfBlocks(await doc.save());
+  const text = blocks.map((b) => b.text);
+  // Sidebar lines stay on their own, in order, and never join main-column lines.
+  assert.ok(text.indexOf("sam@example.com") < text.indexOf("Python, Go"));
+  assert.ok(text.indexOf("Kubernetes") < text.indexOf("EXPERIENCE"), "sidebar first, then the main column");
+  assert.ok(text.every((t) => !(t.includes("@") && t.includes("Engineer"))), "no line mixes both columns");
+  // Wrapped lines in the main column join back into one bullet.
+  assert.ok(text.includes("Built the billing service in Go for 400 customers and moved it to Kubernetes."));
+  // White sidebar text is not kept as white (the rebuilt page has no dark sidebar behind it).
+  assert.ok(blocks.every((b) => b.style.color !== "#ffffff"));
+});

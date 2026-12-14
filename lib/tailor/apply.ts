@@ -25,7 +25,8 @@ function bulletRun(list: { kind: string }[], i: number): [number, number] | null
   return [s, e];
 }
 
-export function applyAnswer(blocks: Block[], a: TailorAnswer): OutBlock[] {
+/** `keepLayout`: the person's PDF keeps its exact design, so lines can't be added or moved. */
+export function applyAnswer(blocks: Block[], a: TailorAnswer, opts: { keepLayout?: boolean } = {}): OutBlock[] {
   const out: OutBlock[] = blocks.map((b) => ({ ...b, change: "same" }));
   const at = (id: string) => out.findIndex((b) => b.id === id);
 
@@ -37,7 +38,7 @@ export function applyAnswer(blocks: Block[], a: TailorAnswer): OutBlock[] {
     out[i] = { ...out[i], was: out[i].text, text, change: "reworded" };
   }
 
-  for (const m of a.moves ?? []) {
+  for (const m of opts.keepLayout ? [] : a.moves ?? []) {
     const from = at(String(m.id));
     const to = at(String(m.before));
     const run = bulletRun(out, from);
@@ -47,7 +48,7 @@ export function applyAnswer(blocks: Block[], a: TailorAnswer): OutBlock[] {
   }
 
   let n = 0;
-  for (const add of a.additions ?? []) {
+  for (const add of opts.keepLayout ? [] : a.additions ?? []) {
     if (n >= MAX_ADDS) break;
     const text = clean(add.text);
     let i = at(String(add.after));
@@ -66,8 +67,9 @@ export function applyAnswer(blocks: Block[], a: TailorAnswer): OutBlock[] {
   return out;
 }
 
-/** Plain-text view of the blocks for the AI: one line each, with id and part. */
-export const blocksForAi = (blocks: Block[]) => blocks.map((b) => `[${b.id}|${b.kind}] ${b.text.replace(/\t+/g, "  |  ")}`).join("\n");
+/** Plain-text view of the blocks for the AI: one line each, with id, part and (PDF designs) the most characters that fit. */
+export const blocksForAi = (blocks: Block[], budgets: Record<string, number> = {}) =>
+  blocks.map((b) => `[${b.id}|${b.kind}${budgets[b.id] ? `|max ${budgets[b.id]}` : ""}] ${b.text.replace(/\t+/g, "  |  ")}`).join("\n");
 
 /**
  * The job's own terms (must-have, nice-to-have, other keywords) that the tailored resume shows,

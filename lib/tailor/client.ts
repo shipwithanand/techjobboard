@@ -80,10 +80,23 @@ export async function downloadWord(t: Tailored, layout: Layout, resume: ResumeMe
   download(bytes, fileName(who, company, "docx"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
 }
 
-export async function downloadPdf(t: Tailored, layout: Layout, company: string) {
-  const { resumePdf } = await import("./pdf-out");
+/**
+ * PDF: for a PDF upload in "Your layout", their own PDF with the new words in place (made on the
+ * server); if that can't be done, a rebuild that looks like it. Returns how many rewritten lines
+ * didn't fit and kept their old words (0 for the rebuild).
+ */
+export async function downloadPdf(t: Tailored, layout: Layout, company: string, resume?: ResumeMeta | null): Promise<number> {
   const who = t.blocks.find((b) => b.kind === "name")?.text ?? "";
+  if (layout === "theirs" && resume?.kind === "pdf") {
+    const res = await fetch("/api/tailor/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ blocks: t.blocks }) }).catch(() => null);
+    if (res?.ok) {
+      download(new Uint8Array(await res.arrayBuffer()), fileName(who, company, "pdf"), "application/pdf");
+      return Number(res.headers.get("X-Tailor-Missed") ?? 0) || 0;
+    }
+  }
+  const { resumePdf } = await import("./pdf-out");
   download(await resumePdf(t.blocks, layout, `${who} resume`), fileName(who, company, "pdf"), "application/pdf");
+  return 0;
 }
 
 /** Words added to a line (for green marks), when the change only adds words; null otherwise. */

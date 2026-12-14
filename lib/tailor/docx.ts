@@ -157,7 +157,8 @@ export function classify(raw: (Omit<Block, "id" | "kind"> & { list?: boolean; he
     if (i === nameAt) kind = "name";
     else if (i <= nameAt + 2 && i > nameAt && /@|\+?\d[\d\s().-]{7,}|linkedin|github|\.com|\|/i.test(t)) kind = "contact";
     else if (r.list) kind = "bullet";
-    else if ((r.heading || ((r.style.caps || r.style.size > body + 0.4) && words <= 5) || (r.style.bold && r.style.caps)) && words <= 6 && !/[.:]$/.test(t)) kind = "heading";
+    // A line with dates on the right ("Engineer\t2019 – 2022") is a role line, never a heading.
+    else if ((r.heading || ((r.style.caps || r.style.size > body + 0.4) && words <= 5) || (r.style.bold && r.style.caps)) && words <= 6 && !/[.:]$/.test(t) && !/\t.*\d{4}/.test(t)) kind = "heading";
     else if (t.includes("\t") || (r.style.bold && words <= 14 && !/[.]$/.test(t))) kind = "role";
     return { id: `b${i}`, kind, text: kind === "bullet" ? t.replace(BULLET_RE, "") : t, style: r.style, p: r.p };
   });

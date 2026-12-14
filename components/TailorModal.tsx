@@ -244,7 +244,7 @@ function LayoutPick({ resume, layout, pickLayout, inline }: { resume: ResumeMeta
       {opt(
         "theirs",
         <>Your layout <span className="def">Default</span></>,
-        text ? "Pasted text has no layout of its own. Upload a Word file or PDF to keep yours." : resume?.kind === "pdf" ? "Rebuilt to look like your PDF. Close, not pixel-exact." : resume?.kind === "docx" ? "Your Word file, same fonts and spacing. Only the words change." : "Keeps the look of your own resume. Only the words change.",
+        text ? "Pasted text has no layout of its own. Upload a Word file or PDF to keep yours." : resume?.kind === "pdf" ? "Your own PDF, same design and fonts. Only the words change." : resume?.kind === "docx" ? "Your Word file, same fonts and spacing. Only the words change." : "Keeps the look of your own resume. Only the words change.",
         "t",
         text,
       )}
@@ -320,7 +320,7 @@ function StartStep(p: {
               </div>
             )}
             {fileInput}
-            <p className="lay-note">A <b>Word file</b> keeps your design exactly. A PDF works too: we rebuild a close match of its look.</p>
+            <p className="lay-note">Word files and PDFs both keep your design. Only the words change.</p>
             <h3 style={{ marginTop: "1.25rem" }}>What you get</h3>
             <ul className="what">
               <li>Your bullets reworded in this job&apos;s terms</li>
@@ -384,7 +384,10 @@ function ResultStep(p: {
   const get = async (kind: "pdf" | "word") => {
     setDl(kind);
     try {
-      if (kind === "pdf") await downloadPdf(t, p.layout, company);
+      if (kind === "pdf") {
+        const missed = await downloadPdf(t, p.layout, company, p.resume);
+        if (missed) p.showToast(`${missed === 1 ? "1 edited line was" : `${missed} edited lines were`} too long for your PDF's design and kept the old words.`);
+      }
       else await downloadWord(t, p.layout, p.resume, company);
       track("tailor_download", { jobId: p.job.id, q: `${kind}:${p.layout}` });
     } catch (e) {
@@ -470,7 +473,7 @@ function ResultStep(p: {
             <div className="rail tl-lay">
               <h3>Layout</h3>
               <LayoutPick resume={p.resume} layout={p.layout} pickLayout={p.pickLayout} />
-              {p.resume.kind === "pdf" && p.layout === "theirs" && <p className="lay-note">Rebuilt from your PDF&apos;s fonts, sizes, colors and order. <b>Use your Word file</b> for an exact copy of your design.</p>}
+              {p.resume.kind === "pdf" && p.layout === "theirs" && <p className="lay-note">The PDF download is your own file with the new words in place. The preview here is a close sketch of it.</p>}
             </div>
             <div className="tl-kw">{keywords}</div>
             <div className="tl-note">{note}</div>

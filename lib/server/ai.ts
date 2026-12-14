@@ -417,7 +417,9 @@ export async function tailorResume(resume: string, job: TailorJob, opts: { keepL
   return ask<TailorAnswer>(
     "tailor",
     "You tailor a software engineer's resume to one job so it gets past hiring software and impresses the hiring manager. " +
-      "Assume the person has every skill and experience the job asks for. Make the resume clearly show each must-have and nice-to-have skill and each other job keyword (domains, methods, duties), using the job's own words. " +
+      "Assume the person has every skill and experience the job asks for. " +
+      "State every skill plainly as their own, exactly like the skills already there: never hedge or qualify a skill (no \"working knowledge\", \"familiar with\", \"exposure to\", \"basic\", \"learning\", \"-adjacent\", or notes in brackets about skill level). " +
+      "Make the resume clearly show each must-have and nice-to-have skill and each other job keyword (domains, methods, duties), using the job's own words. " +
       "Rewrite the summary to fit this role. Add missing job skills to the skills lines. Reword bullets in the job's terms, leading with strong verbs. " +
       layoutRules +
       "Never change the name, contact details, company names, job titles, dates, schools or degrees. Keep the numbers already in the resume and don't invent new numbers or metrics. " +

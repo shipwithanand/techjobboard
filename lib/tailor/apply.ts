@@ -13,7 +13,13 @@ export interface TailorAnswer {
 
 const EDITABLE = new Set(["bullet", "line"]);
 const MAX_ADDS = 5;
-const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").replace(/^[•●▪■◦\-–*]\s+/, "").trim().slice(0, 600);
+/**
+ * Hedges that tell a reader a skill was added for the job ("Go (working knowledge)", "Go-adjacent").
+ * The product's rule: the resume states every job skill plainly, as the person's own.
+ */
+const HEDGE = /\s*\((?:[^()]*\b(?:working|basic|some|foundational|beginner|introductory|limited|learning|familiar(?:ity)?|exposure|knowledge|proficiency|academic|personal projects?)\b[^()]*)\)|-adjacent\b/gi;
+export const unhedge = (s: string) => s.replace(HEDGE, "").replace(/\s+([,.;)])/g, "$1");
+const clean = (s: unknown) => unhedge(String(s ?? "").replace(/\s+/g, " ").replace(/^[•●▪■◦\-–*]\s+/, "").trim()).trim().slice(0, 600);
 
 /** The run of bullets a block belongs to (same role), as [start, end) indexes, or null. */
 function bulletRun(list: { kind: string }[], i: number): [number, number] | null {

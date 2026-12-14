@@ -18,4 +18,13 @@ export const FEATURES = {
    * Turn on here, or set NEXT_PUBLIC_TRUST_LINE=1 in Vercel (Production or Preview) and redeploy.
    */
   trustLine: process.env.NEXT_PUBLIC_TRUST_LINE === "1" || false,
+  /**
+   * What the AI read from each job, for every visitor: a 3-line "In short" summary at the top of
+   * job pages, and the AI's visa, clearance, pay and level filling the gaps the rules miss in
+   * filters and cards. Needs the AI read running (AI_READ_JOBS=1 in GitHub Actions).
+   * ON by default (Anand, Dec 14). Jobs the AI hasn't read yet look as before.
+   * Emergency off: NEXT_PUBLIC_AI_JOB_FACTS=0 in Vercel, then redeploy.
+   * Hiding non-tech jobs is separate: the AI_TECH_CHECK=1 repository variable (README "AI job read").
+   */
+  aiFacts: process.env.NEXT_PUBLIC_AI_JOB_FACTS !== "0",
 } as const;

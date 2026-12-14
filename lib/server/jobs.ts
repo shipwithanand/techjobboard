@@ -72,7 +72,33 @@ export interface Row {
   ai_nice?: string[] | null;
   ai_years?: number | null;
   us_states?: string[] | null;
+  /** What the AI read for every visitor (FEATURES.aiFacts); null until it has read the job. */
+  ai?: AiFacts | null;
 }
+
+interface AiFacts {
+  summary: string[] | null;
+  visa: "yes" | "no" | null;
+  clearance: boolean | null;
+  pay_min: number | null;
+  pay_max: number | null;
+  level: string | null;
+}
+
+/**
+ * With FEATURES.aiFacts on, filters use the AI's reading where the rules found nothing:
+ * visa, clearance and pay the rules missed, and the AI's level (from years and scope) over the
+ * title's. Off: the plain columns, exactly as before.
+ */
+const F = FEATURES.aiFacts
+  ? {
+      from: "jobs j join companies c on c.id = j.company_id left join job_ai a on a.job_id = j.id",
+      visa: "coalesce(j.visa_sponsorship, a.visa)",
+      clearance: "(j.clearance_required or coalesce(a.clearance, false))",
+      payMax: "coalesce(j.pay_max, a.pay_max)",
+      level: "coalesce(a.level, j.level)",
+    }
+  : { from: "jobs j join companies c on c.id = j.company_id", visa: "j.visa_sponsorship", clearance: "j.clearance_required", payMax: "j.pay_max", level: "j.level" };
 
 /** "About Acme: Acme's mission is ..." reads as the company, not the role. */
 export function isCompanyBlurb(sentence: string, company: string): boolean {
@@ -112,24 +138,25 @@ export function toJob(r: Row, now = Date.now()): Job {
     company,
     title: r.title,
     family: r.family,
-    level: r.level as Level,
+    level: (r.ai?.level ?? r.level) as Level,
     yoe: r.yoe || (r.ai_years != null ? `${r.ai_years}+ yrs` : ""),
     setting: r.setting as WorkSetting,
     location: r.location,
     ...(r.us_states?.length ? { states: r.us_states } : {}),
-    pay: r.pay_min != null && r.pay_max != null ? [r.pay_min, r.pay_max] : null,
+    pay: r.pay_min != null && r.pay_max != null ? [r.pay_min, r.pay_max] : r.ai?.pay_min != null && r.ai.pay_max != null ? [r.ai.pay_min, r.ai.pay_max] : null,
     postedHoursAgo: Math.max(0, Math.floor((now - r.posted_at.getTime()) / H)),
     checkedMinutesAgo: verified ? Math.max(0, Math.floor((now - verified.getTime()) / 60_000)) : 0,
     closed: !!r.closed_at,
     reposts: r.reposts ?? 0,
-    // With AI matching on, the skills the AI read replace the keyword-matched ones once it has read the job.
+    // With AI matching or AI job facts on, the skills the AI read replace the keyword-matched ones once it has read the job.
     mustHave: r.ai_must?.length ? r.ai_must : r.skills_must,
     niceToHave: r.ai_must?.length ? r.ai_nice ?? [] : r.skills_nice,
     onCall: r.on_call,
-    visa: r.visa_sponsorship,
+    visa: r.visa_sponsorship ?? r.ai?.visa ?? null,
     employmentType: r.employment_type,
-    clearance: r.clearance_required,
+    clearance: r.clearance_required || !!r.ai?.clearance,
     summary: summaryOf(r),
+    ...(r.ai?.summary?.length ? { aiSummary: r.ai.summary } : {}),
     wants: r.requirements.slice(0, 5),
     applyUrl: r.apply_url,
     postingUrl: r.posting_url && r.posting_url !== r.apply_url ? r.posting_url : undefined,
@@ -149,11 +176,13 @@ const REPOSTS_SQL = `(case when exists (select 1 from jobs d where d.company_id 
 export const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
   c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at,
-  ${REPOSTS_SQL} as reposts${FEATURES.aiMatch ? `,
+  ${REPOSTS_SQL} as reposts${FEATURES.aiMatch || FEATURES.aiFacts ? `,
   (select a.skills_must from job_ai a where a.job_id = j.id) as ai_must,
   (select a.skills_nice from job_ai a where a.job_id = j.id) as ai_nice,
-  (select a.years_min from job_ai a where a.job_id = j.id) as ai_years,
-  j.us_states` : ""}`;
+  (select a.years_min from job_ai a where a.job_id = j.id) as ai_years` : ""}${FEATURES.aiMatch ? `,
+  j.us_states` : ""}${FEATURES.aiFacts ? `,
+  (select json_build_object('summary', a.summary, 'visa', a.visa, 'clearance', a.clearance, 'pay_min', a.pay_min, 'pay_max', a.pay_max, 'level', a.level)
+     from job_ai a where a.job_id = j.id and a.role_type is not null) as ai` : ""}`;
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const f = { ...emptyFilters(), ...p.filters };
@@ -172,6 +201,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const conds = [
     sql`j.closed_at is null`,
     sql`j.duplicate_of is null`,
+    sql`not j.ai_not_tech`,
     sql`c.active`,
   ];
   if (f.postedWithinHours) conds.push(sql`j.posted_at > now() - ${f.postedWithinHours} * interval '1 hour'`);
@@ -180,7 +210,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   for (const p of phrases) conds.push(sql`j.title ~* ${titlePhraseRegex(p)}`);
   if (Array.isArray(f.companies) && f.companies.length) conds.push(sql`c.slug = any(${f.companies.map(String)}::text[])`);
   if (f.families.length) conds.push(sql`j.family = any(${f.families}::text[])`);
-  if (f.level) conds.push(sql`j.level = ${f.level}`);
+  if (f.level) conds.push(sql`${sql.unsafe(F.level)} = ${f.level}`);
   // Near me: jobs in the state. With Remote picked too, remote jobs count as well ("jobs I can do from here").
   const state = isStateCode(f.state) ? f.state : "";
   if (state && f.setting === "Remote") conds.push(sql`(j.us_states @> ${[state]}::text[] or j.setting = 'Remote')`);
@@ -191,11 +221,11 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   if (f.stages.length) conds.push(sql`c.stage = any(${f.stages}::text[])`);
   if (f.include.length) conds.push(sql`j.skills @> ${f.include}::text[]`);
   if (f.exclude.length) conds.push(sql`not (j.skills && ${f.exclude}::text[])`);
-  if (f.minPay) conds.push(sql`j.pay_max >= ${f.minPay}`);
-  if (f.visa === "yes") conds.push(sql`j.visa_sponsorship = 'yes'`);
-  if (f.visa === "open") conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
+  if (f.minPay) conds.push(sql`${sql.unsafe(F.payMax)} >= ${f.minPay}`);
+  if (f.visa === "yes") conds.push(sql`${sql.unsafe(F.visa)} = 'yes'`);
+  if (f.visa === "open") conds.push(sql`${sql.unsafe(F.visa)} is distinct from 'no'`);
   if (f.types.length) conds.push(sql`coalesce(j.employment_type, 'full_time') = any(${f.types}::text[])`);
-  if (f.noClearance) conds.push(sql`not j.clearance_required`);
+  if (f.noClearance) conds.push(sql`not ${sql.unsafe(F.clearance)}`);
   // Saved alerts come back from the database, so only trust known groups.
   const yoe = Array.isArray(f.yoe) ? YOE_BUCKETS.filter((b) => f.yoe.includes(b.id)) : [];
   if (yoe.length) {
@@ -206,7 +236,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
     conds.push(
       f.yoeStated || !levels.length
         ? sql`(${stated})`
-        : sql`(${stated} or (j.yoe = '' and j.level = any(${levels}::text[])))`,
+        : sql`(${stated} or (j.yoe = '' and ${sql.unsafe(F.level)} = any(${levels}::text[])))`,
     );
   }
   if (p.hidden.length) conds.push(sql`not (c.slug = any(${p.hidden}::text[]))`);
@@ -222,20 +252,20 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const day = sql`(j.posted_at at time zone 'UTC')::date`;
   const page =
     p.sort === "pay"
-      ? sql`select j.id, row_number() over (order by j.pay_max desc nulls last, j.posted_at desc, j.id desc) as pos
-            from jobs j join companies c on c.id = j.company_id where ${where}
+      ? sql`select j.id, row_number() over (order by ${sql.unsafe(F.payMax)} desc nulls last, j.posted_at desc, j.id desc) as pos
+            from ${sql.unsafe(F.from)} where ${where}
             order by pos limit ${p.limit} offset ${p.offset}`
       : sql`select id, row_number() over (order by d desc, turn, posted_at desc, id desc) as pos from (
               select j.id, j.posted_at, ${day} as d,
                      row_number() over (partition by ${day}, j.company_id order by j.posted_at desc, j.id desc) as turn
-              from jobs j join companies c on c.id = j.company_id where ${where}) t
+              from ${sql.unsafe(F.from)} where ${where}) t
             order by pos limit ${p.limit} offset ${p.offset}`;
 
   const [rows, [counts]] = await Promise.all([
     p.limit > 0
       ? sql<Row[]>`with pg as (${page}) select ${sql.unsafe(COLUMNS)} from pg join jobs j on j.id = pg.id join companies c on c.id = j.company_id order by pg.pos`
       : Promise.resolve([] as Row[]),
-    sql<{ total: number; companies: number }[]>`select count(*)::int as total, count(distinct j.company_id)::int as companies from jobs j join companies c on c.id = j.company_id where ${where}`,
+    sql<{ total: number; companies: number }[]>`select count(*)::int as total, count(distinct j.company_id)::int as companies from ${sql.unsafe(F.from)} where ${where}`,
   ]);
   const now = Date.now();
   return { jobs: rows.map((r) => toJob(r, now)), total: counts.total, companies: counts.companies, source: "db" };
@@ -278,8 +308,8 @@ export async function getStats(): Promise<Stats> {
   const sql = await readyDb();
   try {
     const [s] = await sql<{ open_jobs: number; new_today: number; companies: number; last_run: Date | null }[]>`
-      select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active) as open_jobs,
-             (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and c.active
+      select (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active) as open_jobs,
+             (select count(*)::int from jobs j join companies c on c.id = j.company_id where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active
                 and j.posted_at > now() - interval '24 hours') as new_today,
              (select count(*)::int from companies where active and open_jobs > 0) as companies,
              (select max(finished_at) from collect_runs) as last_run`;
@@ -351,7 +381,7 @@ export async function relatedJobs(job: Job, n = 6): Promise<Job[]> {
   const sql = await readyDb();
   const rows = await sql<Row[]>`
     select ${sql.unsafe(COLUMNS)} from jobs j join companies c on c.id = j.company_id
-    where j.closed_at is null and j.duplicate_of is null and c.active and j.id <> ${job.id}
+    where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active and j.id <> ${job.id}
       and (c.slug = ${job.companyId} or j.family = ${job.family})
     order by (c.slug = ${job.companyId}) desc, j.posted_at desc limit ${n}`;
   const now = Date.now();
@@ -365,7 +395,7 @@ export async function sitemapJobs(): Promise<{ id: number; title: string; compan
   try {
     const rows = await sql<{ id: string; title: string; company: string; updated_at: Date }[]>`
       select j.id, j.title, c.name as company, j.updated_at from jobs j join companies c on c.id = j.company_id
-      where j.closed_at is null and j.duplicate_of is null and c.active order by j.posted_at desc limit 45000`;
+      where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active order by j.posted_at desc limit 45000`;
     return rows.map((r) => ({ id: Number(r.id), title: r.title, company: r.company, updatedAt: r.updated_at }));
   } catch (e) {
     if ((e as { code?: string }).code === "42P01") return [];

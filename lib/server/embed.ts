@@ -165,7 +165,7 @@ export async function embedNewJobs(opts: { limit?: number; budgetMs?: number } =
     from jobs j join companies c on c.id = j.company_id
     left join job_ai a on a.job_id = j.id
     left join job_embed e on e.job_id = j.id
-    where j.closed_at is null and j.duplicate_of is null and c.active
+    where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active
       and (e.job_id is null or e.content_hash <> j.content_hash or e.model <> ${EMBED_MODEL})
     order by j.posted_at desc, j.id desc
     limit ${opts.limit ?? Number(process.env.EMBED_PER_RUN ?? 4000)}`;

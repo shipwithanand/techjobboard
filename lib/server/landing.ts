@@ -6,7 +6,7 @@ import { hasDb, readyDb } from "./db";
 import { COLUMNS, toJob, type Row } from "./jobs";
 
 const SKILLS = SUBJECTS.flatMap((s) => (s.kind === "skill" ? [s.skill] : []));
-const OPEN = `j.closed_at is null and j.duplicate_of is null and c.active`;
+const OPEN = `j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active`;
 
 // Postgres word edges (\m \M) as JavaScript ones, for the sample data.
 const jsRe = (re: string) => new RegExp(re.replace(/\\[mM]/g, "\\b"), "i");

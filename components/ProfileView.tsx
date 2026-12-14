@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { MAX_AVOID, MAX_ROLES } from "@/lib/ai-match";
+import { MAX_AVOID, MAX_ROLES, MAX_SKILLS } from "@/lib/ai-match";
 import { FAMILIES, LEVELS, SETTINGS } from "@/lib/constants";
 import { MAX_RESUME_CHARS, readResumeText } from "@/lib/resume";
 import { ALL_SKILLS } from "@/lib/skills";
@@ -327,11 +327,14 @@ function CheckStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profil
   const [newSkill, setNewSkill] = useState("");
   const toggleRole = (r: string) =>
     patch({ roles: draft.roles.includes(r) ? draft.roles.filter((x) => x !== r) : draft.roles.length >= MAX_ROLES ? draft.roles : [...draft.roles, r] });
+  // Free text; "Go, Rust" adds both. Known names get their usual spelling ("postgres" -> "Postgres").
   const addSkill = (raw: string) => {
-    const v = raw.trim();
-    if (!v) return;
-    const canon = ALL_SKILLS.find((s) => s.toLowerCase() === v.toLowerCase()) ?? v;
-    if (!draft.skills.some((s) => s.toLowerCase() === canon.toLowerCase())) patch({ skills: [...draft.skills, canon] });
+    const next = [...draft.skills];
+    for (const v of raw.split(/[,;\n]/).map((x) => x.trim().slice(0, 40)).filter(Boolean)) {
+      const canon = ALL_SKILLS.find((s) => s.toLowerCase() === v.toLowerCase()) ?? v;
+      if (!next.some((s) => s.toLowerCase() === canon.toLowerCase())) next.push(canon);
+    }
+    if (next.length !== draft.skills.length) patch({ skills: next.slice(0, MAX_SKILLS) });
     setNewSkill("");
   };
   return (
@@ -376,8 +379,7 @@ function CheckStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profil
           addSkill(newSkill);
         }}
       >
-        <input className="inp" list="all-skills" placeholder="Add a skill, e.g. Kubernetes" aria-label="Add a skill" value={newSkill} onChange={(e) => setNewSkill(e.target.value)} />
-        <datalist id="all-skills">{ALL_SKILLS.map((s) => <option key={s} value={s} />)}</datalist>
+        <input className="inp" autoComplete="off" placeholder="Type a skill and press Enter, e.g. Kubernetes" aria-label="Add a skill" value={newSkill} onChange={(e) => setNewSkill(e.target.value)} />
         <button className="btn sm" type="submit">Add</button>
       </form>
     </div>
@@ -448,10 +450,12 @@ function AvoidStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profil
   const toggle = (s: string) =>
     patch({ avoidSkills: skipping.has(s.toLowerCase()) ? draft.avoidSkills.filter((x) => x.toLowerCase() !== s.toLowerCase()) : [...draft.avoidSkills, s].slice(0, MAX_AVOID) });
   const addOne = (raw: string) => {
-    const v = raw.trim();
-    if (!v) return;
-    const canon = ALL_SKILLS.find((s) => s.toLowerCase() === v.toLowerCase()) ?? v;
-    if (!skipping.has(canon.toLowerCase())) patch({ avoidSkills: [...draft.avoidSkills, canon].slice(0, MAX_AVOID) });
+    const next = [...draft.avoidSkills];
+    for (const v of raw.split(/[,;\n]/).map((x) => x.trim().slice(0, 40)).filter(Boolean)) {
+      const canon = ALL_SKILLS.find((s) => s.toLowerCase() === v.toLowerCase()) ?? v;
+      if (!next.some((s) => s.toLowerCase() === canon.toLowerCase())) next.push(canon);
+    }
+    if (next.length !== draft.avoidSkills.length) patch({ avoidSkills: next.slice(0, MAX_AVOID) });
     setAdd("");
   };
   return (
@@ -478,8 +482,7 @@ function AvoidStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profil
           addOne(add);
         }}
       >
-        <input className="inp" list="all-skills-skip" placeholder="Add one, e.g. WordPress" aria-label="Add a skill to skip" value={add} onChange={(e) => setAdd(e.target.value)} />
-        <datalist id="all-skills-skip">{ALL_SKILLS.map((s) => <option key={s} value={s} />)}</datalist>
+        <input className="inp" autoComplete="off" placeholder="Type one and press Enter, e.g. WordPress" aria-label="Add a skill to skip" value={add} onChange={(e) => setAdd(e.target.value)} />
         <button className="btn sm" type="submit">Add</button>
       </form>
 

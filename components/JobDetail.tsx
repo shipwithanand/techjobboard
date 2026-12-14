@@ -147,7 +147,7 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
     <article className="jd-art">
       {FEATURES.aiFacts && job.aiSummary?.length ? (
         <section className="jd-short">
-          <h2>At a glance</h2>
+          <h2>At a glance <span className="c">✨ AI summary</span></h2>
           <ul>
             {job.aiSummary.map((x, i) => {
               // Lines read "what you'd do", "Stack: ...", "Team: ..."; show the label in bold.

@@ -75,8 +75,8 @@ export function SiteFooter() {
           <div className="foot-brand">
             <Link href="/" className="logo" aria-label="TechJobBoard home"><span>tech</span>jobboard</Link>
             <p>
-              Free tech job search for the US. Every job comes straight from the company&apos;s own hiring site and is checked every 2 hours,
-              so you see real, open roles. No recruiters, no reposts, no sign-up to browse.
+              Free tech job search for the US. Every job is posted by the employer itself and checked to be still open,
+              so you see real roles. No recruiters, no reposts, no sign-up to browse.
             </p>
             <a className="foot-mail" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </div>

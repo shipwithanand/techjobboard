@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { ago, emptyFilters, payRange } from "@/lib/filters";
 import { searchHref } from "@/lib/search-url";
 import { jobPath } from "@/lib/job-url";
+import { FEATURES as FLAGS } from "@/lib/features";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
@@ -14,8 +15,8 @@ import { NearYouRow } from "./NearMe";
 const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
 
 const WHY = [
-  { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job comes from the employer's own hiring system. No agencies, no reposts, no “promoted” listings." },
-  { color: "var(--mint)", icon: "✓", title: "Fresh and checked", body: "We re-check each job every couple of hours and show when we last saw it live, so you don't apply to ghosts." },
+  { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job is posted by the employer itself. No agencies, no reposts, no “promoted” listings." },
+  { color: "var(--mint)", icon: "✓", title: "Fresh and checked", body: "We keep checking that each job is still open and show when we last saw it live, so you don't apply to ghosts." },
   { color: "var(--lil)", icon: "</>", title: "Made for tech", body: "Filter by stack (include and exclude), level, pay, company stage, visa sponsorship and job type." },
 ];
 
@@ -51,6 +52,83 @@ function JobTicker({ jobs }: { jobs: Job[] }) {
   );
 }
 
+/** A few made-up rows for the match card's little picture. */
+const DEMO_MATCHES = [
+  { score: 94, tone: "great", title: "Senior Backend Engineer", meta: "Remote · $170k–$210k" },
+  { score: 86, tone: "great", title: "Platform Engineer, Go", meta: "Austin, TX · $150k–$185k" },
+  { score: 71, tone: "ok", title: "Staff Software Engineer", meta: "New York, NY · $200k+" },
+];
+const DEMO_KEYWORDS = [
+  { k: "Kubernetes", added: true },
+  { k: "Go", added: false },
+  { k: "gRPC", added: true },
+  { k: "PostgreSQL", added: false },
+  { k: "Terraform", added: true },
+];
+
+/**
+ * "Your resume, put to work": the free AI features for signed-in people. Each card only shows when
+ * its feature is switched on (NEXT_PUBLIC_AI_MATCH / NEXT_PUBLIC_RESUME_TAILOR), so the home page
+ * never promises something the site can't do yet.
+ */
+function ResumeTools({ signedIn }: { signedIn: boolean }) {
+  const match = FLAGS.aiMatch;
+  const tailor = FLAGS.resumeTailor;
+  if (!match && !tailor) return null;
+  return (
+    <section className="ai-tools" aria-labelledby="ai-tools-h">
+      <div className="ai-tools-head">
+        <span className="ai-new">✨ New · free with an account</span>
+        <h2 id="ai-tools-h">Your resume, put to work.</h2>
+        <p className="c">Upload it once. We&apos;ll show you where you fit best and help you stand out when you apply.</p>
+      </div>
+      <div className={`ai-cards ${match && tailor ? "two" : "one"}`}>
+        {match && (
+          <article className="ai-card match-card">
+            <div className="ai-art" aria-hidden="true">
+              {DEMO_MATCHES.map((m) => (
+                <div key={m.title} className="ai-row">
+                  <div className={`match ${m.tone}`} style={{ ["--p" as string]: m.score }}><span>{m.score}<small>%</small></span></div>
+                  <div><b>{m.title}</b><span>{m.meta}</span></div>
+                </div>
+              ))}
+            </div>
+            <h3>See how well you fit every job</h3>
+            <p>We read your roles, level and skills, then show a match % on every job, put your best matches first, and tell you why you fit.</p>
+            <ul className="ai-points">
+              <li>Your top matches in one list</li>
+              <li>Your top 10 new matches by email each morning</li>
+            </ul>
+            <Link href={signedIn ? "/for-you" : "/login?next=%2Ffor-you"} className="btn p">{signedIn ? "See my matches" : "Upload my resume"}</Link>
+          </article>
+        )}
+        {tailor && (
+          <article className="ai-card tailor-card">
+            <div className="ai-art" aria-hidden="true">
+              <div className="ai-doc">
+                <div className="ai-doc-top"><span>resume.pdf</span><span className="ai-arrow">→</span><span className="ai-done">tailored</span></div>
+                <div className="sk">
+                  {DEMO_KEYWORDS.map((w) => (
+                    <span key={w.k} className={w.added ? "added" : "have"}>{w.added ? "+ " : "✓ "}{w.k}</span>
+                  ))}
+                </div>
+                <div className="ai-files"><span>PDF</span><span>Word</span><span>Cover note</span></div>
+              </div>
+            </div>
+            <h3>Tailor your resume to any job</h3>
+            <p>One click rewrites your resume around the job&apos;s own keywords, so it reads like it was written for that role.</p>
+            <ul className="ai-points">
+              <li>Keeps your own layout</li>
+              <li>Download as PDF or Word, with a short cover note</li>
+            </ul>
+            <Link href="/search" className="btn p">Find a job to tailor for</Link>
+          </article>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export interface HomeStats {
   openJobs: number;
   newToday: number;
@@ -60,7 +138,8 @@ export interface HomeStats {
 
 export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] }) {
   const router = useRouter();
-  const { runQuery } = useStore();
+  const { runQuery, user } = useStore();
+  const aiOn = FLAGS.aiMatch || FLAGS.resumeTailor;
   const [text, setText] = useState("");
 
   const go = (q: string) => {
@@ -80,7 +159,7 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
           Tech jobs straight from <mark>the company.</mark>
         </h1>
         <p className="hero-sub">
-          We pull open roles directly from employers&apos; hiring systems, check they&apos;re still live, and make them easy to search. No recruiters, no reposts, no sign-up to browse.
+          Real openings posted by the employers themselves, checked to make sure they&apos;re still live, and easy to search. No recruiters, no reposts, no sign-up to browse.
         </p>
 
         <form className="pillbar hero-pill" role="search" onSubmit={submit}>
@@ -104,7 +183,6 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
             <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
           </Link>
           <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
-          <div><b>2 h</b><span>max time between checks</span></div>
         </div>
       </section>
 
@@ -128,6 +206,8 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
         <JobTicker jobs={latest} />
       </section>
 
+      <ResumeTools signedIn={!!user} />
+
       <section className="features">
         {FEATURES.map((f, i) => (
           <div key={f.title} className="feature">
@@ -142,7 +222,9 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
       <section className="cta">
         <h2>Start searching. No account needed.</h2>
-        <p>Make a free account only when you want to save jobs, track applications or get alerts.</p>
+        <p>{aiOn
+          ? "Make a free account only when you want to save jobs, track applications, or put your resume to work."
+          : "Make a free account only when you want to save jobs, track applications or get alerts."}</p>
         <div className="acts center">
           <Link href="/search" className="btn p" onClick={() => runQuery("")}>Browse all jobs</Link>
           <Link href="/companies" className="btn">Browse companies</Link>

@@ -187,7 +187,8 @@ the older prompt is read once more (`AI_READ_VERSION` in `lib/server/ai-jobs.ts`
 - **Summary and facts are ON by default** (`NEXT_PUBLIC_AI_JOB_FACTS=0` in Vercel turns them off). Job pages get "In short"
   at the top; filters and cards use the AI's visa, clearance and pay where the rules found none, and its level.
 
-Limits (env): `AI_DAILY_CALLS` (all AI calls per day, default 4,000), `AI_RESUME_READS_PER_DAY` (per person, 5),
+Limits (env): `AI_DAILY_CALLS` (job reads per day, default 4,000), `AI_PEOPLE_DAILY_CALLS` (resume reads, fit notes and
+tailoring together per day, default 2,000; job-reading batches never use it up), `AI_RESUME_READS_PER_DAY` (per person, 5),
 `AI_FIT_NOTES_PER_DAY` (per person, 30), `MATCH_EMAIL_MIN_SCORE` (50). Daily emails share the alert email limits.
 Cost so far: `select * from ai_usage order by day desc;` (tokens per day; Haiku 5.5 is $0.10 / $0.50 per million in / out).
 

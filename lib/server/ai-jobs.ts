@@ -2,11 +2,14 @@
 // GitHub Actions (npm run ai-read-jobs), newest jobs first, until AI_READ_PER_RUN jobs or the
 // time budget. A posting that changes (new content_hash) is read again, and so is every job read
 // with an older prompt (AI_READ_VERSION). About $0.0004 a job.
-import { AI_MODEL, AiCreditError, AiLimitError, aiEnabled, JOB_PROMPT, JOB_TEXT_MAX, readJob, ROLE_TYPES } from "./ai";
+import { AI_MODEL, AiCreditError, AiLimitError, aiEnabled, JOB_PROMPT, JOB_TEXT_MAX, readJob, ROLE_TYPES, triageTitles } from "./ai";
 import { readyDb } from "./db";
 
 /** Bump when JOB_PROMPT asks for something new: every open job is read once more. */
 export const AI_READ_VERSION = 2;
+
+/** Titles sorted per call in the first, cheap pass. */
+const TITLE_BATCH = 100;
 
 /**
  * The kinds of job the site lists when the AI tech check is on. Change with the AI_TECH_KEEP
@@ -66,13 +69,18 @@ export interface AiReadSummary {
   waiting: number;
   read: number;
   failed: number;
-  /** Open jobs hidden as not tech after this run (0 when AI_TECH_CHECK is off). */
+  /** Jobs deleted as not tech in this run (kept in skipped_jobs; 0 when AI_TECH_CHECK is off). */
   hiddenNotTech?: number;
+  /** Title-sorting calls (step 1) and jobs they found clearly not tech (no full read). */
+  titleCalls?: number;
+  notTechByTitle?: number;
   /** Calls retried after a rate-limit answer (429). */
   retried?: number;
   stopped?: string;
   ms: number;
 }
+
+type Todo = { id: string; title: string; company: string; department: string | null; description: string; requirements: string[]; responsibilities: string[]; content_hash: string; fresh: boolean };
 
 export async function readNewJobs(opts: { limit?: number; budgetMs?: number; concurrency?: number } = {}): Promise<AiReadSummary> {
   const t0 = Date.now();
@@ -85,8 +93,9 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
     return s;
   }
   const sql = await readyDb();
-  const todo = await sql<{ id: string; title: string; company: string; description: string; requirements: string[]; responsibilities: string[]; content_hash: string }[]>`
-    select j.id, j.title, c.name as company, j.description, j.requirements, j.responsibilities, j.content_hash
+  let todo: Todo[] = await sql<{ id: string; title: string; company: string; department: string | null; description: string; requirements: string[]; responsibilities: string[]; content_hash: string; fresh: boolean }[]>`
+    select j.id, j.title, c.name as company, j.department, j.description, j.requirements, j.responsibilities, j.content_hash,
+      (a.job_id is null) as fresh
     from jobs j join companies c on c.id = j.company_id
     left join job_ai a on a.job_id = j.id
     where j.closed_at is null and j.duplicate_of is null and c.active
@@ -94,6 +103,35 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
     order by j.posted_at desc, j.id desc
     limit ${limit}`;
   s.waiting = todo.length;
+
+  // Step 1 (tech check on): sort the titles of jobs never read before, ~100 per call. Clear
+  // non-tech titles get a title-only reading (removed below by applyTechCheck) and skip the
+  // full read; tech and unsure ones go on to step 2.
+  if (techCheckOn()) {
+    const fresh = todo.filter((j) => j.fresh);
+    const dropped = new Set<string>();
+    for (let k = 0; k < fresh.length && !s.stopped; k += TITLE_BATCH) {
+      const batch = fresh.slice(k, k + TITLE_BATCH);
+      try {
+        const verdicts = await triageTitles(batch);
+        s.titleCalls = (s.titleCalls ?? 0) + 1;
+        const rows = batch.flatMap((j, n) => verdicts[n].verdict !== "not_tech" ? [] : [{
+          job_id: j.id, content_hash: j.content_hash, version: AI_READ_VERSION, model: `${AI_MODEL} (title)`,
+          role_type: verdicts[n].role_type, role_reason: "From the title alone.",
+        }]);
+        if (rows.length) {
+          await sql`insert into job_ai ${sql(rows)} on conflict (job_id) do update set content_hash = excluded.content_hash,
+                    version = excluded.version, model = excluded.model, role_type = excluded.role_type, role_reason = excluded.role_reason, read_at = now()`;
+          for (const r of rows) dropped.add(r.job_id);
+        }
+      } catch (e) {
+        if (e instanceof AiLimitError) s.stopped = "daily AI limit reached";
+        else console.error("title sort failed", e instanceof Error ? e.message : e); // those jobs just get the full read
+      }
+    }
+    s.notTechByTitle = dropped.size;
+    todo = todo.filter((j) => !dropped.has(j.id));
+  }
 
   // Rate limits: pace by estimated input tokens, and on a 429 wait (as the API says) and put the
   // job back in the queue, up to 6 tries, instead of counting it as failed.
@@ -152,19 +190,32 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
 }
 
 /**
- * Hides open jobs the AI says aren't tech (jobs.ai_not_tech), or shows them all again when
- * AI_TECH_CHECK is off. Runs after every read, so switching the variable takes effect next run.
- * Jobs the AI hasn't read yet stay visible: the title rules already let them in.
+ * With AI_TECH_CHECK=1, deletes jobs the AI says aren't one of the kinds we list (AI_TECH_KEEP)
+ * and keeps a small skipped_jobs record so the collector doesn't add them back. Runs after every
+ * read. Jobs the AI hasn't read yet stay: the title rules already let them in. With the check off
+ * (or a kind added to AI_TECH_KEEP) the skip records stop applying, and the next collection adds
+ * those jobs back as new. Returns how many jobs were removed in this call.
  */
 export async function applyTechCheck(on = techCheckOn(), keep = techKeep()): Promise<number> {
   const sql = await readyDb();
-  if (!on) {
-    await sql`update jobs set ai_not_tech = false where ai_not_tech`;
-    return 0;
-  }
-  await sql`update jobs j set ai_not_tech = (a.role_type is not null and not (a.role_type = any(${keep}::text[])))
-            from job_ai a where a.job_id = j.id and j.closed_at is null
-              and j.ai_not_tech is distinct from (a.role_type is not null and not (a.role_type = any(${keep}::text[])))`;
-  const [r] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where closed_at is null and ai_not_tech`;
-  return r.n;
+  // Old flag from before deletion: nothing is hidden any more.
+  await sql`update jobs set ai_not_tech = false where ai_not_tech`;
+  if (!on) return 0;
+  return sql.begin(async (tx) => {
+    const gone = await tx<{ id: string }[]>`
+      with bad as (
+        select j.id, j.company_id, j.ats_job_id, j.content_hash, a.role_type, j.title
+        from jobs j join job_ai a on a.job_id = j.id
+        where a.role_type is not null and not (a.role_type = any(${keep}::text[]))
+          and a.content_hash = j.content_hash
+      ), saved as (
+        insert into skipped_jobs (company_id, ats_job_id, content_hash, role_type, title)
+        select company_id, ats_job_id, content_hash, role_type, left(title, 200) from bad
+        on conflict (company_id, ats_job_id) do update set content_hash = excluded.content_hash,
+          role_type = excluded.role_type, title = excluded.title, skipped_at = now()
+      )
+      delete from jobs j using bad where j.id = bad.id
+      returning j.id`;
+    return gone.length;
+  });
 }

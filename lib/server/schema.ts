@@ -216,6 +216,20 @@ alter table job_ai add column if not exists keywords text[] not null default '{}
 -- Hidden from search, home, company pages, sitemap and emails; its page still opens.
 alter table jobs add column if not exists ai_not_tech boolean not null default false;
 
+-- Jobs the AI said aren't tech, deleted from jobs (AI_TECH_CHECK=1) so we don't store them. This
+-- small record stops the collector adding them back (and the AI paying to read them again) while
+-- the posting is unchanged. Lifted when the posting changes, when its kind is added to
+-- AI_TECH_KEEP, or when AI_TECH_CHECK is off; dropped once the posting leaves the feed.
+create table if not exists skipped_jobs (
+  company_id  int not null references companies(id) on delete cascade,
+  ats_job_id  text not null,
+  content_hash text not null,
+  role_type   text not null,
+  title       text not null,
+  skipped_at  timestamptz not null default now(),
+  primary key (company_id, ats_job_id)
+);
+
 -- AI calls and tokens per day, for the daily cap (AI_DAILY_CALLS) and to see what it costs:
 --   select * from ai_usage order by day desc, kind;
 create table if not exists ai_usage (

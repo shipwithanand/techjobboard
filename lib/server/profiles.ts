@@ -3,7 +3,7 @@
 import { cleanProfile, dealBreaker, nearbyFamilies, scoreJob, titleWords, type MatchJob } from "../ai-match";
 import { FAMILIES } from "../constants";
 import type { EmploymentType, Job, Level, Profile, WorkSetting } from "../types";
-import { AiLimitError, explainFit, readResume, type FitNote, type ResumeReading } from "./ai";
+import { AiCreditError, AiLimitError, explainFit, readResume, type FitNote, type ResumeReading } from "./ai";
 import { readyDb } from "./db";
 import { getJobsByIds } from "./jobs";
 import { embedProfile, simStrength, toVec, userTaste } from "./embed";
@@ -109,6 +109,7 @@ export async function readResumeFor(userId: string, text: string): Promise<Resum
     return { ok: true, reading: await readResume(text) };
   } catch (e) {
     if (e instanceof AiLimitError) return { ok: false, status: 429, error: e.message };
+    if (e instanceof AiCreditError) return { ok: false, status: 503, error: e.message };
     const msg = e instanceof Error ? e.message : String(e);
     console.error("resume read failed", msg);
     if (msg.includes("ANTHROPIC_API_KEY")) {
@@ -306,6 +307,7 @@ export async function fitNote(userId: string, jobId: number): Promise<FitResult>
     return { ok: true, note, cached: false };
   } catch (e) {
     if (e instanceof AiLimitError) return { ok: false, status: 429, error: e.message };
+    if (e instanceof AiCreditError) return { ok: false, status: 503, error: e.message };
     console.error("fit note failed", e instanceof Error ? e.message : e);
     return { ok: false, status: 502, error: "The AI couldn't answer just now. Try again in a minute." };
   }

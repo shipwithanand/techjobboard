@@ -211,6 +211,7 @@ alter table job_ai add column if not exists remote_states text[] not null defaul
 alter table job_ai add column if not exists pay_min int;                  -- yearly, thousands of USD
 alter table job_ai add column if not exists pay_max int;
 alter table job_ai add column if not exists level text;
+alter table job_ai add column if not exists keywords text[] not null default '{}'; -- resume words from the posting beyond the skills (resume tailoring)
 -- Set when AI_TECH_CHECK=1 and the AI says the job isn't one of the kinds we list (AI_TECH_KEEP).
 -- Hidden from search, home, company pages, sitemap and emails; its page still opens.
 alter table jobs add column if not exists ai_not_tech boolean not null default false;

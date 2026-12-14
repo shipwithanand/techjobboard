@@ -87,6 +87,12 @@ export type RoleType = (typeof ROLE_TYPES)[number];
 export interface JobReading {
   must_have: string[];
   nice_to_have: string[];
+  /**
+   * The posting's own words a resume should contain to pass screening for this job, beyond the
+   * skills: domains, methods, duties, certifications (e.g. "real-time data", "SOC 2", "A/B testing").
+   * Stored as job_ai.keywords; resume tailoring uses skills_must + skills_nice + keywords.
+   */
+  keywords: string[];
   years_min: number | null;
   role_type: RoleType;
   role_reason: string;
@@ -107,13 +113,14 @@ const nullable = (t: Record<string, unknown>, description: string) => ({ anyOf: 
 const JOB_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["role_type", "role_reason", "summary", "must_have", "nice_to_have", "years_min", "level", "visa", "clearance", "remote_states", "pay_min", "pay_max"],
+  required: ["role_type", "role_reason", "summary", "must_have", "nice_to_have", "keywords", "years_min", "level", "visa", "clearance", "remote_states", "pay_min", "pay_max"],
   properties: {
     role_type: { type: "string", enum: [...ROLE_TYPES] },
     role_reason: { type: "string", description: "Why, in under 12 words." },
     summary: list(3, "Exactly 3 lines, each under 15 words: 1) what you'd build or do, 2) the main tech stack, 3) the team, product or users."),
     must_have: list(12, "Skills the posting requires, most important first."),
     nice_to_have: list(10, "Skills the posting lists as a plus, bonus, or preferred."),
+    keywords: list(15, "Other words and short phrases from the posting a matching resume should contain, in the posting's own wording, most important first."),
     years_min: nullable({ type: "integer" }, "Fewest years of experience it asks for; null if it doesn't say."),
     level: nullable({ type: "string", enum: [...LEVELS] }, "The real level of the work; null if unclear."),
     visa: { type: "string", enum: ["yes", "no", "unknown"] },
@@ -142,7 +149,9 @@ For example, a "Firmware Engineer" who mostly designs circuit boards is hardware
 
 summary: 3 lines in plain English, each under 15 words: what you'd build or do, the main tech stack, and the team, product or users. No praise of the company, no "you will".
 
-${SKILL_STYLE.replace("Name each skill", "must_have and nice_to_have: name each skill")} Only list skills the posting actually mentions.
+${SKILL_STYLE.replace("Name each skill", "must_have and nice_to_have: name each skill")} Only list skills the posting actually mentions. Skills are hard skills only: languages, frameworks, libraries, databases, clouds, tools, protocols and named techniques (e.g. "RLHF", "CI/CD", "Distributed systems"). Not duties, industries, domains or soft skills: no "Team leadership", "Project management", "Fintech domain" or "Backend development".
+
+keywords: up to 15 more words or short phrases (1 to 4 words) from the posting that a resume should contain to match this job in a resume screen: domains and industries, methods and practices, kinds of systems, duties, certifications and important title words (e.g. "trading platform", "real-time data", "A/B testing", "SOC 2", "incident response", "mentoring"). Copy the posting's own wording and spelling. Don't repeat the skills.
 
 level: the real level of the work, from the years asked and the scope, not only the title. "Intern" (internship or co-op), "New grad" (0-1 years), "Mid" (2-4), "Senior" (5-8), "Staff+" (9+, or staff, principal or org-wide scope). A "Senior" title that asks for 2 years is Mid.
 
@@ -176,6 +185,7 @@ export function tidyJobReading(r: Record<string, unknown>): JobReading {
   return {
     must_have: must,
     nice_to_have: tidy(r.nice_to_have, 10).filter((s) => !must.includes(s)),
+    keywords: tidy(r.keywords, 15).filter((s) => ![...must, ...tidy(r.nice_to_have, 10)].some((x) => x.toLowerCase() === s.toLowerCase())),
     years_min: int(r.years_min, 0, 30),
     role_type: roleType,
     role_reason: String(r.role_reason ?? "").trim().slice(0, 120),

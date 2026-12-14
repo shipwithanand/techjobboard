@@ -172,7 +172,7 @@ to skip, raise the minimum pay or hide the company; likes and dislikes steer the
 ### AI job read: tech check, summary and filter facts
 
 The same one call per job (prompt: `JOB_PROMPT` in `lib/server/ai.ts`) also returns the job type, a 3-line summary,
-the real level, visa, clearance, remote states and pay found in the text (table `job_ai`). Every open job read with
+the real level, visa, clearance, remote states, pay found in the text, and resume keywords (table `job_ai`; `keywords` = posting words beyond the skills, for resume tailoring). Every open job read with
 the older prompt is read once more (`AI_READ_VERSION` in `lib/server/ai-jobs.ts`).
 
 - **Hide jobs that aren't tech:** GitHub variable `AI_TECH_CHECK` = `1`. After each read, open jobs whose type isn't in

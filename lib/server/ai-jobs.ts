@@ -63,7 +63,7 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
         const r = await readJob({ title: j.title, company: j.company, text });
         const row = {
           job_id: j.id, content_hash: j.content_hash, version: AI_READ_VERSION, model: AI_MODEL,
-          skills_must: r.must_have, skills_nice: r.nice_to_have, years_min: r.years_min,
+          skills_must: r.must_have, skills_nice: r.nice_to_have, keywords: r.keywords, years_min: r.years_min,
           role_type: r.role_type, role_reason: r.role_reason, summary: r.summary, visa: r.visa, clearance: r.clearance,
           remote_states: r.remote_states, pay_min: r.pay_min, pay_max: r.pay_max, level: r.level,
         };

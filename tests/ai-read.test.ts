@@ -7,13 +7,14 @@ test("tidyJobReading keeps good answers and converts pay to thousands", () => {
   const r = tidyJobReading({
     role_type: "qa_test", role_reason: "Writes automated tests for the web app.",
     summary: ["Build test automation for checkout", "Playwright, TypeScript, GitHub Actions", "Payments team", "extra line"],
-    must_have: ["Playwright", "TypeScript", "playwright"], nice_to_have: ["TypeScript", "Cypress"], years_min: 3,
+    must_have: ["Playwright", "TypeScript", "playwright"], nice_to_have: ["TypeScript", "Cypress"], keywords: ["checkout flows", "cypress", "Test plans"], years_min: 3,
     level: "Mid", visa: "unknown", clearance: false, remote_states: ["tx", "CA", "ZZ", "CA"], pay_min: 120000, pay_max: 155500,
   });
   assert.equal(r.role_type, "qa_test");
   assert.deepEqual(r.summary.length, 3);
   assert.deepEqual(r.must_have, ["Playwright", "TypeScript"]);
   assert.deepEqual(r.nice_to_have, ["Cypress"]);
+  assert.deepEqual(r.keywords, ["checkout flows", "Test plans"]);
   assert.equal(r.visa, null);
   assert.deepEqual(r.remote_states, ["TX", "CA"]);
   assert.deepEqual([r.pay_min, r.pay_max], [120, 156]);

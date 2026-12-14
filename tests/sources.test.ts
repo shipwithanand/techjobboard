@@ -181,7 +181,7 @@ test("BambooHR board names and jobs", () => {
   assert.equal(p.postingUrl, "https://acme.bamboohr.com/careers/105");
 });
 
-import { notAnEmployer } from "../lib/server/collector";
+import { notAnEmployer, staffingFeed } from "../lib/server/collector";
 
 test("boards that are not one employer hiring", () => {
   assert.match(notAnEmployer("prolificacademic", "Prolific Academic Ltd")!, /gig/);
@@ -246,4 +246,17 @@ test("Jobvite: search-page headings are not departments; junk headers are not na
   const html = `<h3>Search</h3><ul><li><a class="jv-job-list-name" href="/src-inc/job/oO3jwfwq">Software Engineer</a><p class="jv-job-list-location">Syracuse, New York</p></li></ul>`;
   assert.equal(parseJobviteList("src-inc", html)[0].department, null);
   assert.equal(jobviteNameFromHtml(`<h1 class="jv-logo">Home Open positions Teams Values Slide 1 Slide 2 Join our team!</h1>`), null);
+});
+
+test("job aggregators and staffing agencies are not employers", () => {
+  assert.match(notAnEmployer("jobgether", "Jobgether")!, /not an employer/);
+  assert.match(notAnEmployer("decircletalentpartner", "deCircle")!, /staffing/);
+  assert.match(notAnEmployer("SonsoftInc", "Sonsoft Inc")!, /not an employer/);
+  assert.equal(notAnEmployer("stripe", "Stripe"), null);
+  const client = "This position is listed on behalf of a partner company, who manages all applications.";
+  const own = "Join our team building payments infrastructure.";
+  assert.match(staffingFeed([client, client, client, own, own])!, /staffing or aggregator/);
+  assert.match(staffingFeed(["Our client is a 15-person AI company", "Duration: 12 months", "C2C ok", own, own])!, /staffing/);
+  assert.equal(staffingFeed([own, own, own, own, client]), null);
+  assert.equal(staffingFeed([client, client]), null);
 });

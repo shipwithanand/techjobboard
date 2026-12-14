@@ -19,3 +19,17 @@ export function mixCompanies<T>(items: T[], companyOf: (t: T) => string, postedA
   const day = (t: T) => Math.floor(postedAt(t) / DAY);
   return sorted.sort((a, b) => day(b) - day(a) || turn.get(a)! - turn.get(b)! || postedAt(b) - postedAt(a));
 }
+
+/** For short lists (landing pages): one job per company + title, newest first, companies taking turns. */
+export function landingList<T>(items: T[], companyOf: (t: T) => string, titleOf: (t: T) => string, postedAt: (t: T) => number): T[] {
+  const seen = new Set<string>();
+  const one = [...items]
+    .sort((a, b) => postedAt(b) - postedAt(a))
+    .filter((t) => {
+      const k = `${companyOf(t)}|${titleOf(t).toLowerCase().trim()}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  return mixCompanies(one, companyOf, postedAt);
+}

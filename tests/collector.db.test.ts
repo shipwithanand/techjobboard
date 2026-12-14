@@ -301,6 +301,29 @@ test("discovered companies need software to be a real share of their jobs", asyn
   assert.equal(on.active, true);
 });
 
+test("an engineering firm whose titles are mostly plain Engineer goes strict, and its civil roles close", async () => {
+  // Live discovered company (as AECOM was before Dec 14): not strict, civil titles that passed the old rules.
+  const [co0] = await sql`insert into companies (slug, name, ats, board, stage, color, source) values ('eng-firm', 'Eng Firm', 'greenhouse', 'engfirm', 'Public', '#fff', 'discovered') returning id`;
+  const titles = ["Project Engineer", "Lead Engineer", "Engineer Diver", "Senior Owner's Engineer", "Engineer III", "Staff Engineer"];
+  const civil: Posting[] = titles.flatMap((t, k) => Array.from({ length: 4 }, (_, i) => ({ ...gh[0], atsJobId: `e${k}-${i}`, title: t, locations: ["Austin, TX"] })));
+  const swJobs: Posting[] = [0, 1, 2, 3].map((i) => ({ ...gh[0], atsJobId: `esw${i}`, title: "Software Developer", locations: ["Austin, TX"] }));
+  const [co] = await sql`select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies where id = ${co0.id}`;
+  const r = await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => [...civil, ...swJobs]);
+  assert.match(r.warning ?? "", /mostly non-software titles/, JSON.stringify(r));
+  const [after] = await sql`select strict_titles, open_jobs, active from companies where id = ${co0.id}`;
+  assert.deepEqual({ ...after }, { strict_titles: true, open_jobs: 1, active: true }, "civil roles closed; the 4 software copies are one role (reposts)");
+});
+
+test("a staffing feed (jobs posted for clients) is switched off", async () => {
+  const [co0] = await sql`insert into companies (slug, name, ats, board, stage, color, source) values ('staff-co', 'Staff Co', 'greenhouse', 'staffco', 'Startup', '#fff', 'discovered') returning id`;
+  const feed: Posting[] = Array.from({ length: 12 }, (_, i) => ({ ...gh[0], atsJobId: `st${i}`, title: `Software Engineer ${i}`, locations: ["Austin, TX"], html: "<p>This position is listed on behalf of a partner company.</p>" }));
+  const [co] = await sql`select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies where id = ${co0.id}`;
+  const r = await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => feed);
+  assert.match(r.warning ?? "", /staffing or aggregator/);
+  const [after] = await sql`select active from companies where id = ${co0.id}`;
+  assert.equal(after.active, false);
+});
+
 test("rate-limited candidates are retried later without a strike", async () => {
   await addCandidates(sql, [{ ats: "greenhouse", board: "busyco" }], "test");
   const { AtsError } = await import("../lib/server/ats/types");

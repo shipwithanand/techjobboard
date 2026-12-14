@@ -36,7 +36,7 @@ const NOT_TECH = rx([
   "it associate", "it (client|endpoint|infrastructure|support|field)", "endpoint management", "sharepoint",
   "collaboration (platforms?|engineer)", "microsoft 365", "m365", "office 365", "intune", "jamf", "resident engineer",
   // operations roles
-  "data center", "rack integration", "structured cabling", "fleet operations", "technical operations", "mission (operations|planning)",
+  "data centers?", "rack integration", "structured cabling", "fleet operations", "technical operations", "mission (operations|planning)",
   "production operations", "product operations", "data operations", "finops", "sourcing", "supplier", "procurement",
   // hardware and physical engineering
   "mechanical", "electrical", "electromechanical", "electronics", "mechanisms", "propulsion", "thermal", "fluids?", "fuel", "actuation",
@@ -49,6 +49,15 @@ const NOT_TECH = rx([
   "test (and|&) evaluation", "systems integration", "integration engineer", "payloads?", "launcher", "chief engineer",
   "physical security", "systems? safety", "safety engineer", "cad", "cae", "closures?", "chassis", "powertrain", "drivetrain",
   "interiors?", "exteriors?", "seating", "glazing", "bom", "project controls?", "applications? engineer\\w*", "chillers?", "refrigeration",
+  // civil, infrastructure and building engineering (engineering and construction firms post these as plain "Engineer")
+  "rail(road|ways?)?", "train control", "transit", "transportation (engineer\\w*|design\\w*|project|planning|planner)", "intelligent transportation",
+  "traffic engineer", "traffic (signal\\w*|operations|safety|design)", "traffic\\s*/\\s*its", "highways?",
+  "roadways?", "bridges?", "crossings?", "pavement", "water", "wastewater", "stormwater", "drainage", "hydraulics?",
+  "hydrolog\\w*", "hydrogeolog\\w*", "geolog\\w*", "environmental", "surveyor", "surveying", "land survey\\w*", "estimators?",
+  "estimating", "cost engineer", "plumbing", "piping", "mep", "bim", "revit", "fire protection", "acoustic\\w*", "lighting",
+  "landscape", "utilit(y|ies)", "substation", "transmission", "distribution (planning )?engineer", "nuclear", "commissioning",
+  "(qa|qc|qa/qc|project|building|construction|bridge|dimensional) inspector",
+  "superintendent", "foreman", "drafter", "draftsperson", "architectural", "resident engineer",
 ]);
 
 // A title that names a software role outright. Lets it past list 1b.
@@ -64,6 +73,22 @@ const ENG_WORD = /software|developer|engineer(ing)?\b|scien(ce|tist)|machine lea
 //    ("strict" in the company list), where "Systems Engineer" means aerospace.
 const SOFTWARE_SIGNAL =
   /software|developer|\bswe\b|\bsde\b|programmer|back[- ]?end|front[- ]?end|full[- ]?stack|web|mobile|\bios\b|android|machine learning|\bml\b|\bai\b|data (engineer|scien|platform|infrastructure)|analytics engineer|devops|\bsre\b|site reliability|infrastructure|platform|cloud|security|firmware|embedded|autonomy|perception|simulation|robotics software|computer vision|research (engineer|scientist)|technical staff|\bsdet\b|test automation|distributed systems|kubernetes|linux|database/i;
+
+/** True when a title names software work outright, not just "Engineer". */
+export const hasSoftwareSignal = (title: string) => SOFTWARE_SIGNAL.test(title);
+
+/**
+ * True when most of a company's "tech" titles are bare "Engineer" titles with no software word,
+ * as at engineering and construction firms ("Rail Crossing Engineer", "Project Engineer"). Such
+ * a company should be strict: only titles with a clear software signal count.
+ */
+export const mostlyNonSoftwareTitles = (titles: string[]) => {
+  const distinct = [...new Set(titles.map((t) => t.toLowerCase().trim()))];
+  if (distinct.length < MIN_TITLES_FOR_SIGNAL_CHECK) return false;
+  return distinct.filter((t) => SOFTWARE_SIGNAL.test(t)).length / distinct.length < SIGNAL_SHARE_STRICT;
+};
+const MIN_TITLES_FOR_SIGNAL_CHECK = 5;
+const SIGNAL_SHARE_STRICT = 0.3;
 
 // First match wins, so more specific families come first.
 const FAMILY_RULES: [string, RegExp][] = [

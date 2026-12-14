@@ -2,6 +2,7 @@
 import { allLandings, CITIES, MIN_JOBS, SUBJECTS, type Landing } from "../landing";
 import { SAMPLE } from "../sample-data";
 import type { Job } from "../types";
+import { landingList } from "../mix";
 import { hasDb, readyDb } from "./db";
 import { COLUMNS, toJob, type Row } from "./jobs";
 
@@ -132,7 +133,7 @@ export async function landingData(l: Landing): Promise<LandingData> {
     for (const j of hit) by.set(j.companyId, { slug: j.companyId, name: j.company.name, jobs: (by.get(j.companyId)?.jobs ?? 0) + 1 });
     const mids = hit.flatMap((j) => (j.pay ? [(j.pay[0] + j.pay[1]) / 2] : [])).sort((a, b) => a - b);
     return {
-      jobs: [...hit].sort((a, b) => a.postedHoursAgo - b.postedHoursAgo).slice(0, LANDING_SHOWN),
+      jobs: landingList(hit, (j) => j.companyId, (j) => j.title, (j) => -j.postedHoursAgo * 3_600_000).slice(0, LANDING_SHOWN),
       total: hit.length,
       companies: by.size,
       top: [...by.values()].sort((a, b) => b.jobs - a.jobs).slice(0, 8),
@@ -152,8 +153,17 @@ export async function landingData(l: Landing): Promise<LandingData> {
   const where = conds.reduce((a, b) => sql`${a} and ${b}`);
 
   const [rows, [s], top] = await Promise.all([
-    sql<Row[]>`with pg as (select j.id from jobs j join companies c on c.id = j.company_id where ${where} order by j.posted_at desc, j.id desc limit ${LANDING_SHOWN})
-      select ${sql.unsafe(COLUMNS)} from pg join jobs j on j.id = pg.id join companies c on c.id = j.company_id order by j.posted_at desc, j.id desc`,
+    // One row per company + title (a role posted once per city shows once), and companies take
+    // turns within each day, as in search (lib/mix.ts).
+    sql<Row[]>`with one as (
+        select j.id, j.company_id, j.posted_at,
+          row_number() over (partition by j.company_id, lower(j.title) order by j.posted_at desc, j.id desc) as copy
+        from jobs j join companies c on c.id = j.company_id where ${where}),
+      t as (select id, posted_at, (posted_at at time zone 'UTC')::date as d,
+          row_number() over (partition by (posted_at at time zone 'UTC')::date, company_id order by posted_at desc, id desc) as turn
+        from one where copy = 1),
+      pg as (select id, row_number() over (order by d desc, turn, posted_at desc, id desc) as pos from t order by pos limit ${LANDING_SHOWN})
+      select ${sql.unsafe(COLUMNS)} from pg join jobs j on j.id = pg.id join companies c on c.id = j.company_id order by pg.pos`,
     sql<{ total: number; companies: number; median: number | null; paid: number; remote: number; week: number }[]>`
       select count(*)::int as total, count(distinct j.company_id)::int as companies,
         percentile_cont(0.5) within group (order by (j.pay_min + j.pay_max) / 2.0) filter (where j.pay_min is not null and j.pay_max is not null) as median,

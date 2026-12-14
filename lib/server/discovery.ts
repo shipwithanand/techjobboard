@@ -13,7 +13,8 @@ import { recruiteeName } from "./ats/recruitee";
 import { listRipplingPostings, ripplingName } from "./ats/rippling";
 import { workableName } from "./ats/workable";
 import { listWorkdayPostings, parseWorkdayBoard } from "./ats/workday";
-import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles, notAnEmployer } from "./collector";
+import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles, notAnEmployer, staffingFeed } from "./collector";
+import { hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
 import { db } from "./db";
 import { normalize } from "./normalize";
 
@@ -596,11 +597,18 @@ export async function runVerifier(opts: {
     }
     const ids = new Set<string>();
     let tech = 0;
+    const titles: string[] = [];
     for (const p of postings) {
       if (ids.has(p.atsJobId)) continue;
       ids.add(p.atsJobId);
-      if (normalize(p, "candidate")) tech++;
+      if (normalize(p, "candidate")) {
+        tech++;
+        titles.push(p.title);
+      }
     }
+    // Engineering and construction firms: count only titles with a software word.
+    const signalStrict = mostlyNonSoftwareTitles(titles);
+    if (signalStrict) tech = titles.filter(hasSoftwareSignal).length;
     // Readers that drop non-tech postings early (Workday, Rippling, SmartRecruiters) say how big the feed was.
     const feed = (postings as { feedSize?: number }).feedSize ?? postings.length;
     if (!isTechEmployer(tech, feed)) {
@@ -634,7 +642,7 @@ export async function runVerifier(opts: {
     // Greenhouse names come from one more call to the same API: wait for its turn.
     if (c.ats === "greenhouse" && !c.name?.trim()) await takeTurn("greenhouse");
     const name = await companyName(c);
-    const notEmployer = notAnEmployer(c.board, name);
+    const notEmployer = notAnEmployer(c.board, name) ?? staffingFeed(postings.map((p) => p.html));
     if (notEmployer) {
       s.dead++;
       await sql`
@@ -646,7 +654,7 @@ export async function runVerifier(opts: {
     const slug = await uniqueSlug(sql, name, c.ats);
     const [co] = await sql`
       insert into companies (slug, name, ats, board, color, source, strict_titles, next_check_at)
-      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', ${needsStrictTitles(tech, feed)}, now() + interval '1 hour')
+      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', ${signalStrict || needsStrictTitles(tech, feed)}, now() + interval '1 hour')
       -- A discovered company switched off earlier comes back on when it qualifies again.
       on conflict (ats, board) do update set active = true where companies.source = 'discovered' and not companies.active
       returning id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source`;

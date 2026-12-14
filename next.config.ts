@@ -9,6 +9,13 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // PostHog's API paths end in a slash; don't redirect them.
   skipTrailingSlashRedirect: true,
+  // "Tailor my resume" edits PDFs with MuPDF (WebAssembly; loads its .wasm file itself) and draws
+  // new words in the free fonts under assets/fonts.
+  serverExternalPackages: ["mupdf"],
+  outputFileTracingIncludes: {
+    "/api/tailor": ["./assets/fonts/*.ttf"],
+    "/api/tailor/pdf": ["./assets/fonts/*.ttf"],
+  },
   async rewrites() {
     return [
       { source: "/ingest/static/:path*", destination: `${posthogAssets}/static/:path*` },

@@ -12,6 +12,7 @@ import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
 import { matchWord } from "@/lib/ai-match";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
+import { TailorButton } from "./TailorButton";
 import { TrustLine } from "./TrustLine";
 
 /** Parts only the job's own page has; the search page's side sheet leaves them out. */
@@ -165,7 +166,7 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
           )}
         </section>
       )}
-      {FEATURES.aiMatch && (m && profile ? <section id="match"><MatchBreakdown m={m} jobId={job.id} resumeName={profile.resumeName} /></section> : profileReady && <section><MatchPrompt signedIn={!!user} /></section>)}
+      {FEATURES.aiMatch && (m && profile ? <section id="match"><MatchBreakdown m={m} jobId={job.id} resumeName={profile.resumeName} tailor={<TailorButton job={job} />} /></section> : profileReady && <section><MatchPrompt signedIn={!!user} /></section>)}
       {page?.description ?? (
         <section>
           <h2>Full job description</h2>
@@ -218,6 +219,7 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
             <div className="c">{job.pay ? "Posted pay, yearly base" : "Pay"}</div>
             <div className="big">{job.pay ? payRange(job.pay).replace("–", " – ") : "Not listed"}</div>
             {apply("btn wide")}
+            <TailorButton job={job} label="✦ Tailor my resume first" className="btn sm tailor-cta wide" />
             <div className="row2">
               {save("btn sm")}
               <button type="button" className="btn sm" onClick={share}>↗ Share</button>
@@ -230,6 +232,7 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
       </div>
       <div className="jd-bar">
         {apply("btn")}
+        <TailorButton job={job} label="✦ Tailor" className="btn tailor-cta tl-bar-btn" />
         {save("btn heart", true)}
       </div>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { matchWord, whyLine } from "@/lib/ai-match";
 import { MatchBadge } from "./MatchBadge";
 import type { MatchResult } from "@/lib/types";
@@ -11,7 +11,7 @@ const ICON = { good: "✓", partial: "~", miss: "✕" } as const;
 type Note = { fit: string[]; gaps: string[]; tip: string };
 
 /** Match % breakdown on a job (AI matching), with "Why do I fit?" from the AI on request. */
-export function MatchBreakdown({ m, jobId, resumeName }: { m: MatchResult; jobId: number; resumeName: string }) {
+export function MatchBreakdown({ m, jobId, resumeName, tailor }: { m: MatchResult; jobId: number; resumeName: string; tailor?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const why = whyLine(m);
   return (
@@ -52,6 +52,7 @@ export function MatchBreakdown({ m, jobId, resumeName }: { m: MatchResult; jobId
       )}
 
       <div className="mb-actions">
+        {tailor}
         {jobId > 0 && <FitNote jobId={jobId} />}
         <button className="lnk" style={{ padding: 0 }} onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? "Hide how it's scored" : "How it's scored"}

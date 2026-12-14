@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { MAX_AVOID, MAX_ROLES, MAX_SKILLS } from "@/lib/ai-match";
 import { FAMILIES, LEVELS, SETTINGS } from "@/lib/constants";
+import { FEATURES } from "@/lib/features";
 import { MAX_RESUME_CHARS, readResumeText } from "@/lib/resume";
+import { saveResumeFile } from "@/lib/tailor/client";
+import type { ResumeMeta } from "@/lib/tailor/types";
 import { ALL_SKILLS } from "@/lib/skills";
 import { useStore } from "@/lib/store";
 import type { Level, Profile, WorkSetting } from "@/lib/types";
@@ -223,6 +226,7 @@ function ResumeStep({ onRead, onSkip, compact, current }: { onRead: (r: Reading,
   const [drag, setDrag] = useState(false);
   const [paste, setPaste] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [savedAt, setSavedAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
   const read = async (text: string, name: string) => {
@@ -243,10 +247,18 @@ function ResumeStep({ onRead, onSkip, compact, current }: { onRead: (r: Reading,
       setBusy(false);
     }
   };
+  // Resume tailoring keeps the person's one current resume (a new one replaces it).
+  const keep = async (src: File | { text: string; name: string }) => {
+    if (!FEATURES.resumeTailor) return;
+    await saveResumeFile(src)
+      .then(() => setSavedAt(Date.now()))
+      .catch((e) => console.warn("resume file not saved", e));
+  };
   const load = (file: File) =>
     run(async () => {
       if (file.size > 10 * 1024 * 1024) throw new Error("That file is over 10 MB. Try a smaller PDF or a .docx.");
       await read(await readResumeText(file), file.name);
+      await keep(file);
     });
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -261,6 +273,7 @@ function ResumeStep({ onRead, onSkip, compact, current }: { onRead: (r: Reading,
         <>
           <h3 style={{ margin: "0 0 4px" }}>Resume</h3>
           <p className="c" style={{ margin: "0 0 10px" }}>{current ? `Last read: ${current}.` : "No resume read yet."} A new one refills the answers below.</p>
+          {FEATURES.resumeTailor && <SavedResume key={savedAt} />}
         </>
       ) : (
         <>
@@ -300,23 +313,66 @@ function ResumeStep({ onRead, onSkip, compact, current }: { onRead: (r: Reading,
         <div style={{ marginTop: 14 }}>
           <label className="field-label" htmlFor="pt">Paste your resume</label>
           <textarea id="pt" className="inp" rows={8} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Experience, skills, education…" />
-          <button className="btn sm p" disabled={busy} onClick={() => run(() => read(pasted, "Pasted resume"))}>Read it</button>
+          <button className="btn sm p" disabled={busy} onClick={() => run(async () => { await read(pasted, "Pasted resume"); await keep({ text: pasted, name: "Pasted resume" }); })}>Read it</button>
         </div>
       )}
       {error && <p className="err" style={{ marginTop: 10 }} role="alert">{error}</p>}
       <div className="privacy">
         <b>🔒 Your resume stays private</b>
-        <ul>
-          <li>The file never leaves your device. Only its text is read, once, by our AI.</li>
-          <li>We keep just your skills, experience and answers, never the resume itself.</li>
-          <li>Employers can&apos;t see it. Delete your profile any time.</li>
-        </ul>
+        {FEATURES.resumeTailor ? (
+          <ul>
+            <li>Only you can see it. Employers can&apos;t.</li>
+            <li>Delete it any time on your profile.</li>
+          </ul>
+        ) : (
+          <ul>
+            <li>The file never leaves your device. Only its text is read, once, by our AI.</li>
+            <li>We keep just your skills, experience and answers, never the resume itself.</li>
+            <li>Employers can&apos;t see it. Delete your profile any time.</li>
+          </ul>
+        )}
       </div>
       {onSkip && (
         <button className="lnk" style={{ padding: 0, marginTop: 10 }} onClick={onSkip} disabled={busy}>
           Skip, I&apos;ll fill it in myself →
         </button>
       )}
+    </div>
+  );
+}
+
+/** The saved resume file (resume tailoring), with "Delete my resume". */
+function SavedResume() {
+  const { showToast } = useStore();
+  const [meta, setMeta] = useState<ResumeMeta | null | undefined>(undefined);
+  useEffect(() => {
+    fetch("/api/profile/resume/file")
+      .then((r) => (r.ok ? r.json() : { resume: null }))
+      .then((d) => setMeta(d.resume ?? null))
+      .catch(() => setMeta(null));
+  }, []);
+  if (!meta) return null;
+  return (
+    <div className="from-file">
+      <div className="fi" aria-hidden="true">▤</div>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <b>{meta.name}</b>
+        <span className="c">Saved {new Date(meta.uploadedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · used for tailoring</span>
+      </div>
+      <button
+        className="lnk"
+        style={{ padding: 0 }}
+        onClick={async () => {
+          if (!confirm("Delete your saved resume and every tailored version?")) return;
+          const r = await fetch("/api/profile/resume/file", { method: "DELETE" }).catch(() => null);
+          if (r?.ok) {
+            setMeta(null);
+            showToast("Resume deleted");
+          } else showToast("Couldn't delete. Try again.");
+        }}
+      >
+        Delete my resume
+      </button>
     </div>
   );
 }

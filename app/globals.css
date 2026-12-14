@@ -980,7 +980,7 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .tailor-cta { background: var(--sun); color: var(--on-acc); }
 .jd-apply .tailor-cta { margin-top: 0.625rem; }
 .bigm-wrap { position: fixed; inset: 0; z-index: 35; background: var(--scrim); display: grid; place-items: center; padding: 1.25rem; animation: fade 0.15s ease-out; }
-.bigm { width: min(80rem, 100%); height: calc(100dvh - 2.5rem); display: flex; flex-direction: column; background: var(--bg); border: 0.15625rem solid var(--edge); border-radius: 1.5rem; box-shadow: 0 0.5rem 0 var(--sh); overflow: hidden; animation: pop 0.18s ease-out; }
+.bigm { width: min(100rem, 100%); height: calc(100dvh - 2.5rem); display: flex; flex-direction: column; background: var(--bg); border: 0.15625rem solid var(--edge); border-radius: 1.5rem; box-shadow: 0 0.5rem 0 var(--sh); overflow: hidden; animation: pop 0.18s ease-out; }
 .bigm.fit { height: auto; max-height: calc(100dvh - 2.5rem); }
 .bigm-head { display: flex; align-items: center; gap: 1rem; padding: 0.875rem 1.25rem; border-bottom: 0.15625rem solid var(--edge); background: var(--card); }
 .bigm-head .lg { width: 2.5rem; height: 2.5rem; font-size: 1.0625rem; border-radius: 0.75rem; flex: none; }
@@ -1063,7 +1063,7 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .covered { font-size: 0.875rem; color: var(--mute); }
 .note-edit { width: 100%; background: var(--bg); color: var(--ink); border: 0.125rem solid var(--line); border-radius: 0.875rem; padding: 0.75rem 0.875rem; font: 500 0.875rem/1.5 var(--font); resize: vertical; }
 .note-edit:focus { outline: none; border-color: var(--lilink); }
-.paper-wrap { background: var(--card); border: 0.15625rem solid var(--edge); border-radius: 1.25rem; box-shadow: 0 0.3125rem 0 var(--sh); padding: 1.25rem; }
+.paper-wrap { container-type: inline-size; background: var(--card); border: 0.15625rem solid var(--edge); border-radius: 1.25rem; box-shadow: 0 0.3125rem 0 var(--sh); padding: 1.25rem; }
 .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.8125rem; color: var(--mute); margin: 0.75rem 0.25rem 0; }
 .legend span::before { content: ""; display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 0.25rem; margin-right: 0.375rem; vertical-align: -0.0625rem; }
 .legend span:last-child::before { display: none; }
@@ -1071,7 +1071,8 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
 .legend .l2::before { background: #d3f9d8; }
 .legend .l3::before { background: #e7f0ff; box-shadow: inset 0.1875rem 0 0 #4c6ef5; }
 /* The resume page itself is always black on white, like the file. */
-.paper { --pt: 1.333px; background: #fff; color: #111; border: 1px solid #ddd; border-radius: 0.25rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); padding: 3rem 3.25rem; line-height: 1.4; font-weight: 400; max-width: 816px; margin: 0 auto; }
+/* The page scales with the space it has (612pt = a Letter page's width), so lines break like the real file. */
+.paper { --pt: calc(min(100cqw, 1040px) / 612); background: #fff; color: #111; border: 1px solid #ddd; border-radius: 0.25rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); padding: calc(36 * var(--pt)) calc(40 * var(--pt)); line-height: 1.4; font-weight: 400; max-width: 1040px; margin: 0 auto; }
 .paper .pb { position: relative; }
 .paper .tln { cursor: pointer; border-radius: 0.1875rem; overflow-wrap: anywhere; }
 .paper .tln:hover { background: #f6f6f6; }

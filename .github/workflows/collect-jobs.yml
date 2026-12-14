@@ -69,8 +69,10 @@ jobs:
             if [ -n "$skipped" ] || [ "$remaining" = "0" ]; then break; fi
           done
 
-      # AI matching: the AI reads new and changed jobs (skills, years asked for). Off unless the
-      # repository variable AI_READ_JOBS is 1 and the ANTHROPIC_API_KEY secret is set.
+      # The AI reads new and changed jobs (job type, 3-line summary, skills, level, visa, clearance,
+      # remote states, pay). Off unless the repository variable AI_READ_JOBS is 1 and the
+      # ANTHROPIC_API_KEY secret is set. AI_TECH_CHECK=1 also hides jobs it says aren't tech
+      # (kinds kept: AI_TECH_KEEP, default software,qa_test,data_analytics).
       # A failure here doesn't fail the collection.
       - name: AI reads new jobs
         if: always() && env.DATABASE_URL != '' && vars.AI_READ_JOBS == '1'
@@ -80,6 +82,8 @@ jobs:
           AI_READ_PER_RUN: ${{ vars.AI_READ_PER_RUN || '1500' }}
           AI_DAILY_CALLS: ${{ vars.AI_DAILY_CALLS || '4000' }}
           AI_READ_BUDGET_MINUTES: "8"
+          AI_TECH_CHECK: ${{ vars.AI_TECH_CHECK || '0' }}
+          AI_TECH_KEEP: ${{ vars.AI_TECH_KEEP || '' }}
         run: npm run ai-read-jobs
 
       # Meaning-based matching: embeds new jobs (needs the VOYAGE_API_KEY secret; skipped without it).

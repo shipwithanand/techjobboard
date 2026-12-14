@@ -196,7 +196,7 @@ export async function topMatches(
 ): Promise<TopMatches> {
   const sql = await readyDb();
   const fams = nearbyFamilies(p.roles);
-  const conds = [sql`j.closed_at is null`, sql`j.duplicate_of is null`, sql`c.active`, sql`j.posted_at > now() - interval '30 days'`];
+  const conds = [sql`j.closed_at is null`, sql`j.duplicate_of is null`, sql`not j.ai_not_tech`, sql`c.active`, sql`j.posted_at > now() - interval '30 days'`];
   if (p.needsVisa) conds.push(sql`j.visa_sponsorship is distinct from 'no'`);
   if (p.noClearance) conds.push(sql`not j.clearance_required`);
   if (p.noContract) conds.push(sql`coalesce(j.employment_type, 'full_time') not in ('contract', 'temporary')`);

@@ -21,7 +21,7 @@ type PDFDocument = import("mupdf").PDFDocument;
 const MAX_PAGES = 4;
 /** Rewritten text may shrink by up to this many points to fit its lines. */
 const MAX_SHRINK = 0.5;
-const BULLET = /^[•●▪■◦○‣∙·\-–—*]$/;
+const BULLET = /^[•●▪■◦○‣∙·\uf0a7\uf0b7\uf0d8\uf076\-–—*]$/;
 
 let mupdfP: Promise<Mupdf> | null = null;
 const lib = () => (mupdfP ??= import("mupdf"));
@@ -56,13 +56,19 @@ interface Slot {
   lines: number[];
   /** Index of the first letter that's text (after any bullet sign) in the first line. */
   start: number;
+  /** Font most of its words use, and the font of its bold words (if any). */
   font: MFont;
+  bold: MFont | null;
+  /** Words drawn bold before ("Java 17", a "Skills:" label): kept bold where the rewrite has them. */
+  boldWords: string[];
+  /** Lines ran edge to edge (justified text): rewritten lines are spread the same way. */
+  justify: boolean;
   size: number;
   color: number[];
   right: number;
 }
 
-const norm = (s: string) => s.replace(/^\s*(?:[•●▪■◦○‣∙·]\s*|[\-–—*]\s+)/, "").replace(/\s+/g, "");
+const norm = (s: string) => s.replace(/^\s*(?:[•●▪■◦○‣∙·\uf0a7\uf0b7\uf0d8\uf076]\s*|[\-–—*]\s+)/, "").replace(/\s+/g, "");
 const lineText = (l: Line) => l.text ?? textOf(l.chars);
 
 /** Reads every glyph each page draws, in the page's own order, grouped into lines in reading order. */
@@ -126,6 +132,15 @@ async function open(bytes: Uint8Array) {
       if (l) l.chars.push(g);
       else pageLines.push({ page: p, block: 0, chars: [g], colRight: 0 });
     }
+    // A bullet sign drawn a little off the text's baseline (Word's symbol bullets) belongs to its line.
+    for (let i = pageLines.length - 1; i >= 0; i--) {
+      const l = pageLines[i];
+      if (!l.chars.every((c) => !c.c.trim() || BULLET.test(c.c))) continue;
+      const next = pageLines.find((o) => o !== l && o.chars[0].x > l.chars[l.chars.length - 1].x && Math.abs(o.chars[0].y - l.chars[0].y) < o.chars[0].size * 0.6 && o.chars[0].x - l.chars[l.chars.length - 1].r < o.chars[0].size * 4);
+      if (!next) continue;
+      next.chars.unshift(...l.chars);
+      pageLines.splice(i, 1);
+    }
     // Spaces: a gap wider than a fifth of the size counts as one (some PDFs draw no space letters).
     for (const l of pageLines) l.text = textOf(l.chars);
     // Reading order: column by column, top to bottom (as lib/tailor/pdf-layout.ts reads it).
@@ -177,13 +192,11 @@ function findSlots(lines: Line[], blocks: { id: string; kind: string; text: stri
         const got = norm(acc);
         if (got === want) {
           const run = Array.from({ length: j - i + 1 }, (_, k) => i + k);
-          const first = lines[i].chars;
-          let start = 0;
-          while (start < first.length && (!first[start].c.trim() || BULLET.test(first[start].c))) start++;
-          const main = first[start] ?? first[0];
-          const right = Math.max(...run.map((k) => Math.max(lines[k].colRight, ...lines[k].chars.map((c) => c.r))));
-          slots.set(b.id, { lines: run, start, font: main.font, size: main.size, color: main.color, right });
-          run.forEach((k) => used.add(k));
+          const slot = makeSlot(lines, run);
+          if (slot) {
+            slots.set(b.id, slot);
+            run.forEach((k) => used.add(k));
+          }
           break;
         }
         if (!want.startsWith(got)) break;
@@ -191,6 +204,61 @@ function findSlots(lines: Line[], blocks: { id: string; kind: string; text: stri
     }
   }
   return slots;
+}
+
+const isBold = (f: MFont) => f.isBold() || /bold|black|heavy|semibold|demi/i.test(f.getName());
+
+/** A slot for a run of lines, or null when the lines don't read as one paragraph. */
+function makeSlot(lines: Line[], run: number[]): Slot | null {
+  const first = lines[run[0]].chars;
+  let start = 0;
+  while (start < first.length && (!first[start].c.trim() || BULLET.test(first[start].c))) start++;
+  if (start >= first.length) return null;
+  const chars = run.flatMap((k, i) => lines[k].chars.slice(i === 0 ? start : 0)).filter((c) => c.c.trim());
+  // Lines one under the other, at a normal line distance, none starting left of the first.
+  for (let i = 1; i < run.length; i++) {
+    const a = lines[run[i - 1]].chars;
+    const b = lines[run[i]].chars;
+    const gap = b[0].y - a[0].y;
+    if (gap < a[0].size * 0.8 || gap > a[0].size * 2.2) return null;
+    if (b[0].x < first[start].x - 3 && b[0].x < first[0].x - 3) return null;
+  }
+  // The look most of its letters have; bold words are the exception.
+  const count = new Map<string, { f: MFont; n: number; size: number; color: number[] }>();
+  for (const c of chars) {
+    const e = count.get(c.font.getName()) ?? { f: c.font, n: 0, size: c.size, color: c.color };
+    e.n++;
+    count.set(c.font.getName(), e);
+  }
+  const ranked = [...count.values()].sort((a, b) => b.n - a.n);
+  // Regular text with many bold keywords is still regular text (the bold words stay bold).
+  const total = ranked.reduce((t, e) => t + e.n, 0);
+  const regular = ranked.find((e) => !isBold(e.f) && Math.abs(e.size - ranked[0].size) < 0.3);
+  const main = regular && regular.n >= total * 0.25 ? regular : ranked[0];
+  const bold = isBold(main.f) ? null : ranked.find((e) => isBold(e.f) && Math.abs(e.size - main.size) < 0.3)?.f ?? null;
+  const boldWords: string[] = [];
+  if (bold) {
+    let cur = "";
+    const flush = () => {
+      const w = cur.trim().replace(/[,;.]+$/, "").trim();
+      if (w.length > 1) boldWords.push(w);
+      cur = "";
+    };
+    run.forEach((k, i) => {
+      const lc = lines[k].chars.slice(i === 0 ? start : 0);
+      lc.forEach((c, n) => {
+        const prev = lc[n - 1];
+        const gap = prev && c.c !== " " && prev.c !== " " && c.x - prev.r > c.size * 0.2 ? " " : "";
+        if (c.font.getName() === bold.getName() || (!c.c.trim() && cur)) cur += gap + c.c;
+        else flush();
+      });
+      flush();
+    });
+  }
+  const right = Math.max(...run.map((k) => Math.max(lines[k].colRight, ...lines[k].chars.map((c) => c.r))));
+  const ends = run.slice(0, -1).map((k) => Math.max(...lines[k].chars.map((c) => c.r)));
+  const justify = run.length > 1 && ends.every((r) => right - r < 2);
+  return { lines: run, start, font: main.f, bold, boldWords: [...new Set(boldWords)], justify, size: main.size, color: main.color, right };
 }
 
 /* ---------- fonts ---------- */
@@ -244,29 +312,63 @@ const spaceWidth = (g: Glyphs, f: MFont, size: number) => {
   return sp > 0 ? f.advanceGlyph(sp) * size : size * 0.25;
 };
 
-/** Wraps text into lines of the given widths (one per slot line); null when it doesn't fit. */
-function wrap(g: Glyphs, f: MFont, text: string, size: number, widths: number[]): string[] | null {
-  const out: string[] = [];
-  let line = "";
+/** A word of a rewrite, in pieces that differ in weight ("Angular" bold, then "," regular). */
+type Piece = { text: string; font: MFont };
+type Word = Piece[];
+
+/** Splits a rewrite into words, with the slot's bold words drawn bold again. */
+function styledWords(text: string, body: MFont, bold: MFont | null, boldWords: string[]): Word[] {
+  const marks = new Array<boolean>(text.length).fill(false);
+  if (bold) {
+    const edge = (c: string | undefined) => !c || !/[\p{L}\p{N}]/u.test(c);
+    for (const w of [...boldWords].sort((x, y) => y.length - x.length)) {
+      for (let i = text.indexOf(w); i >= 0; i = text.indexOf(w, i + 1)) {
+        if (edge(text[i - 1]) && edge(text[i + w.length]) && !marks.slice(i, i + w.length).some(Boolean)) marks.fill(true, i, i + w.length);
+      }
+    }
+  }
+  const words: Word[] = [];
+  let i = 0;
+  for (const raw of text.split(/(\s+)/)) {
+    if (raw && !/^\s+$/.test(raw)) {
+      const word: Word = [];
+      [...raw].forEach((c, n) => {
+        const f = bold && marks[i + n] ? bold : body;
+        const last = word[word.length - 1];
+        if (last && last.font === f) last.text += c;
+        else word.push({ text: c, font: f });
+      });
+      words.push(word);
+    }
+    i += raw.length;
+  }
+  return words;
+}
+
+const piecesWidth = (g: Glyphs, w: Word, size: number) => w.reduce((t, p) => t + wordWidth(g, p.font, p.text, size), 0);
+
+/** Wraps words into lines of the given widths (one per slot line); null when they don't fit. */
+function wrap(g: Glyphs, words: Word[], size: number, space: number, widths: number[]): Word[][] | null {
+  const out: Word[][] = [];
+  let line: Word[] = [];
   let w = 0;
-  const sp = spaceWidth(g, f, size);
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const ww = wordWidth(g, f, word, size);
-    if (!line) {
+  for (const word of words) {
+    const ww = piecesWidth(g, word, size);
+    if (!line.length) {
       if (ww > (widths[out.length] ?? 0) + 0.5) return null;
-      line = word;
+      line = [word];
       w = ww;
-    } else if (w + sp + ww <= (widths[out.length] ?? 0) + 0.5) {
-      line += " " + word;
-      w += sp + ww;
+    } else if (w + space + ww <= (widths[out.length] ?? 0) + 0.5) {
+      line.push(word);
+      w += space + ww;
     } else {
       out.push(line);
       if (out.length >= widths.length || ww > (widths[out.length] ?? 0) + 0.5) return null;
-      line = word;
+      line = [word];
       w = ww;
     }
   }
-  if (line) out.push(line);
+  if (line.length) out.push(line);
   return out.length <= widths.length ? out : null;
 }
 
@@ -281,13 +383,22 @@ function slotGeometry(lines: Line[], s: Slot) {
   });
 }
 
-/** How a rewrite of a slot would be drawn: font, size and lines; null when it doesn't fit. */
+/** How a rewrite of a slot would be drawn: fonts, size and lines; null when it doesn't fit. */
 async function layoutSlot(m: Mupdf, g: Glyphs, lines: Line[], s: Slot, text: string) {
-  const font = covers(g, s.font, text) ? s.font : await standIn(m, s.font);
+  // First with the PDF's own fonts; a font missing a letter is swapped for its free stand-in.
+  let body = s.font;
+  let bold = s.bold;
+  let words = styledWords(text, body, bold, s.boldWords);
+  const need = (f: MFont) => words.flat().filter((p) => p.font === f).map((p) => p.text).join("");
+  const bodyOk = covers(g, body, need(body) + " ");
+  const boldOk = !bold || covers(g, bold, need(bold));
+  if (!bodyOk) body = await standIn(m, s.font);
+  if (bold && !boldOk) bold = await standIn(m, bold);
+  if (!bodyOk || !boldOk) words = styledWords(text, body, bold, s.boldWords);
   const geo = slotGeometry(lines, s);
   for (let size = s.size; size >= s.size - MAX_SHRINK - 1e-6; size -= 0.1) {
-    const out = wrap(g, font, text, size, geo.map((x) => x.width));
-    if (out) return { font, size, lines: out, geo };
+    const out = wrap(g, words, size, spaceWidth(g, body, size), geo.map((x) => x.width));
+    if (out) return { body, size, lines: out, geo };
   }
   return null;
 }
@@ -387,19 +498,15 @@ export async function keepPagePdf(bytes: Uint8Array, tailored: OutBlock[]): Prom
         // Keep a bullet sign as it was, then the new words.
         drawChars(l.chars.slice(0, plan.slot.start), run);
         const h = l.chars[plan.slot.start]?.h ?? 1;
-        plan.lines.forEach((text, i) => {
+        plan.lines.forEach((words, i) => {
           const at = plan.geo[i];
-          const space = g(plan.font, " ");
-          const glyphs = (t: string) => [...t].map((c) => ({ gid: g(plan.font, c), dx: 0 }));
-          if (space > 0) run(plan.font, plan.size, h, plan.slot.color, at.x, at.y, glyphs(text));
-          else {
-            let x = at.x;
-            const sp = spaceWidth(g, plan.font, plan.size);
-            for (const word of text.split(" ")) {
-              run(plan.font, plan.size, h, plan.slot.color, x, at.y, glyphs(word));
-              x += wordWidth(g, plan.font, word, plan.size) + sp;
-            }
-          }
+          const sp = spaceWidth(g, plan.body, plan.size);
+          const natural = words.reduce((t, w) => t + piecesWidth(g, w, plan.size), 0) + sp * (words.length - 1);
+          // Justified paragraphs stay justified (all lines but the last), within reason.
+          let extra = plan.slot.justify && i < plan.lines.length - 1 && words.length > 1 ? (at.width - natural) / (words.length - 1) : 0;
+          if (extra > plan.size * 0.8) extra = 0;
+          extra = Math.max(extra, -0.5 / Math.max(1, words.length - 1));
+          drawWords(g, run, words, plan.size, h, plan.slot.color, at.x, at.y, sp + extra);
         });
         k = plan.slot.lines[plan.slot.lines.length - 1];
         continue;
@@ -411,6 +518,39 @@ export async function keepPagePdf(bytes: Uint8Array, tailored: OutBlock[]): Prom
   doc.subsetFonts();
   const out = doc.saveToBuffer("garbage=compact,compress").asUint8Array();
   return { bytes: out, placed: plans.size, missed };
+}
+
+/** Draws a line of words, gap apart; runs of one font use its own space letter where it has one. */
+function drawWords(g: Glyphs, run: Run, words: Word[], size: number, h: number, color: number[], x0: number, y: number, gap: number) {
+  let seg: { font: MFont; x: number; glyphs: { gid: number; dx: number }[] } | null = null;
+  const flush = () => {
+    if (seg) run(seg.font, size, h, color, seg.x, y, seg.glyphs);
+    seg = null;
+  };
+  let x = x0;
+  words.forEach((word, wi) => {
+    word.forEach((p, pi) => {
+      const glyphs = [...p.text].map((c) => ({ gid: g(p.font, c), dx: 0 }));
+      const cur = seg as { font: MFont; x: number; glyphs: { gid: number; dx: number }[] } | null;
+      if (cur && cur.font === p.font) {
+        if (wi > 0 && pi === 0) {
+          const spg = g(p.font, " ");
+          // TJ numbers are thousandths of the font size; negative moves right.
+          if (spg > 0) {
+            cur.glyphs.push({ gid: spg, dx: 0 });
+            glyphs[0].dx = -((gap - p.font.advanceGlyph(spg) * size) / (size * h)) * 1000;
+          } else glyphs[0].dx = -(gap / (size * h)) * 1000;
+        }
+        cur.glyphs.push(...glyphs);
+      } else {
+        flush();
+        seg = { font: p.font, x, glyphs };
+      }
+      x += wordWidth(g, p.font, p.text, size);
+    });
+    x += gap;
+  });
+  flush();
 }
 
 type Run = (f: MFont, size: number, h: number, color: number[], x: number, y: number, g: { gid: number; dx: number }[]) => void;

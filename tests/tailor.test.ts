@@ -112,3 +112,19 @@ test("cleanBlocks rejects junk and trims styles", () => {
   assert.equal(b.style.size, 40);
   assert.equal(b.style.font, "Arial");
 });
+
+test("job terms: AI read v2 keywords, older rows and covered terms", async () => {
+  const { jobTerms } = await import("../lib/server/tailor");
+  const { coveredTerms } = await import("../lib/tailor/apply");
+  const base = { must: ["Go"], nice: ["AWS"] };
+  assert.deepEqual(jobTerms({ ...base, ai: null }), { must: ["Go"], nice: ["AWS"], keywords: [] });
+  const v1 = jobTerms({ ...base, ai: { skills_must: ["Kubernetes"], skills_nice: [] } });
+  assert.deepEqual(v1, { must: ["Kubernetes"], nice: ["AWS"], keywords: [] });
+  const v2 = jobTerms({ ...base, ai: { version: 2, skills_must: ["Kubernetes"], skills_nice: ["Go"], keywords: ["incident response", "SOC 2"] } });
+  assert.deepEqual(v2.keywords, ["incident response", "SOC 2"]);
+  const shown = coveredTerms(["Kubernetes", "Go", "incident response", "SOC 2", "C++"], [
+    { text: "Ran Kubernetes (EKS) and led incident response." },
+    { text: "Built SOC 2 checks in Go." },
+  ]);
+  assert.deepEqual(shown, ["Kubernetes", "Go", "incident response", "SOC 2"]);
+});

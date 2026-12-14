@@ -68,3 +68,22 @@ export function applyAnswer(blocks: Block[], a: TailorAnswer): OutBlock[] {
 
 /** Plain-text view of the blocks for the AI: one line each, with id and part. */
 export const blocksForAi = (blocks: Block[]) => blocks.map((b) => `[${b.id}|${b.kind}] ${b.text.replace(/\t+/g, "  |  ")}`).join("\n");
+
+/**
+ * The job's own terms (must-have, nice-to-have, other keywords) that the tailored resume shows,
+ * in that order, for the "Job keywords" box. Matching ignores case and punctuation around words.
+ */
+export function coveredTerms(terms: string[], blocks: { text: string }[], max = 15): string[] {
+  const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").replace(/\.+(?= |$)/g, "").replace(/ +/g, " ").trim()} `;
+  const text = norm(blocks.map((b) => b.text).join(" "));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of terms) {
+    const k = norm(t);
+    if (k.trim().length === 0 || seen.has(k)) continue;
+    seen.add(k);
+    if (text.includes(k)) out.push(t.trim());
+    if (out.length >= max) break;
+  }
+  return out;
+}

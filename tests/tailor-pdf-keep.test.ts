@@ -96,3 +96,62 @@ test("redraws a LibreOffice PDF (fonts with their own letter maps) with every le
   assert.deepEqual(after, before, "digits and punctuation read the same as before");
   assert.ok((await pageText(r.bytes)).includes("Kafka, Spark, Airflow"));
 });
+
+/** Each word on page 1 with whether it's drawn bold, and its baseline. */
+async function words(bytes: Uint8Array) {
+  const mupdf = await import("mupdf");
+  const page = mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0);
+  const out: { w: string; bold: boolean; y: number; x: number }[] = [];
+  let cur: (typeof out)[number] | null = null;
+  page.toStructuredText("preserve-whitespace").walk({
+    onChar(c, origin, font) {
+      const bold = font.isBold() || /bold/i.test(font.getName());
+      if (!c.trim()) return void (cur = null);
+      if (!cur || cur.y !== origin[1]) out.push((cur = { w: "", bold, y: origin[1], x: origin[0] }));
+      cur.w += c;
+      cur.bold &&= bold;
+    },
+    endLine() {
+      cur = null;
+    },
+  });
+  return out;
+}
+
+test("a bullet with bold keywords stays regular, keeps its marker and its bold words, under the job title", async () => {
+  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/resume-bold-keywords.pdf", import.meta.url)));
+  const blocks = await pdfBlocks(bytes.slice());
+  // Wrapped, justified lines with bold words read as one bullet each.
+  const led = blocks.find((b) => b.text.startsWith("Led the design"))!;
+  assert.equal(led.kind, "bullet");
+  assert.ok(led.text.endsWith("99.99% availability."), led.text);
+  assert.equal(blocks.filter((b) => b.kind === "bullet").length, 5);
+  const front = blocks.find((b) => b.text.startsWith("Frontend & UI:"))!;
+  assert.ok(front.text.endsWith("Kendo UI."), front.text);
+
+  const edits: Record<string, string> = {
+    [led.text]: "Led the design and delivery of a cloud-native product built with Java 17, Spring Boot 3.0 and TypeScript, achieving a 40% faster transaction rate and 99.99% availability.",
+    [front.text]: "Frontend & UI: React.js (17/18), TypeScript, HTML5, CSS3, Angular (15–18), React Native, Redux, Material UI, SASS/LESS, Kendo UI",
+  };
+  const r = await keepPagePdf(bytes, tailored(blocks, edits));
+  assert.equal(r.placed, 2);
+  assert.equal(r.missed, 0);
+  const text = await pageText(r.bytes);
+  assert.ok(text.includes(edits[led.text]), "rewrite reads as one bullet");
+  assert.ok(text.includes("Senior Software Engineer (Jun 2023 – Present)"), "job title line untouched");
+
+  const ws = await words(r.bytes);
+  const title = ws.find((w) => w.w === "Present)")!;
+  const ledWord = ws.find((w) => w.w === "Led")!;
+  assert.ok(ledWord.y - title.y > 8, "rewrite starts below the job title, not on top of it");
+  const bullet = ws.find((w) => /^[•●\uf0b7]$/.test(w.w) && Math.abs(w.y - ledWord.y) < 2);
+  assert.ok(bullet, "bullet marker kept");
+  const bold = (w: string) => ws.find((x) => x.w.replace(/[,.]$/, "") === w && x.y >= ledWord.y)!.bold;
+  assert.equal(bold("Led"), true);
+  assert.equal(bold("Java"), true);
+  assert.equal(bold("design"), false, "body words stay regular");
+  assert.equal(bold("TypeScript"), false, "new words are regular");
+  const label = ws.find((x) => x.w === "Frontend")!;
+  assert.equal(label.bold, true, "skills label stays bold");
+  assert.equal(ws.find((x) => x.w.startsWith("React.js") && x.y === label.y)!.bold, false, "skills list stays regular");
+});

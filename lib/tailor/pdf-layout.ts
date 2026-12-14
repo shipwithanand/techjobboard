@@ -27,6 +27,8 @@ interface Line {
   bullet: boolean;
   /** Bullet guessed from indentation (no bullet character): may be a wrapped line instead. */
   guessed?: boolean;
+  /** Bold and regular words on one line (bold keywords): its own bold flag says little. */
+  mixed?: boolean;
   style: BlockStyle;
 }
 
@@ -138,8 +140,14 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
       if (/^(\S{1,2} ){3,}\S{1,2}$/.test(text)) text = text.replace(/ /g, "");
       if (!text) continue;
       if (BULLET_RE.test(text)) bullet = true;
-      const main = row.reduce((a, b) => (b.str.length > a.str.length ? b : a), row[0]);
+      // The line's look is the font most of its letters use (a bullet that starts with a bold word
+      // is still a regular-weight bullet).
+      const letters = new Map<string, number>();
+      for (const it of row) letters.set(it.font, (letters.get(it.font) ?? 0) + it.str.replace(/\s/g, "").length);
+      const topFont = [...letters.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+      const main = row.filter((it) => it.font === topFont).reduce((a, b) => (b.str.length > a.str.length ? b : a));
       const info = fontInfo(main.font);
+      const mixed = new Set(row.filter((it) => it.str.trim()).map((it) => fontInfo(it.font).bold)).size > 1;
       const x = row[0].x;
       const right = row[row.length - 1].x + row[row.length - 1].w;
       const style: BlockStyle = {
@@ -154,9 +162,12 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
         align: centered(x, right, bounds[row.col ?? 0] ?? null, view.width) && !text.includes("\t") ? "center" : "left",
         caps: text.length > 3 && text === text.toUpperCase() && /[A-Z]/.test(text),
       };
-      lines.push({ page: n, col: row.col ?? 0, y: main.y, x, right, text, bullet, style });
+      lines.push({ page: n, col: row.col ?? 0, y: main.y, x, right, text, bullet, mixed, style });
     }
   }
+  // A justified line fills its column edge to edge, so it can look centered: it isn't.
+  const fullWidth = Math.max(...lines.map((l) => l.right - l.x), 1);
+  for (const l of lines) if (l.style.align === "center" && l.right - l.x > fullWidth * 0.8) l.style = { ...l.style, align: "left" };
   // Bullets drawn as shapes leave no text: an indented line that starts a paragraph is a bullet.
   // (Each column has its own left edge.)
   const margins = new Map<string, number>();
@@ -174,7 +185,7 @@ export async function pdfBlocks(bytes: Uint8Array): Promise<Block[]> {
   const merged: Line[] = [];
   for (const l of lines) {
     const prev = merged[merged.length - 1];
-    const same = prev && prev.page === l.page && prev.col === l.col && l.y > prev.y && Math.abs(prev.style.size - l.style.size) < 0.6 && prev.style.bold === l.style.bold && prev.style.font === l.style.font;
+    const same = prev && prev.page === l.page && prev.col === l.col && l.y > prev.y && Math.abs(prev.style.size - l.style.size) < 0.6 && (prev.style.bold === l.style.bold || !!prev.mixed || !!l.mixed) && prev.style.font === l.style.font;
     const close = prev && l.y - prev.y < l.style.size * 1.75;
     const fullPrev = prev && prev.right - prev.x > widest * 0.6 && !prev.text.includes("\t");
     const label = /^[A-Z][\w &/+.()-]{1,30}:\s/.test(l.text) || (/[.!?]$/.test(prev?.text ?? "") && /^[A-Z]/.test(l.text));

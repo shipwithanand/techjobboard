@@ -3,6 +3,7 @@ import { applyAnswer, blocksForAi, coveredTerms } from "../tailor/apply";
 import type { OutBlock, Tailored } from "../tailor/types";
 import { AiCreditError, AiLimitError, shortenLines, tailorResume } from "./ai";
 import { readyDb } from "./db";
+import { pdfBlocks } from "../tailor/pdf-layout";
 import { pdfFit, type PdfFit } from "./pdf-keep";
 import { getResumeBlocks, getResumeFile, putTailored } from "./resume-store";
 
@@ -48,7 +49,7 @@ export function jobTerms(job: { must: string[]; nice: string[]; ai: Record<strin
 export type TailorResult = { ok: true; tailored: Tailored; left: number } | { ok: false; status: number; error: string };
 
 export async function tailorFor(userId: string, jobId: number): Promise<TailorResult> {
-  const blocks = await getResumeBlocks(userId);
+  let blocks = await getResumeBlocks(userId);
   if (!blocks?.length) return { ok: false, status: 409, error: "Add your resume first." };
   const sql = await readyDb();
   // to_jsonb(a): works before and after job_ai gets its version/keywords columns (AI job read v2).
@@ -64,6 +65,11 @@ export async function tailorFor(userId: string, jobId: number): Promise<TailorRe
   // PDF resumes keep their own design: each line gets a length budget, and nothing is added or moved.
   let fit: PdfFit | null = null;
   const file = await getResumeFile(userId).catch(() => null);
+  if (file?.meta.kind === "pdf") {
+    // Read the PDF again with today's reader: resumes saved earlier may have been split line by line.
+    const fresh = await pdfBlocks(file.bytes.slice()).catch((e) => (console.error("pdf re-read failed", e), null));
+    if (fresh && fresh.length >= blocks.length * 0.5) blocks = fresh;
+  }
   if (file?.meta.kind === "pdf") fit = await pdfFit(file.bytes, blocks).catch((e) => (console.error("pdf fit failed", e), null));
   try {
     const text = [job.requirements.length ? `Requirements:\n- ${job.requirements.join("\n- ")}` : "", job.description].filter(Boolean).join("\n\n");

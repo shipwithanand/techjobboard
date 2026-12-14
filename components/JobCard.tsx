@@ -46,7 +46,21 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => voi
           {nice.map((s) => (
             <span key={s} className={have.has(s) ? "got" : ""}>{s}</span>
           ))}
-          {more > 0 && <span className="more">+{more}</span>}
+          {more > 0 && (
+            <span className="more" tabIndex={0} aria-label={`All skills: ${[...job.mustHave, ...job.niceToHave].join(", ")}`}>
+              +{more}
+              <span className="sk-pop" role="tooltip">
+                <b>Must have</b>
+                <span className="sk-pop-list">{job.mustHave.map((s) => <i key={s} className="req">{s}</i>)}</span>
+                {job.niceToHave.length > 0 && (
+                  <>
+                    <b>Nice to have</b>
+                    <span className="sk-pop-list">{job.niceToHave.map((s) => <i key={s}>{s}</i>)}</span>
+                  </>
+                )}
+              </span>
+            </span>
+          )}
         </div>
         <div className="f">
           {FEATURES.trustLine ? (

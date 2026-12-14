@@ -10,6 +10,7 @@ import { track } from "@/lib/track";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 import { MatchBadge } from "./MatchBadge";
+import { matchWord } from "@/lib/ai-match";
 import { MatchBreakdown, MatchPrompt } from "./MatchBreakdown";
 import { TrustLine } from "./TrustLine";
 
@@ -101,7 +102,7 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
         )}
         <div className="jd-title">
           {inSheet ? <h2 className="dt">{job.title}</h2> : <h1 className="dt">{job.title}</h1>}
-          {m && <MatchBadge score={m.score} size="lg" />}
+          {m && inSheet && <MatchBadge score={m.score} size="lg" />}
         </div>
         <ul className="jd-tags" aria-label="Job facts">
           <li className={`tg ${job.pay ? "money" : "mute"}`}>{payRange(job.pay)}</li>
@@ -126,8 +127,16 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
       </div>
       {!inSheet && (
         <div className="jd-acts">
-          {apply("btn")}
-          {save("btn")}
+          <div className="jd-btns">
+            {apply("btn")}
+            {save("btn")}
+          </div>
+          {m && (
+            <a href="#match" className="jd-score" title="See how it's scored">
+              <MatchBadge score={m.score} size="lg" />
+              <span><b>{matchWord(m.score)}</b><span className="c">for you</span></span>
+            </a>
+          )}
         </div>
       )}
     </header>
@@ -156,7 +165,7 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
           )}
         </section>
       )}
-      {FEATURES.aiMatch && (m && profile ? <section><MatchBreakdown m={m} jobId={job.id} resumeName={profile.resumeName} /></section> : profileReady && <section><MatchPrompt signedIn={!!user} /></section>)}
+      {FEATURES.aiMatch && (m && profile ? <section id="match"><MatchBreakdown m={m} jobId={job.id} resumeName={profile.resumeName} /></section> : profileReady && <section><MatchPrompt signedIn={!!user} /></section>)}
       {page?.description ?? (
         <section>
           <h2>Full job description</h2>

@@ -12,6 +12,12 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => voi
   const { saved, toggleSave, matchFor } = useStore();
   const m = matchFor(job);
   const have = new Set(m ? [...m.matchedSkills, ...m.matchedNice] : []);
+  // With AI job facts on, a card shows the top 5 skills (the AI lists the most important first);
+  // the job page shows them all.
+  const cap = FEATURES.aiFacts ? 5 : Infinity;
+  const must = job.mustHave.slice(0, cap);
+  const nice = job.niceToHave.slice(0, Math.max(0, cap - must.length));
+  const more = job.mustHave.length + job.niceToHave.length - must.length - nice.length;
   const co = job.company;
   const st = saved[job.id];
   return (
@@ -34,12 +40,13 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: (id: number) => voi
         </div>
         <div className={`pay ${job.pay ? "" : "none"}`}>{payRange(job.pay)}</div>
         <div className="sk">
-          {job.mustHave.map((s) => (
+          {must.map((s) => (
             <span key={s} className={`req ${m ? (have.has(s) ? "got" : "gap") : ""}`}>{s}</span>
           ))}
-          {job.niceToHave.map((s) => (
+          {nice.map((s) => (
             <span key={s} className={have.has(s) ? "got" : ""}>{s}</span>
           ))}
+          {more > 0 && <span className="more">+{more}</span>}
         </div>
         <div className="f">
           {FEATURES.trustLine ? (

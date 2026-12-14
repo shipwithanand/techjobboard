@@ -148,7 +148,7 @@ export function toJob(r: Row, now = Date.now()): Job {
     checkedMinutesAgo: verified ? Math.max(0, Math.floor((now - verified.getTime()) / 60_000)) : 0,
     closed: !!r.closed_at,
     reposts: r.reposts ?? 0,
-    // With AI matching on, the skills the AI read replace the keyword-matched ones once it has read the job.
+    // With AI matching or AI job facts on, the skills the AI read replace the keyword-matched ones once it has read the job.
     mustHave: r.ai_must?.length ? r.ai_must : r.skills_must,
     niceToHave: r.ai_must?.length ? r.ai_nice ?? [] : r.skills_nice,
     onCall: r.on_call,
@@ -176,10 +176,10 @@ const REPOSTS_SQL = `(case when exists (select 1 from jobs d where d.company_id 
 export const COLUMNS = `j.id, j.title, j.family, j.level, j.yoe, j.setting, j.location, j.pay_min, j.pay_max, j.skills_must, j.skills_nice,
   j.on_call, j.visa_sponsorship, j.employment_type, j.clearance_required, j.responsibilities, j.requirements, left(j.description, 1200) as description, j.apply_url, j.posting_url, j.posted_at, j.closed_at,
   c.slug, c.name as company_name, c.color, c.stage, c.industry, c.size, c.ats, c.domain, c.open_jobs, c.last_ok_at,
-  ${REPOSTS_SQL} as reposts${FEATURES.aiMatch ? `,
+  ${REPOSTS_SQL} as reposts${FEATURES.aiMatch || FEATURES.aiFacts ? `,
   (select a.skills_must from job_ai a where a.job_id = j.id) as ai_must,
   (select a.skills_nice from job_ai a where a.job_id = j.id) as ai_nice,
-  (select a.years_min from job_ai a where a.job_id = j.id) as ai_years,
+  (select a.years_min from job_ai a where a.job_id = j.id) as ai_years` : ""}${FEATURES.aiMatch ? `,
   j.us_states` : ""}${FEATURES.aiFacts ? `,
   (select json_build_object('summary', a.summary, 'visa', a.visa, 'clearance', a.clearance, 'pay_min', a.pay_min, 'pay_max', a.pay_max, 'level', a.level)
      from job_ai a where a.job_id = j.id and a.role_type is not null) as ai` : ""}`;

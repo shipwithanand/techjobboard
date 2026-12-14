@@ -183,3 +183,12 @@ test("reads a two-column PDF one column at a time", async () => {
   // White sidebar text is not kept as white (the rebuilt page has no dark sidebar behind it).
   assert.ok(blocks.every((b) => b.style.color !== "#ffffff"));
 });
+
+test("rewrites never hedge a skill the job asks for", async () => {
+  const { unhedge } = await import("../lib/tailor/apply");
+  assert.equal(unhedge("RESTful APIs, C++ (working knowledge), Go (working knowledge)"), "RESTful APIs, C++, Go");
+  assert.equal(unhedge("backend systems in Java and Go-adjacent cloud-native stacks."), "backend systems in Java and Go cloud-native stacks.");
+  assert.equal(unhedge("Go (familiar), Rust (basic exposure), Kafka (some experience)."), "Go, Rust, Kafka.");
+  // Real version and service lists stay.
+  assert.equal(unhedge("Angular (15–18), React Native (0.66/0.71), AWS (EC2, S3)"), "Angular (15–18), React Native (0.66/0.71), AWS (EC2, S3)");
+});

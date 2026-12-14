@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyFamily, classifyLevel, classifySetting, readPay, readYoe } from "../lib/server/classify";
+import { classifyFamily, classifyLevel, classifySetting, mostlyNonSoftwareTitles, readPay, readYoe } from "../lib/server/classify";
 
 test("tech vs not tech", () => {
   const cases: [string, string | null][] = [
@@ -38,6 +38,18 @@ test("tech vs not tech", () => {
     ["Propulsion Engineer", null],
     ["Field CTO", null],
     ["Chip Physical Design Engineer", null],
+    // Civil and infrastructure roles from engineering firms (AECOM, Dec 14).
+    ["Rail Crossing Engineer", null],
+    ["Senior Traffic / Intelligent Transportation Systems (ITS) Engineer", null],
+    ["Sr. Transportation Highway/Roadway Engineer - 8+ Years of Experience", null],
+    ["Bridge Design Project Engineer IV", null],
+    ["Environmental Design Engineer - PFAS Remediation Focused", null],
+    ["Entry-Level Water/Wastewater Engineer", null],
+    ["Fire Protection Engineer", null],
+    ["Inside Plant (ISP) Fiber Optic Engineer – High-Tech Connectivity, Data Centers - Remote (U.S.)", null],
+    ["Software Engineer, Transportation", "Software"],
+    ["Data Engineer, Rail Analytics", "Data"],
+    ["Software Engineer, Traffic", "Software"],
     ["IT Systems Engineer", null],
     ["Forward Deployed Engineer", null],
     ["Developer Relations Engineer", null],
@@ -181,4 +193,15 @@ test("pay: Ashby tiers pick the job's location", async () => {
   const job = { id: "1", title: "Engineer", jobUrl: "x", compensation: { compensationTiers: [tier("San Francisco, Seattle or New York", 207000, 285000), tier("Zone A", 186300, 256500), tier("Zone B", 165400, 228000)] } };
   assert.deepEqual(ashbyPay(job, ["San Francisco"]), [207, 285]);
   assert.deepEqual(ashbyPay(job, ["US - Remote"]), [165, 285]);
+});
+
+test("companies whose titles are mostly bare Engineer titles go strict", () => {
+  const aecom = ["Rail Crossing Engineer", "Project Engineer", "Lead Engineer", "Engineer Diver", "Senior Owner's Engineer", "Software Developer"];
+  assert.equal(mostlyNonSoftwareTitles(aecom), true);
+  const startup = ["Software Engineer", "Backend Engineer", "Founding Engineer", "Platform Engineer", "ML Engineer", "Product Engineer"];
+  assert.equal(mostlyNonSoftwareTitles(startup), false);
+  // Too few titles to judge.
+  assert.equal(mostlyNonSoftwareTitles(["Engineer", "Lead Engineer"]), false);
+  // The same title many times counts once.
+  assert.equal(mostlyNonSoftwareTitles([...Array(20)].map(() => "Rail Crossing Engineer").concat(["Software Engineer", "Backend Engineer", "Data Engineer", "Frontend Engineer"])), false);
 });

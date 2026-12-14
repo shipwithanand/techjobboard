@@ -5,6 +5,7 @@ import { AtsError, FETCHERS, type AtsName, type FetchContext, type Posting } fro
 import { SEED_CANDIDATES, SEED_COMPANIES, seedDomain } from "./companies";
 import { techCheckOn, techKeep } from "./ai-jobs";
 import { applySchema, db } from "./db";
+import { hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
 import { normalize, type NormalizedJob } from "./normalize";
 import { backfillStates } from "./us-states";
 import { workdayPaused } from "./ats/workday";
@@ -40,16 +41,31 @@ const STRICT_BELOW_SHARE = 0.25;
 // Boards that list jobs but aren't one employer hiring: investors' portfolio boards, gig-task
 // marketplaces, and a company's second board (prospects, campus, university recruiting).
 const NOT_EMPLOYER_NAMES = /^(prolific( academic)?( ltd)?|signalfire|pear vc)$/i;
+// Job aggregators and staffing agencies that post other companies' jobs (Dec 14 check).
+const STAFFING_NAMES = /^(jobgether|decircle|raydar|procom services|sonsoft( inc\.?)?|atria group( llc)?|artech information systems?( llc)?)$/i;
 const NOT_EMPLOYER = [
   { re: /(^|[\s_-])(vc|ventures|venture partners|portfolio|talent network|talent collective)($|[\s_-])/i, why: "investor or talent-network board" },
   { re: /(^|[\s_-])(prospects|campus|university[\s_-]recruiting|early[\s_-]talent[\s_-]board)($|[\s_-])/i, why: "a company's second board" },
   { re: /talent$/i, why: "staffing board" },
+  { re: /talent[\s_-]?partners?|staffing|recruit(ing|ment)[\s_-]?(agency|partners?|services)/i, why: "staffing board" },
 ];
+
+// Postings that say they're for someone else's company: aggregators and staffing agencies.
+const STAFFING_TEXT =
+  /on behalf of (a |an |our |one of our )?(partner company|client)|\bour client,? (is|a|an)\b|\b(contract|temp)[- ]to[- ]hire\b|\bduration\s*:\s*\d+\+?\s*(months?|mos)\b|\bc2c\b|corp[- ]to[- ]corp/i;
+/** Why a feed looks like a staffing agency or job aggregator rather than one employer (null = fine). */
+export function staffingFeed(texts: string[]): string | null {
+  const t = texts.filter(Boolean);
+  if (t.length < 5) return null;
+  const hits = t.filter((x) => STAFFING_TEXT.test(x)).length;
+  return hits / t.length >= 0.4 ? `not an employer board (staffing or aggregator: ${hits} of ${t.length} postings are for clients)` : null;
+}
 
 /** Why this board is not one employer's own job board (null = fine). */
 export function notAnEmployer(board: string, name: string | null | undefined): string | null {
   const n = (name ?? "").trim();
   if (NOT_EMPLOYER_NAMES.test(n)) return "not an employer board (portfolio or gig tasks)";
+  if (STAFFING_NAMES.test(n)) return "not an employer board (staffing or job aggregator)";
   for (const r of NOT_EMPLOYER) if (r.re.test(board) || r.re.test(n)) return `not an employer board (${r.why})`;
   return null;
 }
@@ -374,6 +390,23 @@ export async function collectCompany(
       ) d
       where j.id = d.id and j.duplicate_of is distinct from d.keep`;
 
+    // Engineering and construction firms post civil roles as plain "Engineer" titles that pass the
+    // title rules. When most of a discovered company's titles have no software word, make it
+    // strict and close what fails right away (the next visit would anyway).
+    if (c.source === "discovered" && !c.strict_titles) {
+      const open = await tx<{ id: number; title: string }[]>`
+        select id, title from jobs where company_id = ${c.id} and closed_at is null`;
+      if (mostlyNonSoftwareTitles(open.map((o) => o.title))) {
+        c.strict_titles = true;
+        await tx`update companies set strict_titles = true where id = ${c.id}`;
+        const drop = open.filter((o) => !hasSoftwareSignal(o.title)).map((o) => o.id);
+        if (drop.length) await tx`update jobs set closed_at = now() where id = any(${drop}::bigint[])`;
+        res.tech = Math.max(0, res.tech - drop.length);
+        res.closed += drop.length;
+        res.warning = `mostly non-software titles: strict now, ${drop.length} closed`;
+      }
+    }
+
     if (!c.domain) {
       const domain = domainFromLinks(postings.map((p) => p.postingUrl)) ?? domainFromText(postings.map((p) => p.html), c.name, c.board);
       if (domain) await tx`update companies set domain = ${domain} where id = ${c.id} and domain is null`;
@@ -395,7 +428,7 @@ export async function collectCompany(
       if (!c.strict_titles && needsStrictTitles(res.tech, feedSize)) {
         await tx`update companies set strict_titles = true where id = ${c.id}`;
       }
-      const notEmployer = notAnEmployer(c.board, c.name);
+      const notEmployer = notAnEmployer(c.board, c.name) ?? staffingFeed(postings.map((p) => p.html));
       if (notEmployer) {
         res.warning = `${notEmployer}: switched off`;
         await tx`update companies set active = false where id = ${c.id}`;

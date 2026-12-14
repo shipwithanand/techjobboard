@@ -4,7 +4,7 @@ import { getStats, latestJobs } from "@/lib/server/jobs";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-// Re-render at most every 30 minutes; the collector runs every 2 hours. (Every 5 minutes cost
+// Re-render at most every 30 minutes; the collector runs every 3 hours by day. (Every 5 minutes cost
 // ~8,600 ISR writes a month on its own.)
 export const revalidate = 1800;
 

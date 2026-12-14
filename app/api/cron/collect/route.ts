@@ -7,7 +7,7 @@ export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 /**
- * Runs the collector. Called by the GitHub Actions schedule (every 2 hours) and
+ * Runs the collector. Called by the GitHub Actions schedule (every 3 hours by day) and
  * by Vercel Cron (daily backup), both with `Authorization: Bearer $CRON_SECRET`.
  * Optional: ?only=stripe,figma to collect just those companies, &force=1 to
  * ignore the re-check interval.

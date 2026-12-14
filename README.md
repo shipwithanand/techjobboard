@@ -67,7 +67,7 @@ Discover companies workflow
 
 1. **Database**: Vercel project → Storage (Marketplace) → Neon → create and connect it. That sets `DATABASE_URL`. Use the pooled connection string if you set it by hand. Tables are created automatically on the first collector run.
 2. **CRON_SECRET**: Vercel project → Settings → Environment Variables → add `CRON_SECRET` (any long random string, e.g. `openssl rand -hex 32`) for Production. Redeploy.
-3. **Every-2-hours schedule and discovery**: GitHub repo → Settings → Secrets and variables → Actions → add `DATABASE_URL` (the same Neon connection string as in Vercel). `Collect jobs` then runs in Actions every 2 hours from 6 AM to 6 PM Central plus once at 2 AM (see the times in `collect-jobs.yml`) and `Discover companies` daily; run each once by hand from the Actions tab. Without `DATABASE_URL`, `Collect jobs` calls the site instead and needs `SITE_URL` and `CRON_SECRET` (same value as in Vercel). `vercel.json` keeps a daily run on Vercel as a backup.
+3. **Every-2-hours schedule and discovery**: GitHub repo → Settings → Secrets and variables → Actions → add `DATABASE_URL` (the same Neon connection string as in Vercel). `Collect jobs` then runs in Actions every 3 hours from 6 AM to 6 PM Central plus once at 2 AM (see the times in `collect-jobs.yml`) and `Discover companies` daily; run each once by hand from the Actions tab. Without `DATABASE_URL`, `Collect jobs` calls the site instead and needs `SITE_URL` and `CRON_SECRET` (same value as in Vercel). `vercel.json` keeps a daily run on Vercel as a backup.
 4. Check `/status` after the first run.
 
 No Redis is needed: the run lease and the per-company schedule live in Postgres.

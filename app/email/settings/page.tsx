@@ -10,7 +10,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 const ASK: Record<AlertFrequency, { icon: string; title: string; body: string; button: string; done: string }> = {
   Off: { icon: "🔕", title: "Stop alert emails?", body: "We'll pause every alert. They stay saved, so you can switch them back on any time from your Alerts page.", button: "Turn off alert emails", done: "Alert emails are off. Your alerts are still saved." },
-  Instant: { icon: "⚡", title: "Switch to instant emails?", body: "We'll email you right after new jobs land, at most every 2 hours.", button: "Yes, send instantly", done: "Done. You'll hear about new jobs within about 2 hours." },
+  Instant: { icon: "⚡", title: "Switch to instant emails?", body: "We'll email you right after new jobs land, a few times a day.", button: "Yes, send instantly", done: "Done. You'll hear about new jobs within a few hours." },
   "Daily digest": { icon: "☀️", title: "Switch to one email a day?", body: "One email each morning, around 7:30 AM Eastern, with everything new.", button: "Yes, once a day", done: "Done. You'll get one email each morning." },
   Weekly: { icon: "📅", title: "Switch to one email a week?", body: "One email on Monday mornings with the week's new jobs.", button: "Yes, once a week", done: "Done. You'll get one email each Monday." },
 };

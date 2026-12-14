@@ -70,3 +70,15 @@ test("TokenPacer keeps a minute's tokens under the limit and waits after a 429",
   assert.equal(rateLimitWait({ status: 500 }), null);
   assert.ok(jobReadTokens(1_000_000) < 6000);
 });
+
+test("soft skills move from skills to keywords", () => {
+  const r = tidyJobReading({ must_have: ["Go", "Team management", "Mentoring"], nice_to_have: ["Kubernetes", "Engineering team management"], keywords: ["SOC 2"] });
+  assert.deepEqual(r.must_have, ["Go"]);
+  assert.deepEqual(r.nice_to_have, ["Kubernetes"]);
+  assert.ok(r.keywords.includes("Mentoring") && r.keywords.includes("SOC 2"));
+});
+
+test("technical 'management' skills stay skills", () => {
+  const r = tidyJobReading({ must_have: ["Identity and access management", "Configuration management", "Project management"] });
+  assert.deepEqual(r.must_have, ["Identity and access management", "Configuration management"]);
+});

@@ -149,7 +149,7 @@ role_type: decide from what the person will do day to day, not the title alone.
 - sales_customer: sales engineers, solutions and customer engineers, support engineers, technical account managers, consultants and implementation roles.
 - hardware: mechanical, electrical, chip, RF, manufacturing, hardware test and other physical engineering.
 - other: anything else, such as recruiting, HR, finance, legal, marketing, operations or healthcare.
-For example, a "Firmware Engineer" who mostly designs circuit boards is hardware, and an "Associate" who writes Python services is software.
+Firmware and embedded engineers who write, test or validate code are software, even at hardware companies; only call them hardware when the work is mostly circuit, board or chip design. Data engineers and analytics engineers who build pipelines are software. For example, a "Firmware Engineer" who mostly designs circuit boards is hardware, and an "Associate" who writes Python services is software.
 
 summary: 3 lines in plain English, each under 15 words: what you'd build or do, the main tech stack, and the team, product or users. No praise of the company, no "you will".
 
@@ -176,8 +176,15 @@ export async function readJob(job: { title: string; company: string; text: strin
 }
 
 /** Checks and caps what the AI returned, so a bad answer can't put junk on the site. */
+/** Soft skills and duties the AI sometimes lists as skills anyway; they go to keywords instead. */
+export const isSoftSkill = (s: string) =>
+  /\b((team|people|engineering|project|program|product|stakeholder) management|managing (teams?|people|engineers)|mentor(ing|ship)?|leadership|communication|collaboration|teamwork|problem[- ]solving|ownership)\b/i.test(s);
+
 export function tidyJobReading(r: Record<string, unknown>): JobReading {
-  const must = tidy(r.must_have, 12);
+  const all = [...tidy(r.must_have, 20), ...tidy(r.nice_to_have, 20)];
+  const soft = all.filter(isSoftSkill);
+  const must = tidy(r.must_have, 20).filter((s) => !isSoftSkill(s)).slice(0, 12);
+  const nice = tidy(r.nice_to_have, 20).filter((s) => !isSoftSkill(s) && !must.includes(s)).slice(0, 10);
   const int = (v: unknown, lo: number, hi: number) => (typeof v === "number" && v >= lo && v <= hi ? Math.round(v) : null);
   // Pay in thousands; a figure under $15k a year is almost surely hourly or monthly misread.
   let lo = int(r.pay_min, 15_000, 2_000_000);
@@ -188,8 +195,8 @@ export function tidyJobReading(r: Record<string, unknown>): JobReading {
   const roleType = (ROLE_TYPES as readonly string[]).includes(String(r.role_type)) ? (r.role_type as RoleType) : "other";
   return {
     must_have: must,
-    nice_to_have: tidy(r.nice_to_have, 10).filter((s) => !must.includes(s)),
-    keywords: tidy(r.keywords, 15).filter((s) => ![...must, ...tidy(r.nice_to_have, 10)].some((x) => x.toLowerCase() === s.toLowerCase())),
+    nice_to_have: nice,
+    keywords: tidy([...soft, ...(Array.isArray(r.keywords) ? r.keywords : [])], 15).filter((s) => ![...must, ...nice].some((x) => x.toLowerCase() === s.toLowerCase())),
     years_min: int(r.years_min, 0, 30),
     role_type: roleType,
     role_reason: String(r.role_reason ?? "").trim().slice(0, 120),

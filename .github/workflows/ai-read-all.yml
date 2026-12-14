@@ -1,0 +1,48 @@
+# One-off: the AI reads every open job it hasn't read yet (or read with an older prompt), in one
+# long run instead of 1,500 per collection. Run it by hand: Actions -> "AI read all jobs" -> Run.
+# About $0.0004 a job (~$4-8 for 10,000-20,000 jobs). Needs the DATABASE_URL and ANTHROPIC_API_KEY
+# secrets. Uses the same AI_TECH_CHECK / AI_TECH_KEEP variables as the collector.
+name: AI read all jobs
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_jobs:
+        description: "Most jobs to read in this run (also the day's AI call limit, plus 4,000)"
+        type: number
+        default: 25000
+
+concurrency:
+  group: ai-read-all
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Check secrets
+        if: env.DATABASE_URL == '' || env.ANTHROPIC_API_KEY == ''
+        run: |
+          echo "Add the DATABASE_URL and ANTHROPIC_API_KEY repository secrets first." >&2
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: AI reads every open job
+        env:
+          MAX_JOBS: ${{ inputs.max_jobs }}
+          AI_READ_BUDGET_MINUTES: "170"
+          AI_READ_CONCURRENCY: "10"
+          AI_TECH_CHECK: ${{ vars.AI_TECH_CHECK || '0' }}
+          AI_TECH_KEEP: ${{ vars.AI_TECH_KEEP || '' }}
+        run: |
+          export AI_READ_PER_RUN="$MAX_JOBS"
+          export AI_DAILY_CALLS="$(( MAX_JOBS + 4000 ))"
+          npm run ai-read-jobs

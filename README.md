@@ -181,6 +181,9 @@ the older prompt is read once more (`AI_READ_VERSION` in `lib/server/ai-jobs.ts`
   `sales_customer`, `hardware`, `other`. Add one to `AI_TECH_KEEP` to list it, no re-read needed. Set `AI_TECH_CHECK`
   to `0` to show everything again. The title rules still run first. To see what it would hide:
   `select a.role_type, count(*) from job_ai a join jobs j on j.id = a.job_id where j.closed_at is null group by 1;`
+- **Read every existing job at once:** Actions → "AI read all jobs" → Run workflow. One long run (up to ~3 hours)
+  reads every open job not read yet, instead of 1,500 per collection. It lifts that day's call limit to the number
+  of jobs plus 4,000. Afterwards, each collection only reads new and changed jobs.
 - **Show the summary and use the facts:** Vercel `NEXT_PUBLIC_AI_JOB_FACTS=1`, then redeploy. Job pages get "In short"
   at the top; filters and cards use the AI's visa, clearance and pay where the rules found none, and its level.
 

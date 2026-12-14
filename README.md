@@ -169,6 +169,21 @@ To turn it on:
 "More like this" / "Not for me" on For You (`user_job_feedback`): not-for-me jobs never come back; reasons can add skills
 to skip, raise the minimum pay or hide the company; likes and dislikes steer the taste when embeddings are on.
 
+### AI job read: tech check, summary and filter facts
+
+The same one call per job (prompt: `JOB_PROMPT` in `lib/server/ai.ts`) also returns the job type, a 3-line summary,
+the real level, visa, clearance, remote states and pay found in the text (table `job_ai`). Every open job read with
+the older prompt is read once more (`AI_READ_VERSION` in `lib/server/ai-jobs.ts`).
+
+- **Hide jobs that aren't tech:** GitHub variable `AI_TECH_CHECK` = `1`. After each read, open jobs whose type isn't in
+  `AI_TECH_KEEP` (default `software,qa_test,data_analytics`) get `jobs.ai_not_tech` and disappear from search, home,
+  company pages, the sitemap and emails. Other types: `design`, `product`, `it_support`, `business_analyst`,
+  `sales_customer`, `hardware`, `other`. Add one to `AI_TECH_KEEP` to list it, no re-read needed. Set `AI_TECH_CHECK`
+  to `0` to show everything again. The title rules still run first. To see what it would hide:
+  `select a.role_type, count(*) from job_ai a join jobs j on j.id = a.job_id where j.closed_at is null group by 1;`
+- **Show the summary and use the facts:** Vercel `NEXT_PUBLIC_AI_JOB_FACTS=1`, then redeploy. Job pages get "In short"
+  at the top; filters and cards use the AI's visa, clearance and pay where the rules found none, and its level.
+
 Limits (env): `AI_DAILY_CALLS` (all AI calls per day, default 4,000), `AI_RESUME_READS_PER_DAY` (per person, 5),
 `AI_FIT_NOTES_PER_DAY` (per person, 30), `MATCH_EMAIL_MIN_SCORE` (50). Daily emails share the alert email limits.
 Cost so far: `select * from ai_usage order by day desc;` (tokens per day; Haiku 5.5 is $0.10 / $0.50 per million in / out).

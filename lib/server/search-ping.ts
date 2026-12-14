@@ -52,7 +52,7 @@ async function indexNow(sql: postgres.Sql, base: string, s: PingSummary) {
   const open = await sql<Row[]>`
     select j.id, j.title, c.name as company from jobs j join companies c on c.id = j.company_id
     left join search_pings p on p.job_id = j.id
-    where j.closed_at is null and j.duplicate_of is null and c.active and p.indexnow_open_at is null
+    where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active and p.indexnow_open_at is null
     order by j.posted_at desc limit ${INDEXNOW_BATCH * 3}`;
   const closed = await sql<Row[]>`
     select j.id, j.title, c.name as company from jobs j join companies c on c.id = j.company_id
@@ -104,7 +104,7 @@ async function google(sql: postgres.Sql, base: string, s: PingSummary) {
   const open = await sql<Row[]>`
     select j.id, j.title, c.name as company from jobs j join companies c on c.id = j.company_id
     left join search_pings p on p.job_id = j.id
-    where j.closed_at is null and j.duplicate_of is null and c.active and p.google_open_at is null
+    where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active and p.google_open_at is null
       and j.first_seen_at > now() - interval '2 days'
     order by j.posted_at desc limit ${budget}`;
   budget -= open.length;

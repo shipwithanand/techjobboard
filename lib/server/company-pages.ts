@@ -41,7 +41,7 @@ export async function listCompanies(): Promise<CompanyListItem[]> {
         count(*) filter (where j.visa_sponsorship = 'yes')::int as visa,
         max(j.posted_at) as newest
       from jobs j join companies c on c.id = j.company_id
-      where j.closed_at is null and j.duplicate_of is null and c.active
+      where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active
       group by c.id
       order by open desc, c.name`;
     const now = Date.now();
@@ -70,7 +70,7 @@ export async function getCompanyPage(slug: string): Promise<CompanyPage | null> 
   const rows = await sql<(Row & { locations: string[]; updated_at: Date; company_id: number })[]>`
     select ${sql.unsafe(COLUMNS)}, j.locations, j.updated_at, c.id as company_id
     from jobs j join companies c on c.id = j.company_id
-    where c.slug = ${slug} and c.active and j.closed_at is null and j.duplicate_of is null
+    where c.slug = ${slug} and c.active and j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech
     order by j.posted_at desc, j.id desc limit ${MAX_JOBS}`;
   if (!rows.length) return null;
   const now = Date.now();
@@ -94,7 +94,7 @@ export async function sitemapCompanies(): Promise<{ slug: string; updatedAt: Dat
   try {
     const rows = await sql<{ slug: string; updated: Date }[]>`
       select c.slug, max(j.updated_at) as updated from jobs j join companies c on c.id = j.company_id
-      where j.closed_at is null and j.duplicate_of is null and c.active group by c.slug`;
+      where j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active group by c.slug`;
     return rows.map((r) => ({ slug: r.slug, updatedAt: r.updated }));
   } catch (e) {
     if (missingTable(e)) return [];
@@ -147,6 +147,6 @@ export async function companyGlance(slug: string): Promise<CompanyGlance | null>
       count(*) filter (where j.setting = 'Remote')::int as remote,
       count(*) filter (where j.visa_sponsorship = 'yes')::int as "visaYes"
     from jobs j join companies c on c.id = j.company_id
-    where c.slug = ${slug} and c.active and j.closed_at is null and j.duplicate_of is null`;
+    where c.slug = ${slug} and c.active and j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech`;
   return r && r.open > 0 ? r : null;
 }

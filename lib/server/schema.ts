@@ -199,6 +199,22 @@ create table if not exists job_ai (
   read_at       timestamptz not null default now()
 );
 
+-- Added Dec 14: the same read also says what kind of job it is (tech or not), a 3-line summary,
+-- and filter facts the rules miss. version: rows from an older prompt are read again once.
+alter table job_ai add column if not exists version int not null default 1;
+alter table job_ai add column if not exists role_type text;
+alter table job_ai add column if not exists role_reason text;
+alter table job_ai add column if not exists summary text[] not null default '{}';
+alter table job_ai add column if not exists visa text check (visa in ('yes', 'no'));
+alter table job_ai add column if not exists clearance boolean;
+alter table job_ai add column if not exists remote_states text[] not null default '{}';
+alter table job_ai add column if not exists pay_min int;                  -- yearly, thousands of USD
+alter table job_ai add column if not exists pay_max int;
+alter table job_ai add column if not exists level text;
+-- Set when AI_TECH_CHECK=1 and the AI says the job isn't one of the kinds we list (AI_TECH_KEEP).
+-- Hidden from search, home, company pages, sitemap and emails; its page still opens.
+alter table jobs add column if not exists ai_not_tech boolean not null default false;
+
 -- AI calls and tokens per day, for the daily cap (AI_DAILY_CALLS) and to see what it costs:
 --   select * from ai_usage order by day desc, kind;
 create table if not exists ai_usage (

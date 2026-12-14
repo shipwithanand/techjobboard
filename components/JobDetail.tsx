@@ -145,6 +145,12 @@ export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => vo
   const wants = job.wants ?? [];
   const article = (
     <article className="jd-art">
+      {FEATURES.aiFacts && job.aiSummary?.length ? (
+        <section className="jd-short">
+          <h2>In short</h2>
+          <ul>{job.aiSummary.map((x) => <li key={x}>{x}</li>)}</ul>
+        </section>
+      ) : null}
       {job.summary.length > 0 && (
         <section>
           <h2>What you&apos;d do</h2>

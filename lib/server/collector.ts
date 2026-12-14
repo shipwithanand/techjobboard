@@ -364,7 +364,7 @@ export async function collectCompany(
         next_check_at = now() + greatest(
           case when x.n >= ${HOT_JOBS}::int then ${HOT_MINUTES}::int when x.n >= ${MIN_TECH_JOBS}::int then ${WARM_MINUTES}::int else ${COLD_MINUTES}::int end,
           ${c.ats === "workday" ? WORKDAY_MIN_MINUTES : 0}::int) * interval '1 minute'
-      from (select count(*)::int as n from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null) x
+      from (select count(*)::int as n from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null and not ai_not_tech) x
       where id = ${c.id}`;
 
     // Discovered companies are re-judged on every check (seed companies were picked by hand).
@@ -514,7 +514,7 @@ export async function snapshotCompanies(sql: postgres.Sql): Promise<void> {
   await sql`
     insert into company_daily (company_id, day, open_jobs)
     select c.id, (now() at time zone 'utc')::date, count(j.id)::int
-    from companies c join jobs j on j.company_id = c.id and j.closed_at is null and j.duplicate_of is null
+    from companies c join jobs j on j.company_id = c.id and j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech
     where c.active group by c.id
     on conflict (company_id, day) do update set open_jobs = excluded.open_jobs`;
   await sql`delete from company_daily where day < (now() at time zone 'utc')::date - 400`;

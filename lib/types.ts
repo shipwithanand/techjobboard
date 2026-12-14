@@ -55,6 +55,8 @@ export interface Job {
   clearance?: boolean;
   /** What the job involves: the posting's responsibilities, or its first sentences about the role. */
   summary: string[];
+  /** The AI's 3-line read of the job (what you'd do, the stack, the team); only with FEATURES.aiFacts. */
+  aiSummary?: string[];
   /** What they ask for: the posting's requirements and nice-to-haves (first few). */
   wants?: string[];
   /** Straight to the application form where the ATS allows it. */

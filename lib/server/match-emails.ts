@@ -94,7 +94,7 @@ export async function runMatchEmails(opts: { budgetMs?: number; dryRun?: boolean
         sections: [
           {
             alertName: "Your top matches",
-            summary: [p.roles.join(", ") || "Any tech role", p.level, p.setting, p.minPay ? `$${p.minPay}k+` : ""].filter(Boolean).join(" · "),
+            summary: [p.titles?.length ? p.titles.join(", ") : p.roles.join(", ") || "Any tech role", p.level, p.setting, p.minPay ? `$${p.minPay}k+` : ""].filter(Boolean).join(" · "),
             total: m.jobs.length,
             searchUrl: emailLink(site, "/for-you", "matches"),
             jobs: m.jobs.map((j) => ({

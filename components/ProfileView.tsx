@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { MAX_AVOID, MAX_ROLES, MAX_SKILLS } from "@/lib/ai-match";
+import { MAX_AVOID, MAX_ROLES, MAX_SKILLS, MAX_TITLES } from "@/lib/ai-match";
 import { FAMILIES, LEVELS, SETTINGS } from "@/lib/constants";
 import { FEATURES } from "@/lib/features";
 import { MAX_RESUME_CHARS, readResumeText } from "@/lib/resume";
@@ -22,6 +22,7 @@ const LAST = STEPS.length - 1;
 const blank = (): Profile => ({
   resumeName: "",
   roles: [],
+  titles: [],
   level: "Mid",
   years: 0,
   skills: [],
@@ -118,7 +119,7 @@ export function ProfileView() {
                 compact
                 current={draft.resumeName}
                 onRead={(r, name) => {
-                  patch({ ...r, resumeName: name });
+                  patch({ ...r, titles: r.titles?.length ? r.titles : draft.titles, resumeName: name });
                   showToast(`Read ${name}. Check the answers below, then save.`, 3000);
                 }}
               />
@@ -173,7 +174,7 @@ export function ProfileView() {
             {step === 0 && (
               <ResumeStep
                 onRead={(r, name) => {
-                  patch({ ...r, resumeName: name });
+                  patch({ ...r, titles: r.titles?.length ? r.titles : draft.titles, resumeName: name });
                   setStep(1);
                 }}
                 onSkip={() => setStep(1)}
@@ -218,7 +219,7 @@ export function ProfileView() {
 
 /* ---------- step 1: resume ---------- */
 
-type Reading = Pick<Profile, "skills" | "years" | "level" | "roles" | "summary">;
+type Reading = Pick<Profile, "skills" | "years" | "level" | "roles" | "summary"> & { titles?: string[] };
 
 function ResumeStep({ onRead, onSkip, compact, current }: { onRead: (r: Reading, name: string) => void; onSkip?: () => void; compact?: boolean; current?: string }) {
   const [busy, setBusy] = useState(false);
@@ -405,6 +406,8 @@ function CheckStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profil
         ))}
       </div>
 
+      <TitlesInput draft={draft} patch={patch} />
+
       <div className="prefs">
         <label>
           <span>Your level</span>
@@ -439,6 +442,53 @@ function CheckStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profil
         <button className="btn sm" type="submit">Add</button>
       </form>
     </div>
+  );
+}
+
+/** "Job titles you want": optional free text, like skills. Jobs with a matching title rank higher. */
+function TitlesInput({ draft, patch }: { draft: Profile; patch: (p: Partial<Profile>) => void }) {
+  const [add, setAdd] = useState("");
+  const addTitle = (raw: string) => {
+    const next = [...draft.titles];
+    for (const v of raw.split(/[,;\n]/).map((x) => x.trim().replace(/\s+/g, " ").slice(0, 80)).filter(Boolean)) {
+      if (!next.some((t) => t.toLowerCase() === v.toLowerCase())) next.push(v);
+    }
+    if (next.length !== draft.titles.length) patch({ titles: next.slice(0, MAX_TITLES) });
+    setAdd("");
+  };
+  const full = draft.titles.length >= MAX_TITLES;
+  return (
+    <>
+      <h4>Job titles you want <span className="c">(optional, up to {MAX_TITLES})</span></h4>
+      <div className="opts">
+        {draft.titles.map((t) => (
+          <span key={t} className="tag lil">
+            {t}
+            <button onClick={() => patch({ titles: draft.titles.filter((x) => x !== t) })} aria-label={`Remove ${t}`}>×</button>
+          </span>
+        ))}
+        {draft.titles.length === 0 && <span className="c">None yet. Jobs with these titles go to the top of your matches.</span>}
+      </div>
+      <form
+        className="add-skill"
+        onSubmit={(e) => {
+          e.preventDefault();
+          addTitle(add);
+        }}
+      >
+        <input
+          className="inp"
+          autoComplete="off"
+          placeholder={full ? `That's ${MAX_TITLES}. Remove one to add another.` : "Type a title, e.g. Java Developer"}
+          aria-label="Add a job title"
+          value={add}
+          disabled={full}
+          onChange={(e) => setAdd(e.target.value)}
+        />
+        <button className="btn sm" type="submit" disabled={full}>Add</button>
+      </form>
+      {draft.titles.length > 0 && <p className="hint" style={{ margin: "6px 0 0" }}>Senior, Lead and the like don&apos;t matter here: your level is scored on its own.</p>}
+    </>
   );
 }
 

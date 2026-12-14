@@ -210,18 +210,21 @@ export interface ResumeReading {
   years: number;
   level: Level;
   roles: string[];
+  /** Job titles to search for: their current or latest title first. */
+  titles: string[];
   summary: string;
 }
 
 const RESUME_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["skills", "years", "level", "roles", "summary"],
+  required: ["skills", "years", "level", "roles", "titles", "summary"],
   properties: {
     skills: list(40, "Technical skills the person has used, most used first."),
     years: { type: "integer", description: "Years of professional software experience (internships count as half). 0 for students." },
     level: { type: "string", enum: [...LEVELS] },
     roles: { type: "array", items: { type: "string", enum: FAMILIES }, description: "The 1 to 3 kinds of role that fit them best." },
+    titles: list(3, "1 to 3 job titles they'd search for next: their current or most recent title first, as a job posting would word it, without the company name (e.g. \"Java Developer\", \"Senior Backend Engineer\")."),
     summary: { type: "string", description: "Two plain sentences on what they have done and are best at. No name, email or phone." },
   },
 };
@@ -241,6 +244,7 @@ export async function readResume(text: string): Promise<ResumeReading> {
     years: Math.max(0, Math.min(50, Math.round(Number(r.years) || 0))),
     level: (LEVELS as readonly string[]).includes(r.level) ? r.level : "Mid",
     roles: (r.roles ?? []).filter((x) => FAMILIES.includes(x)).slice(0, 3),
+    titles: [...new Set((r.titles ?? []).map((t) => String(t).trim().slice(0, 80)).filter(Boolean))].slice(0, 3),
     summary: String(r.summary ?? "").slice(0, 800),
   };
 }

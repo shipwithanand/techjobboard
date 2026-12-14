@@ -19,6 +19,8 @@ export function MatchProfileCard({ profile: p, title, edit, children }: { profil
       <dl className="mp-dl">
         <dt>Roles</dt>
         <dd>{p.roles.length ? p.roles.join(", ") : <span className="c">Any</span>}</dd>
+        <dt>Titles</dt>
+        <dd>{p.titles?.length ? p.titles.join(", ") : <span className="c">—</span>}</dd>
         <dt>Level</dt>
         <dd>{p.level} · {p.years} yr{p.years === 1 ? "" : "s"}</dd>
         <dt>Skills</dt>

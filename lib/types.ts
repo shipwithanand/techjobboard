@@ -120,6 +120,8 @@ export interface Profile {
   resumeName: string;
   /** Role families they want (from FAMILIES), up to 3. Empty = any. */
   roles: string[];
+  /** Job titles they want, typed freely ("Java Developer"); up to 5. Matching titles score higher. Empty = none. */
+  titles: string[];
   level: Level;
   years: number;
   skills: string[];
@@ -163,4 +165,6 @@ export interface MatchResult {
   matchedSkills: string[];
   missingSkills: string[];
   matchedNice: string[];
+  /** How well the title matches one they want: 1 full, 0.5 close, 0 no (or no titles given). */
+  titleMatch?: number;
 }

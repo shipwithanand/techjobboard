@@ -13,7 +13,8 @@ export function kindOf(file: File): ResumeKind | null {
 
 export async function fileBlocks(kind: ResumeKind, bytes: Uint8Array): Promise<Block[]> {
   if (kind === "docx") return (await import("./docx")).docxBlocks(bytes);
-  if (kind === "pdf") return (await import("./pdf-layout")).pdfBlocks(bytes);
+  // A copy: pdf.js hands the buffer to its worker, which empties the caller's bytes (the file we then save).
+  if (kind === "pdf") return (await import("./pdf-layout")).pdfBlocks(bytes.slice());
   return (await import("./docx")).textBlocks(new TextDecoder().decode(bytes));
 }
 

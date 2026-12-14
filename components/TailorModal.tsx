@@ -244,7 +244,7 @@ function LayoutPick({ resume, layout, pickLayout, inline }: { resume: ResumeMeta
       {opt(
         "theirs",
         <>Your layout <span className="def">Default</span></>,
-        text ? "Pasted text has no layout of its own. Upload a Word file or PDF to keep yours." : resume?.kind === "pdf" ? "Rebuilt to look like your PDF. Close, not pixel-exact." : "Your Word file, same fonts and spacing. Only the words change.",
+        text ? "Pasted text has no layout of its own. Upload a Word file or PDF to keep yours." : resume?.kind === "pdf" ? "Rebuilt to look like your PDF. Close, not pixel-exact." : resume?.kind === "docx" ? "Your Word file, same fonts and spacing. Only the words change." : "Keeps the look of your own resume. Only the words change.",
         "t",
         text,
       )}

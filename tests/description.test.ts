@@ -35,3 +35,12 @@ test("saved bullets cut at 300 characters still match the full line", () => {
   const b = descriptionBlocks(long, [long.slice(0, 297) + "…"]);
   assert.equal(b[0].kind, "ul");
 });
+
+test("summary sentences never start mid-word, and long ones are cut at a word", async () => {
+  const { roleSentences } = await import("../lib/server/jobs");
+  const d = "Under general direction, the Senior IS Programmer Analyst works with users and other team members to clarify and modify system requirements; analyzes, designs, writes, documents, and maintains computer application source code in one or more programming languages, generally in a mainframe or other centralized data processing facility. ESSENTIAL TASKS & DUTIES According to Civil Service Commission Rule 109, the duties listed are examples.";
+  const s = roleSentences(d, "City and County of San Francisco");
+  assert.ok(s[0].startsWith("Under general direction"));
+  assert.ok(s[0].endsWith("…") && s[0].length <= 301);
+  assert.ok(s[1].startsWith("According to Civil Service"));
+});

@@ -17,7 +17,10 @@ runCollector({
 })
   .then((s) => {
     console.log(JSON.stringify(s, null, 2));
-    if (s.failed && !s.ok) process.exitCode = 1;
+    // Fail the run only when nothing worked for a reason other than rate limits. A run right after
+    // another one may find only Workday boards due, and a 429 there is "try later", not a breakage.
+    const broken = s.failures.filter((f) => !/HTTP 429/.test(f.error)).length;
+    if (broken && !s.ok) process.exitCode = 1;
   })
   .catch((e) => {
     console.error(e);

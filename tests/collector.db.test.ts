@@ -502,3 +502,26 @@ test("AI tech check deletes non-tech jobs and the collector keeps them out until
     if (old === undefined) delete process.env.AI_TECH_CHECK;
   }
 });
+
+test("two boards of one employer (same jobs, same name): the smaller is switched off, the tidy name kept", async () => {
+  const { mergeSameEmployer } = await import("../lib/server/collector");
+  await sql`insert into companies (slug, name, ats, board, color) values ('atoms', 'Atoms', 'greenhouse', 'atoms', '#fff'), ('atoms-careers-page', 'ATOMS Careers page', 'greenhouse', 'cssmerge', '#fff'), ('atlas-x', 'Atlas', 'greenhouse', 'atlasx', '#fff')`;
+  const rows = await sql<Parameters<typeof collectCompany>[0][]>`select * from companies where slug in ('atoms', 'atoms-careers-page', 'atlas-x') order by id`;
+  const [small, big, other] = rows;
+  // Different job ids on each board, same titles and places.
+  const [kept] = await sql`select ats_job_id from jobs where company_id = ${company.id} and closed_at is null limit 1`;
+  const base = gh.find((p) => p.atsJobId === kept.ats_job_id)!;
+  const titles = ["Software Engineer", "Senior Software Engineer", "Backend Engineer", "Frontend Engineer", "Data Engineer", "Staff Software Engineer"];
+  const tag = (s: string) => titles.map((t, i) => ({ ...base, atsJobId: `${s}-${i}`, title: t }));
+  await collectCompany(small, null, sql, async () => tag("a"));
+  await collectCompany(other, null, sql, async () => tag("x"));
+  const r = await collectCompany(big, null, sql, async () => [...tag("c"), { ...tag("c")[0], atsJobId: "c-extra", title: "Platform Engineer, Extra" }]);
+  const tech = (await sql`select count(*)::int as n from jobs where company_id = ${small.id} and closed_at is null and duplicate_of is null`)[0].n;
+  assert.equal(tech, 6);
+  assert.match(r.warning ?? "", /atoms switched off/);
+  const after = await sql`select slug, name, active from companies where slug in ('atoms', 'atoms-careers-page', 'atlas-x') order by slug`;
+  assert.deepEqual(after.map((c) => [c.slug, c.name, c.active]), [["atlas-x", "Atlas", true], ["atoms", "Atoms", false], ["atoms-careers-page", "Atoms", true]]);
+  // A different name with the same jobs is left alone.
+  assert.equal(await mergeSameEmployer(sql, other), null);
+  await sql`update companies set active = false where slug in ('atoms', 'atoms-careers-page', 'atlas-x')`;
+});

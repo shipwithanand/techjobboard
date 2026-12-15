@@ -274,3 +274,15 @@ test("staffing names match with any suffix, and partner postings are spotted one
   assert.ok(tooOld(new Date("2017-06-01T00:00:00Z"), now));
   assert.ok(!tooOld(new Date("2026-03-01T00:00:00Z"), now));
 });
+
+test("company names: board titles are cleaned and same-employer names match", async () => {
+  const { cleanCompanyName, sameEmployerName } = await import("../lib/server/collector");
+  assert.equal(cleanCompanyName("ATOMS Careers page"), "ATOMS");
+  assert.equal(cleanCompanyName("Acme Careers"), "Acme");
+  assert.equal(cleanCompanyName("Acme - Job Board"), "Acme");
+  assert.equal(cleanCompanyName("Acme"), null);
+  assert.equal(cleanCompanyName("Careers"), null);
+  assert.ok(sameEmployerName("ATOMS Careers page", "Atoms"));
+  assert.ok(sameEmployerName("Acme, Inc.", "acme"));
+  assert.ok(!sameEmployerName("Atlas", "Atoms"));
+});

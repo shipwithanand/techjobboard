@@ -13,7 +13,7 @@ import { recruiteeName } from "./ats/recruitee";
 import { listRipplingPostings, ripplingName } from "./ats/rippling";
 import { workableName } from "./ats/workable";
 import { listWorkdayPostings, parseWorkdayBoard } from "./ats/workday";
-import { colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles, notAnEmployer, staffingFeed } from "./collector";
+import { cleanCompanyName, colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles, notAnEmployer, staffingFeed } from "./collector";
 import { hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
 import { db } from "./db";
 import { normalize } from "./normalize";
@@ -641,7 +641,8 @@ export async function runVerifier(opts: {
     }
     // Greenhouse names come from one more call to the same API: wait for its turn.
     if (c.ats === "greenhouse" && !c.name?.trim()) await takeTurn("greenhouse");
-    const name = await companyName(c);
+    const rawName = await companyName(c);
+    const name = cleanCompanyName(rawName) ?? rawName;
     const notEmployer = notAnEmployer(c.board, name) ?? staffingFeed(postings.map((p) => p.html));
     if (notEmployer) {
       s.dead++;

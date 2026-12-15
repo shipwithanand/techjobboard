@@ -94,32 +94,44 @@ test("Workday postings", () => {
   assert.deepEqual(q.locations, ["Main Campus, USA"]);
 });
 
-test("Workday: a 429 that doesn't clear pauses Workday for the run; bad list entries are skipped", async () => {
+test("Workday: a 429 pauses only that site; 3 sites saying 429 pause all Workday; bad list entries are skipped", async () => {
   process.env.WD_RETRY_BASE_MS = "1";
   process.env.WD_TRANSPORT = "fetch";
   const wd = await import("../lib/server/ats/workday");
   wd.resetWorkdayPause();
   const realFetch = globalThis.fetch;
   const calls: string[] = [];
-  let mode: "429" | "ok" = "429";
+  const busy = new Set<string>(["acme.wd1", "b.wd5", "c.wd3"]);
   globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push(url);
     if (url.endsWith("/robots.txt")) return new Response("User-agent: *\nDisallow: /refreshFacet/\n");
     assert.equal(new Headers(init?.headers).get("referer"), `${new URL(url).origin}/External`);
-    if (mode === "429") return new Response("slow down", { status: 429, headers: { "retry-after": "1" } });
+    const tenant = new URL(url).host.split(".").slice(0, 2).join(".");
+    if (busy.has(tenant)) return new Response("slow down", { status: 429, headers: { "retry-after": "1" } });
     return Response.json({ total: 3, facets: [], jobPostings: [{ title: "Software Engineer", externalPath: "/job/Austin-TX/Software-Engineer_R1" }, { title: "No path" }, { externalPath: "/job/x/y_R3" }] });
   }) as typeof fetch;
+  const apiCalls = () => calls.filter((u) => !u.endsWith("robots.txt")).length;
   try {
     await assert.rejects(wd.listWorkday("acme.wd1/External"), /429/);
-    assert.match(wd.workdayPaused() ?? "", /429 from acme\.wd1/);
-    const n = calls.length;
-    await assert.rejects(wd.listWorkday("other.wd5/External"), /paused/);
-    assert.equal(calls.filter((u) => !u.endsWith("robots.txt")).length, calls.slice(0, n).filter((u) => !u.endsWith("robots.txt")).length, "no Workday request while paused");
-    wd.resetWorkdayPause();
-    mode = "ok";
+    assert.equal(wd.workdayPaused(), null, "one busy site doesn't pause every Workday site");
+    assert.match(wd.workdayPaused(wd.workdayBoardHost("acme.wd1/External") ?? undefined) ?? "", /429 from acme\.wd1/);
+    // The same site is skipped without another request.
+    const n = apiCalls();
+    await assert.rejects(wd.listWorkday("acme.wd1/External"), /paused/);
+    assert.equal(apiCalls(), n, "no request to a paused site");
+    // A different site still works.
     const r = await wd.listWorkday("good.wd1/External");
     assert.deepEqual(r.items.map((i) => i.externalPath), ["/job/Austin-TX/Software-Engineer_R1"]);
+    // Three different sites saying 429 means it's us: pause all Workday for the run.
+    await assert.rejects(wd.listWorkday("b.wd5/External"), /429/);
+    await assert.rejects(wd.listWorkday("c.wd3/External"), /429/);
+    assert.match(wd.workdayPaused() ?? "", /3 Workday sites said 429/);
+    const m = apiCalls();
+    await assert.rejects(wd.listWorkday("good.wd1/External"), /paused/);
+    assert.equal(apiCalls(), m, "no Workday request while all paused");
+    wd.resetWorkdayPause();
+    assert.equal(wd.workdayPaused(), null);
   } finally {
     globalThis.fetch = realFetch;
     wd.resetWorkdayPause();

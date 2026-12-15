@@ -9,8 +9,9 @@ export const dynamic = "force-dynamic";
 /**
  * Runs the collector. Called by the GitHub Actions schedule (every 3 hours by day) and
  * by Vercel Cron (daily backup), both with `Authorization: Bearer $CRON_SECRET`.
- * Optional: ?only=stripe,figma to collect just those companies, &force=1 to
- * ignore the re-check interval.
+ * Optional: ?only=stripe,figma to collect just those companies, ?ats=workday for one hiring
+ * system only, &budget=200 for a shorter time budget in seconds, &force=1 to ignore the
+ * re-check interval.
  * Returns `remaining` > 0 when it ran out of time; call again to continue.
  */
 export async function GET(req: NextRequest) {
@@ -20,11 +21,16 @@ export async function GET(req: NextRequest) {
   }
   if (!hasDb()) return NextResponse.json({ error: "DATABASE_URL is not set" }, { status: 500 });
   const sp = req.nextUrl.searchParams;
-  const budgetSeconds = Math.min(Number(process.env.COLLECT_BUDGET_SECONDS ?? 270), maxDuration - 10);
+  // Keep room after the budget: a company already started (a big Workday site reads for a minute
+  // or more) must finish before Vercel stops the call, or the run is left half-recorded.
+  const asked = Number(sp.get("budget")) || Number(process.env.COLLECT_BUDGET_SECONDS ?? 200);
+  const budgetSeconds = Math.max(30, Math.min(asked, maxDuration - 10));
+  const ats = sp.get("ats")?.trim().toLowerCase() || undefined;
   const summary = await runCollector({
     trigger: req.headers.get("user-agent")?.includes("vercel-cron") ? "vercel-cron" : (sp.get("trigger") ?? "http"),
     budgetMs: budgetSeconds * 1000,
     only: sp.get("only")?.split(",").filter(Boolean),
+    ats: ats && /^[a-z]+$/.test(ats) ? ats : undefined,
     force: sp.get("force") === "1",
   });
   return NextResponse.json(summary);

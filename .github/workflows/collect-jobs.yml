@@ -48,7 +48,30 @@ jobs:
         env:
           COLLECT_BUDGET_MINUTES: "35"
           REFRESH_ALL: ${{ inputs.refresh && '1' || '0' }}
+          # Workday companies are read by the next step unless WORKDAY_VIA_SITE is 0.
+          WORKDAY_PER_RUN: ${{ vars.WORKDAY_VIA_SITE == '0' && '20' || '0' }}
         run: npm run collect
+
+      # Workday's sites answer 429 to GitHub's servers after a few requests, but answer the
+      # site's own server (Vercel): on Dec 14 the daily Vercel run read 12 Workday companies with
+      # no failures while Actions runs got 429. So Workday companies are read through the site,
+      # in calls of at most 200 s. Set the repository variable WORKDAY_VIA_SITE=0 to read them
+      # here instead. A failure here doesn't fail the collection.
+      - name: Collect Workday (through the site)
+        if: env.DATABASE_URL != '' && env.SITE_URL != '' && env.CRON_SECRET != '' && vars.WORKDAY_VIA_SITE != '0'
+        continue-on-error: true
+        run: |
+          for i in 1 2 3 4; do
+            out=$(curl -sS --fail-with-body --max-time 320 \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "$SITE_URL/api/cron/collect?ats=workday&budget=200&trigger=github-workday") || { echo "$out"; exit 0; }
+            echo "$out" | jq -c '{companies, ok, failed, jobsNew, jobsClosed, deferred, remaining, skipped, failures}'
+            # Companies over the per-call cap come back as "deferred"; call again for them.
+            left=$(echo "$out" | jq -r '(.remaining // 0) + (.deferred // 0)')
+            started=$(echo "$out" | jq -r '.companies // 0')
+            skipped=$(echo "$out" | jq -r '.skipped // empty')
+            if [ -n "$skipped" ] || [ "$left" = "0" ] || [ "$started" = "0" ]; then break; fi
+          done
 
       # New and closed job pages -> Bing and others (IndexNow, no setup) and Google (Indexing API,
       # only with the GOOGLE_INDEXING_KEY secret). A failure here doesn't fail the collection.

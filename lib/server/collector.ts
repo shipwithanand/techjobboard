@@ -8,7 +8,7 @@ import { applySchema, db } from "./db";
 import { classifyFamily, hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
 import { normalize, type NormalizedJob } from "./normalize";
 import { backfillStates } from "./us-states";
-import { workdayPaused } from "./ats/workday";
+import { workdayBoardHost, workdayPaused } from "./ats/workday";
 
 /**
  * How often each company is fetched, by tier (minutes). Daytime runs start every 3 hours (see collect-jobs.yml), so
@@ -92,6 +92,73 @@ export function notAnEmployer(board: string, name: string | null | undefined): s
   if (STAFFING_NAMES.test(n)) return "not an employer board (staffing or job aggregator)";
   for (const r of NOT_EMPLOYER) if (r.re.test(board) || r.re.test(n)) return `not an employer board (${r.why})`;
   return null;
+}
+
+/**
+ * Board titles that aren't the employer's name: "ATOMS Careers page" -> "ATOMS",
+ * "Acme Careers" -> "Acme", "Acme Job Board" -> "Acme". Null when nothing changes.
+ */
+export function cleanCompanyName(name: string): string | null {
+  const n = name.trim().replace(/\s*[-–|:]?\s*(?:careers?\s*(?:page|site|portal)?|jobs?\s*(?:board|page|site)?|job\s*openings|open\s*positions)$/i, "").trim();
+  return n && n !== name.trim() && n.length >= 2 ? n : null;
+}
+
+const nameKey = (n: string) => (cleanCompanyName(n) ?? n).toLowerCase().replace(/[^a-z0-9]+/g, "").replace(/(inc|llc|ltd|corp|corporation|co)$/, "");
+/** "ATOMS Careers page" and "Atoms" name the same employer; "Atlas" and "Atoms" don't. */
+export function sameEmployerName(a: string, b: string): boolean {
+  const x = nameKey(a), y = nameKey(b);
+  return x.length >= 2 && x === y;
+}
+
+/** Matching open jobs (same title and place) two boards need to count as one employer. */
+const SAME_EMPLOYER_MIN = 5;
+/** ...and the share of the smaller board's open jobs that must match. */
+const SAME_EMPLOYER_SHARE = 0.6;
+
+/**
+ * Some employers run two job boards with the same postings (Atoms: "atoms" and "cssmerge"
+ * on the same hiring system), so every job showed twice. When most of the smaller board's open
+ * jobs (same title and place) are also open on another active company, the two are one
+ * employer: the board with fewer jobs is switched off, and its tidier name is kept.
+ * Returns a note for the run log, or null.
+ */
+export async function mergeSameEmployer(sql: postgres.Sql, c: { id: number; slug: string; name: string }): Promise<string | null> {
+  const rows = await sql<{ id: number; slug: string; name: string; domain: string | null; my_domain: string | null; matched: number; mine: number; theirs: number }[]>`
+    with mine as (
+      select lower(title) as t, lower(location) as l, id from jobs
+      where company_id = ${c.id} and closed_at is null and duplicate_of is null
+    )
+    select o.id, o.slug, o.name, o.domain, (select domain from companies where id = ${c.id}) as my_domain,
+      count(distinct m.id)::int as matched,
+      (select count(*)::int from mine) as mine,
+      (select count(*)::int from jobs x where x.company_id = o.id and x.closed_at is null and x.duplicate_of is null) as theirs
+    from mine m
+    join jobs j on lower(j.title) = m.t and lower(j.location) = m.l and j.company_id <> ${c.id}
+      and j.closed_at is null and j.duplicate_of is null
+    join companies o on o.id = j.company_id and o.active
+    group by o.id, o.slug, o.name, o.domain
+    having count(distinct m.id) >= ${SAME_EMPLOYER_MIN}
+    order by count(distinct m.id) desc
+    limit 1`;
+  const o = rows[0];
+  if (!o || o.matched < SAME_EMPLOYER_SHARE * Math.min(o.mine, o.theirs)) return null;
+  // Small remote-only startups can share a handful of generic titles, so the names (or web
+  // domains) must agree too before two boards count as one employer.
+  if (!sameEmployerName(c.name, o.name) && !(o.domain && o.my_domain && o.domain.toLowerCase() === o.my_domain.toLowerCase())) return null;
+  // Keep the board with more open jobs (on a tie, the older company).
+  const keepOther = o.theirs > o.mine || (o.theirs === o.mine && o.id < c.id);
+  const keep = keepOther ? { id: o.id, slug: o.slug, name: o.name } : c;
+  const drop = keepOther ? c : { id: o.id, slug: o.slug, name: o.name };
+  const why = `same employer as ${keep.slug} (${o.matched} of its jobs also listed there)`;
+  await sql`update companies set active = false, last_error = ${why} where id = ${drop.id}`;
+  await sql`
+    update board_candidates set status = 'dead', checked_at = now(), last_error = ${why}, next_check_at = null
+    where (ats, lower(board)) in (select ats, lower(board) from companies where id = ${drop.id})`;
+  // "ATOMS Careers page" + "Atoms": keep the employer's own name.
+  const cleaned = cleanCompanyName(keep.name);
+  const better = cleaned ? (cleaned.toLowerCase() === drop.name.trim().toLowerCase() ? drop.name.trim() : cleaned) : null;
+  if (better) await sql`update companies set name = ${better} where id = ${keep.id}`;
+  return `${drop.slug} switched off: ${why}`;
 }
 
 export const isTechEmployer = (tech: number, feed: number) =>
@@ -493,6 +560,12 @@ export async function collectCompany(
     }
   });
 
+  // Two boards, one employer: switch the smaller off so each job shows once.
+  if (res.tech >= SAME_EMPLOYER_MIN) {
+    const merged = await mergeSameEmployer(sql, c).catch((e) => `same-employer check failed: ${(e as Error).message}`);
+    if (merged) res.warning = res.warning ? `${res.warning}; ${merged}` : merged;
+  }
+
   res.ok = true;
   res.ms = Date.now() - t0;
   await logCheck(sql, runId, c.id, res);
@@ -538,7 +611,7 @@ export interface RunSummary {
  * Safe to call often: a lease stops overlapping runs, and companies checked in
  * the last RECHECK_MINUTES are skipped.
  */
-export async function runCollector(opts: { trigger: string; budgetMs: number; only?: string[]; force?: boolean; refresh?: boolean }): Promise<RunSummary> {
+export async function runCollector(opts: { trigger: string; budgetMs: number; only?: string[]; ats?: string; force?: boolean; refresh?: boolean }): Promise<RunSummary> {
   const sql = db();
   const t0 = Date.now();
   await ensureSetup(sql);
@@ -558,6 +631,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
     select id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source from companies
     where active
       and ${opts.only?.length ? sql`slug = any(${opts.only})` : sql`true`}
+      and ${opts.ats ? sql`ats = ${opts.ats}` : sql`true`}
       and (${!!opts.force} or next_check_at is null or next_check_at <= now())
       and not (id = any(${[...done]}::int[]))
     order by next_check_at nulls first, last_checked_at nulls first
@@ -574,7 +648,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
         while (i < batch.length && Date.now() < deadline) {
           const c = batch[i++];
           done.add(c.id);
-          if (c.ats === "workday" && (workdayPaused() || workdayStarted >= WORKDAY_PER_RUN)) {
+          if (c.ats === "workday" && (workdayPaused(workdayBoardHost(c.board) ?? undefined) || workdayStarted >= WORKDAY_PER_RUN)) {
             // Left due: picked up by a later run.
             summary.deferred = (summary.deferred ?? 0) + 1;
             continue;

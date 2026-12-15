@@ -68,20 +68,48 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Rate-limit breaker. When Workday keeps answering 429 even after waiting, every later
- * Workday request in this run fails at once instead of waiting again: the run moves on and
- * the companies are tried on a later run. Workday's limit seems to cover all its sites at
- * once (run 14: every Workday company got 429), so one tenant's 429 pauses them all.
+ * Rate-limit breaker. When a Workday site keeps answering 429 even after waiting, later
+ * requests to that site in this run fail at once instead of waiting again, and the company is
+ * tried on a later run. Other Workday sites carry on: Dec 15 runs showed one tenant's 429
+ * (PayPal) used to pause every Workday company for the whole run, although other tenants
+ * answered fine. Only when several different sites say 429 in one run (the limit is then on
+ * our address, not one site) does all of Workday pause.
  */
 const retryBaseMs = () => Number(process.env.WD_RETRY_BASE_MS ?? 10_000);
 const PAUSE_MS = Number(process.env.WD_PAUSE_MINUTES ?? 60) * 60_000;
+/** Distinct sites answering 429 in one run before every Workday request pauses. */
+const PAUSE_ALL_AFTER = Number(process.env.WD_PAUSE_ALL_AFTER ?? 3);
+const hostPause = new Map<string, { until: number; reason: string }>();
 let pausedUntil = 0;
 let pauseReason = "";
-export const workdayPaused = () => (Date.now() < pausedUntil ? pauseReason : null);
+/** Why Workday (or this Workday host, e.g. "paypal.wd1.myworkdayjobs.com") is paused, or null. */
+export function workdayPaused(host?: string): string | null {
+  if (Date.now() < pausedUntil) return pauseReason;
+  if (host) {
+    const p = hostPause.get(host.toLowerCase());
+    if (p && Date.now() < p.until) return p.reason;
+  }
+  return null;
+}
+/** The host a board's requests go to, for workdayPaused(host). */
+export function workdayBoardHost(board: string): string | null {
+  const b = parseWorkdayBoard(board);
+  return b ? new URL(workdayHost(b)).host : null;
+}
+function pauseHost(host: string, reason: string, ms: number) {
+  hostPause.set(host.toLowerCase(), { until: Date.now() + ms, reason });
+  const now = Date.now();
+  const hosts = [...hostPause.values()].filter((p) => p.until > now).length;
+  if (hosts >= PAUSE_ALL_AFTER) {
+    pausedUntil = now + ms;
+    pauseReason = `${hosts} Workday sites said 429; last: ${reason}`;
+  }
+}
 /** For tests. */
 export function resetWorkdayPause() {
   pausedUntil = 0;
   pauseReason = "";
+  hostPause.clear();
 }
 
 function headersFor(url: string, json: boolean): Record<string, string> {
@@ -156,8 +184,8 @@ async function wdFetch(url: string, init: { method?: string; body?: unknown; tri
   const tries = init.tries ?? 3;
   const host = new URL(url).host;
   for (let i = 0; ; i++) {
-    const paused = workdayPaused();
-    if (paused) throw new AtsError(`HTTP 429 from ${host} (Workday paused for this run: ${paused})`, 429);
+    const paused = workdayPaused(host);
+    if (paused) throw new AtsError(`HTTP 429 from ${host} (paused for this run: ${paused})`, 429);
     const res = await slot(async () => {
       try {
         return await wdHttp(url, {
@@ -179,9 +207,9 @@ async function wdFetch(url: string, init: { method?: string; body?: unknown; tri
     }
     if (res instanceof Error) throw new AtsError(`fetch failed: ${res.message}`, null);
     if (res.status === 429) {
-      pauseReason = `429 from ${host}${retryAfter ? `, retry-after ${retryAfter}s` : ""}${res.headers.get("server") ? `, server ${res.headers.get("server")}` : ""}`;
-      pausedUntil = Date.now() + Math.max(PAUSE_MS, retryAfter * 1000);
-      throw new AtsError(`HTTP 429 from ${host} (${pauseReason})`, 429);
+      const reason = `429 from ${host}${retryAfter ? `, retry-after ${retryAfter}s` : ""}${res.headers.get("server") ? `, server ${res.headers.get("server")}` : ""}`;
+      pauseHost(host, reason, Math.max(PAUSE_MS, retryAfter * 1000));
+      throw new AtsError(`HTTP 429 from ${host} (${reason})`, 429);
     }
     // Workday answers 422 for a tenant or site that doesn't exist.
     if (!res.ok) throw new AtsError(`HTTP ${res.status} from ${host}`, res.status === 422 ? 404 : res.status);

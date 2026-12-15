@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { BLOCKED_BOTS_UA } from "./lib/blocked-bots";
 
 // PostHog's addresses (US cloud by default). The browser talks to /ingest on our own domain and
 // we forward it, so privacy extensions that block posthog.com don't drop most tech users' events.
@@ -15,6 +16,18 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/tailor": ["./assets/fonts/*.ttf"],
     "/api/tailor/pdf": ["./assets/fonts/*.ttf"],
+  },
+  // SEO-tool crawlers (lib/blocked-bots.ts) are sent to robots.txt by Vercel's edge router, so
+  // their visits cost no function time. robots.txt itself stays reachable so they can read it.
+  async redirects() {
+    return [
+      {
+        source: "/:path((?!robots\\.txt$).*)",
+        has: [{ type: "header", key: "user-agent", value: BLOCKED_BOTS_UA }],
+        destination: "/robots.txt",
+        permanent: false,
+      },
+    ];
   },
   async rewrites() {
     return [

@@ -41,14 +41,38 @@ const STRICT_BELOW_SHARE = 0.25;
 // Boards that list jobs but aren't one employer hiring: investors' portfolio boards, gig-task
 // marketplaces, and a company's second board (prospects, campus, university recruiting).
 const NOT_EMPLOYER_NAMES = /^(prolific( academic)?( ltd)?|signalfire|pear vc)$/i;
-// Job aggregators and staffing agencies that post other companies' jobs (Dec 14 check).
-const STAFFING_NAMES = /^(jobgether|decircle|raydar|procom services|sonsoft( inc\.?)?|atria group( llc)?|artech information systems?( llc)?)$/i;
+// Job aggregators and staffing agencies that post other companies' jobs (Dec 14 check, widened
+// Dec 15 after a user still found staffing firms: match the name anywhere, any legal suffix).
+const STAFFING_NAMES = new RegExp(
+  "\\b(" +
+    [
+      "jobgether", "decircle", "raydar", "procom", "sonsoft", "atria group", "artech",
+      "teksystems", "insight global", "robert half", "kforce", "randstad", "apex systems", "cybercoders",
+      "motion recruitment", "aerotek", "experis", "collabera", "mindlance", "diverse lynx", "russell tobin",
+      "beacon hill staffing", "vaco", "jobot", "dhi group", "lensa", "jooble", "talentify", "ziprecruiter",
+      "infojini", "pyramid consulting", "judge group", "akkodis", "modis", "hays", "addison group", "yoh services",
+      "system one", "kelly services", "adecco", "manpowergroup", "allegis",
+    ].join("|") +
+    ")\\b",
+  "i",
+);
 const NOT_EMPLOYER = [
   { re: /(^|[\s_-])(vc|ventures|venture partners|portfolio|talent network|talent collective)($|[\s_-])/i, why: "investor or talent-network board" },
   { re: /(^|[\s_-])(prospects|campus|university[\s_-]recruiting|early[\s_-]talent[\s_-]board)($|[\s_-])/i, why: "a company's second board" },
   { re: /talent$/i, why: "staffing board" },
   { re: /talent[\s_-]?partners?|staffing|recruit(ing|ment)[\s_-]?(agency|partners?|services)/i, why: "staffing board" },
 ];
+
+/**
+ * A single posting that says outright it is for another company ("listed on behalf of a partner
+ * company", "our client is"). Left out wherever it shows up, even on an employer's own board.
+ */
+const PARTNER_TEXT = /on behalf of (a|an|one of our) (partner company|partner|client)\b|on behalf of (our )?partner compan(y|ies)\b|\bour client,? (is|a|an)\b/i;
+export const isPartnerPosting = (html: string | null | undefined) => !!html && PARTNER_TEXT.test(html);
+
+/** Postings older than this are left out: a "live" ad up for over a year is an evergreen or a stale feed. */
+export const MAX_POST_AGE_DAYS = Number(process.env.MAX_POST_AGE_DAYS ?? 365);
+export const tooOld = (posted: Date, now: Date) => now.getTime() - posted.getTime() > MAX_POST_AGE_DAYS * 86_400_000;
 
 // Postings that say they're for someone else's company: aggregators and staffing agencies.
 const STAFFING_TEXT =
@@ -109,6 +133,11 @@ export function ensureSetup(sql: postgres.Sql = db()): Promise<void> {
         ats = excluded.ats, board = excluded.board,
         active = case when companies.ats = excluded.ats and companies.board = excluded.board then companies.active else true end
     `;
+    // Staffing firms and aggregators are switched off as soon as a release names them, not at
+    // their next collector visit (seed companies included).
+    const live = await sql<{ id: number; name: string; board: string }[]>`select id, name, board from companies where active`;
+    const off = live.filter((c) => notAnEmployer(c.board, c.name)).map((c) => c.id);
+    if (off.length) await sql`update companies set active = false where id = any(${off}::int[])`;
     // Hand-picked boards that still have to pass the verifier (see SEED_CANDIDATES).
     if (SEED_CANDIDATES.length) {
       const cands = SEED_CANDIDATES.map((c) => ({ ats: c.ats, board: c.board, name: c.name, source: "seed-list" }));
@@ -272,8 +301,11 @@ export async function collectCompany(
       unchangedIds.push(p.atsJobId);
       continue;
     }
+    // Someone else's job (aggregator wording) or a posting up for over a year: left out, so a
+    // copy we already hold closes below.
+    if (isPartnerPosting(p.html)) continue;
     const j = normalize(p, c.slug, now, { strict: !!c.strict_titles });
-    if (j) jobs.push(j);
+    if (j && !tooOld(j.postedAt, now)) jobs.push(j);
   }
 
   // Jobs the AI already said aren't tech (and were deleted) stay out while the posting is unchanged.
@@ -366,6 +398,12 @@ export async function collectCompany(
       where company_id = ${c.id} and closed_at is null and not (ats_job_id = any(${ids}::text[]))
       returning id`;
     res.closed = closed.length;
+    // Jobs the fetcher didn't re-read keep their old posted date: close those past the age limit too.
+    const stale = await tx`
+      update jobs set closed_at = now()
+      where company_id = ${c.id} and closed_at is null and posted_at < now() - make_interval(days => ${MAX_POST_AGE_DAYS})
+      returning id`;
+    res.closed += stale.length;
     // A skipped posting that left the feed needs no record any more.
     await tx`delete from skipped_jobs where company_id = ${c.id} and not (ats_job_id = any(${[...seenIds]}::text[]))`;
 
@@ -426,6 +464,12 @@ export async function collectCompany(
       from (select count(*)::int as n from jobs where company_id = ${c.id} and closed_at is null and duplicate_of is null and not ai_not_tech) x
       where id = ${c.id}`;
 
+    // A staffing firm or aggregator by name is off whatever list it came from.
+    const byName = c.source === "discovered" ? null : notAnEmployer(c.board, c.name);
+    if (byName) {
+      res.warning = `${byName}: switched off`;
+      await tx`update companies set active = false where id = ${c.id}`;
+    }
     // Discovered companies are re-judged on every check (seed companies were picked by hand).
     if (c.source === "discovered" && feedSize > 0) {
       if (!c.strict_titles && needsStrictTitles(res.tech, feedSize)) {

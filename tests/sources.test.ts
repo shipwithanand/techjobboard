@@ -181,7 +181,7 @@ test("BambooHR board names and jobs", () => {
   assert.equal(p.postingUrl, "https://acme.bamboohr.com/careers/105");
 });
 
-import { notAnEmployer, staffingFeed } from "../lib/server/collector";
+import { isPartnerPosting, notAnEmployer, staffingFeed, tooOld } from "../lib/server/collector";
 
 test("boards that are not one employer hiring", () => {
   assert.match(notAnEmployer("prolificacademic", "Prolific Academic Ltd")!, /gig/);
@@ -259,4 +259,18 @@ test("job aggregators and staffing agencies are not employers", () => {
   assert.match(staffingFeed(["Our client is a 15-person AI company", "Duration: 12 months", "C2C ok", own, own])!, /staffing/);
   assert.equal(staffingFeed([own, own, own, own, client]), null);
   assert.equal(staffingFeed([client, client]), null);
+});
+
+test("staffing names match with any suffix, and partner postings are spotted one by one (Dec 15)", () => {
+  for (const n of ["Artech L.L.C.", "Artech Information System LLC", "Jobgether Inc", "TEKsystems", "Insight Global, LLC", "Robert Half"]) {
+    assert.match(notAnEmployer(n.toLowerCase().replace(/\W/g, ""), n) ?? "", /staffing or job aggregator/, n);
+  }
+  for (const n of ["Paradice", "Stripe", "Applied Intuition", "Hayes Labs"]) assert.equal(notAnEmployer(n.toLowerCase(), n), null, n);
+  assert.ok(isPartnerPosting("This position is posted by Jobgether on behalf of a partner company."));
+  assert.ok(isPartnerPosting("Our client is a Series B fintech."));
+  assert.ok(!isPartnerPosting("You'll advocate on behalf of our customers and partners."));
+  assert.ok(!isPartnerPosting("We partner with clients across healthcare."));
+  const now = new Date("2026-12-15T00:00:00Z");
+  assert.ok(tooOld(new Date("2017-06-01T00:00:00Z"), now));
+  assert.ok(!tooOld(new Date("2026-03-01T00:00:00Z"), now));
 });

@@ -1,8 +1,9 @@
 // Resume tailoring (FEATURES.resumeTailor): rewrite the person's stored resume for one job.
-import { applyAnswer, blocksForAi, coveredTerms } from "../tailor/apply";
+import { applyAnswer, blocksForAi, coveredTerms, gapTerms, keepToResume } from "../tailor/apply";
 import type { OutBlock, Tailored } from "../tailor/types";
 import { AiCreditError, AiLimitError, shortenLines, tailorResume } from "./ai";
 import { readyDb } from "./db";
+import { getProfile } from "./profiles";
 import { pdfBlocks } from "../tailor/pdf-layout";
 import { pdfFit, type PdfFit } from "./pdf-keep";
 import { getResumeBlocks, getResumeFile, putTailored } from "./resume-store";
@@ -73,18 +74,29 @@ export async function tailorFor(userId: string, jobId: number): Promise<TailorRe
   if (file?.meta.kind === "pdf") fit = await pdfFit(file.bytes, blocks).catch((e) => (console.error("pdf fit failed", e), null));
   try {
     const text = [job.requirements.length ? `Requirements:\n- ${job.requirements.join("\n- ")}` : "", job.description].filter(Boolean).join("\n\n");
+    const avoid = (await getProfile(userId).catch(() => null))?.avoidSkills ?? [];
     const answer = await tailorResume(
       blocksForAi(blocks, fit?.budgets),
       { title: job.title, company: job.company, mustHave: terms.must, niceToHave: terms.nice, keywords: terms.keywords, text },
-      { keepLayout: !!fit },
+      { keepLayout: !!fit, avoid },
     );
-    const out = applyAnswer(blocks, answer, { keepLayout: !!fit });
+    // Never new bullets: they can only say something the resume doesn't.
+    const allTerms = [...terms.must, ...terms.nice, ...terms.keywords];
+    const aiGaps = (answer.gaps ?? []).map((k) => String(k).trim()).filter((k) => k && k.length <= 40);
+    const applied = applyAnswer(blocks, { ...answer, additions: [] }, { keepLayout: !!fit });
+    const kept = keepToResume(blocks, applied, [...allTerms, ...aiGaps], avoid);
+    const out = kept.blocks;
     if (fit) await fitRewrites(out, fit);
-    const covered = coveredTerms([...terms.must, ...terms.nice, ...terms.keywords], out);
+    const covered = coveredTerms(allTerms, out);
+    const avoidKeys = new Set(avoid.map((a) => a.toLowerCase()));
+    const gaps = [...new Set([...gapTerms(allTerms, blocks), ...aiGaps.filter((g) => gapTerms([g], blocks).length), ...kept.removed])]
+      .filter((g) => !avoidKeys.has(g.toLowerCase()))
+      .slice(0, 15);
     const tailored: Tailored = {
       jobId,
       blocks: out,
-      keywords: terms.keywords.length && covered.length >= 3 ? covered : (answer.keywords ?? []).map((k) => String(k).trim()).filter((k) => k && k.length <= 40).slice(0, 15),
+      gaps,
+      keywords: terms.keywords.length && covered.length >= 3 ? covered : (answer.keywords ?? []).map((k) => String(k).trim()).filter((k) => k && k.length <= 40 && !gaps.includes(k)).slice(0, 15),
       coverNote: String(answer.cover_note ?? "").trim().slice(0, 2000),
       createdAt: new Date().toISOString(),
     };

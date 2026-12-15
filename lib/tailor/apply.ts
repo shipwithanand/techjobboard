@@ -8,6 +8,8 @@ export interface TailorAnswer {
   additions: { after: string; text: string }[];
   moves: { id: string; before: string }[];
   keywords: string[];
+  /** Job skills and keywords the resume doesn't show: listed for the person, never written in. */
+  gaps?: string[];
   cover_note: string;
 }
 
@@ -77,12 +79,76 @@ export function applyAnswer(blocks: Block[], a: TailorAnswer, opts: { keepLayout
 export const blocksForAi = (blocks: Block[], budgets: Record<string, number> = {}) =>
   blocks.map((b) => `[${b.id}|${b.kind}${budgets[b.id] ? `|max ${budgets[b.id]}` : ""}] ${b.text.replace(/\t+/g, "  |  ")}`).join("\n");
 
+const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").replace(/\.+(?= |$)/g, "").replace(/ +/g, " ").trim()} `;
+
+/**
+ * Claims that must already be in the resume to appear in a tailored one: clearances and public-sector
+ * work are the ones a screening call checks first (a user's tailored resume gained both, Dec 15).
+ */
+const CLAIMS: [RegExp, string][] = [
+  [/\b(security clearance|clearance|ts\/sci|top secret|secret clearance|public trust|polygraph)\b/i, "Security clearance"],
+  [/\b(government|federal|dod|department of defense|public sector|defense|military|state agency)\b/i, "Government or defense work"],
+  [/\b(certified|certification|certificate)\b/i, "Certifications"],
+];
+
+/**
+ * The job terms the person's resume doesn't show anywhere: things to add only if they're true.
+ * Matching ignores case and punctuation around words.
+ */
+export function gapTerms(terms: string[], original: { text: string }[], max = 15): string[] {
+  const text = norm(original.map((b) => b.text).join(" "));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of terms) {
+    const k = norm(t);
+    if (!k.trim() || seen.has(k)) continue;
+    seen.add(k);
+    if (!text.includes(k)) out.push(t.trim());
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
+ * Tailoring rewords; it never adds what the resume doesn't already say. Any changed or added line
+ * that brings in a job term, a skill they'd rather skip, or a claim (clearance, government work,
+ * certification) that isn't anywhere in the original goes back to the person's own words (added
+ * lines are dropped). Returns what was taken out, for the "not in your resume" list.
+ */
+export function keepToResume(original: Block[], out: OutBlock[], terms: string[], avoid: string[] = []): { blocks: OutBlock[]; removed: string[] } {
+  const was = norm(original.map((b) => b.text).join(" "));
+  const watch = [...new Set([...terms, ...avoid].map((t) => t.trim()).filter(Boolean))];
+  const removed = new Set<string>();
+  const blocks: OutBlock[] = [];
+  for (const b of out) {
+    if (b.change !== "reworded" && b.change !== "added") {
+      blocks.push(b);
+      continue;
+    }
+    const now = norm(b.text);
+    const before = b.was != null ? norm(b.was) : " ";
+    const brought = watch.filter((t) => {
+      const k = norm(t);
+      return k.trim() && now.includes(k) && !before.includes(k) && !was.includes(k);
+    });
+    for (const [re, label] of CLAIMS) if (re.test(b.text) && !re.test(b.was ?? "") && !re.test(original.map((o) => o.text).join(" "))) brought.push(label);
+    if (!brought.length) {
+      blocks.push(b);
+      continue;
+    }
+    for (const t of brought) removed.add(t);
+    if (b.change === "added") continue;
+    const { was: old, ...rest } = b;
+    blocks.push({ ...rest, text: old ?? b.text, change: "same" });
+  }
+  return { blocks, removed: [...removed] };
+}
+
 /**
  * The job's own terms (must-have, nice-to-have, other keywords) that the tailored resume shows,
  * in that order, for the "Job keywords" box. Matching ignores case and punctuation around words.
  */
 export function coveredTerms(terms: string[], blocks: { text: string }[], max = 15): string[] {
-  const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").replace(/\.+(?= |$)/g, "").replace(/ +/g, " ").trim()} `;
   const text = norm(blocks.map((b) => b.text).join(" "));
   const seen = new Set<string>();
   const out: string[] = [];

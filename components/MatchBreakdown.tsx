@@ -20,7 +20,7 @@ export function MatchBreakdown({ m, jobId, resumeName, tailor }: { m: MatchResul
         <MatchBadge score={m.score} />
         <div style={{ minWidth: 0 }}>
           <h3 style={{ margin: 0 }}>{matchWord(m.score)}</h3>
-          {why && <p className="mb-why">{why}</p>}
+          {why && <p className={`mb-why ${m.cap ? "capped" : ""}`}>{why}</p>}
         </div>
       </div>
 
@@ -30,6 +30,16 @@ export function MatchBreakdown({ m, jobId, resumeName, tailor }: { m: MatchResul
           {m.matchedNice.map((s) => <span key={s} className="have soft">✓ {s}</span>)}
           {m.missingSkills.map((s) => <span key={s} className="miss">✕ {s}</span>)}
         </div>
+      )}
+
+      {m.cap && (
+        <p className="mb-cap" role="note">
+          <span className="pi miss" aria-hidden="true">✕</span>
+          <span>
+            <b>Capped at {m.cap.max}%</b>: {m.cap.reasons.join("; ").replace(/^./, (c) => c.toLowerCase())}.
+            {m.total != null && <span className="c"> Without that it would be {m.total}%.</span>}
+          </span>
+        </p>
       )}
 
       {open && (

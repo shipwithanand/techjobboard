@@ -61,8 +61,10 @@ test("missing skills, wrong role, onsite and low pay each cost points", () => {
   assert.ok(scoreJob({ ...job, mustHave: ["Rust", "C++", "AWS"] }, me).score < full - 10);
   assert.ok(scoreJob({ ...job, family: "Frontend" }, me).score <= full - 20);
   assert.equal(scoreJob({ ...job, family: "Infra / SRE" }, me).score, full - 10); // close role: half the role points
+  const any = { ...me, setting: "" as const };
   assert.ok(scoreJob({ ...job, setting: "Onsite", location: "NYC" }, me).score <= full - 10);
   assert.ok(scoreJob({ ...job, pay: [100, 130] }, me).score <= full - 10);
+  assert.ok(scoreJob({ ...job, pay: [140, 149] }, { ...any, minPay: 150 }).score < scoreJob(job, any).score);
 });
 
 test("skills: short lists and side skills count for less", () => {
@@ -81,7 +83,7 @@ test("experience: short by a lot scores low, no roles means any role", () => {
 
 test("deal-breakers", () => {
   assert.equal(dealBreaker({ ...job, clearance: true }, me), "Needs a security clearance");
-  assert.equal(dealBreaker({ ...job, visa: "no" }, { ...me, needsVisa: true }), "Says it can't sponsor visas");
+  assert.equal(dealBreaker({ ...job, visa: "no" }, { ...me, needsVisa: true }), "Doesn't sponsor visas, and you need sponsorship");
   assert.equal(dealBreaker({ ...job, employmentType: "contract" }, { ...me, noContract: true }), "Contract job");
   assert.equal(dealBreaker(job, me), null);
   assert.ok(scoreJob({ ...job, clearance: true }, me).score <= 20);
@@ -114,10 +116,10 @@ const onsite: MatchJob = {
 };
 
 test("a job that needs a skill they skip is a deal-breaker", () => {
-  const p = { ...me, avoidSkills: ["golang"] };
+  const p = { ...me, setting: "" as const, avoidSkills: ["golang"] };
   assert.deepEqual(avoidedSkills(onsite, p), ["Go"]);
   assert.match(dealBreaker(onsite, p) ?? "", /Go/);
-  assert.equal(dealBreaker(onsite, me), null);
+  assert.equal(dealBreaker(onsite, { ...me, setting: "" }), null);
 });
 
 test("on-site jobs outside their state score low unless they'd move", () => {
@@ -212,4 +214,32 @@ test("wanted titles are cleaned: trimmed, no repeats, at most 5", () => {
   const p = cleanProfile({ ...me, titles: [" Java Developer ", "java developer", "", 7, "A", "B", "C", "D", "E"] }, FAMILIES)!;
   assert.deepEqual(p.titles, ["Java Developer", "A", "B", "C", "D"]);
   assert.deepEqual(cleanProfile({ ...me, titles: undefined }, FAMILIES)!.titles, []);
+});
+
+/* ---------- must-haves are hard (Dec 15 feedback) ---------- */
+
+test("remote as a must-have: on-site and hybrid jobs are out and capped below any remote job", () => {
+  assert.match(dealBreaker({ ...job, setting: "Onsite" }, me) ?? "", /On-site, and you need remote/);
+  assert.match(dealBreaker({ ...job, setting: "Hybrid" }, me) ?? "", /Hybrid/);
+  const onsiteM = scoreJob({ ...job, setting: "Onsite", location: "NYC" }, me);
+  const weakRemote = scoreJob({ ...job, mustHave: ["Rust", "C++", "Java"], family: "Frontend" }, me);
+  assert.equal(onsiteM.score, 20);
+  assert.ok(weakRemote.score > onsiteM.score, `${weakRemote.score} > ${onsiteM.score}`);
+  // With no setting picked, on-site jobs are fine.
+  assert.equal(dealBreaker({ ...job, setting: "Onsite" }, { ...me, setting: "" }), null);
+});
+
+test("a capped score says why, as its own line, and keeps the uncapped total", () => {
+  const m = scoreJob({ ...job, visa: "no" }, { ...me, needsVisa: true });
+  assert.equal(m.score, 20);
+  assert.ok((m.total ?? 0) > 70, `total ${m.total}`);
+  assert.deepEqual(m.cap, { max: 20, reasons: ["Doesn't sponsor visas, and you need sponsorship"] });
+  assert.match(whyLine(m), /^Fails a must-have: doesn't sponsor visas/);
+  // No cap when nothing fails.
+  assert.equal(scoreJob(job, me).cap, undefined);
+});
+
+test("pay under their minimum is a must-have miss", () => {
+  assert.match(dealBreaker({ ...job, pay: [100, 130] }, me) ?? "", /Pays up to \$130k, under your \$150k minimum/);
+  assert.equal(dealBreaker({ ...job, pay: null }, me), null);
 });

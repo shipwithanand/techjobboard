@@ -192,3 +192,30 @@ test("rewrites never hedge a skill the job asks for", async () => {
   // Real version and service lists stay.
   assert.equal(unhedge("Angular (15–18), React Native (0.66/0.71), AWS (EC2, S3)"), "Angular (15–18), React Native (0.66/0.71), AWS (EC2, S3)");
 });
+
+test("tailoring keeps to the resume: invented skills, skipped skills and clearance claims go back (Dec 15)", async () => {
+  const { keepToResume, gapTerms } = await import("../lib/tailor/apply");
+  const blocks = docxBlocks(sampleDocx());
+  const out = applyAnswer(blocks, {
+    rewrites: [
+      { id: "b3", text: "Platform engineer with 6 years on AWS and Kubernetes." }, // only resume facts: kept
+      { id: "b5", text: "Infrastructure: Kubernetes, Terraform, Angular, Docker, AWS" }, // Terraform + Angular are new
+      { id: "b8", text: "Worked on the platform team for federal government clients." }, // government claim
+      { id: "b9", text: "Improved CI/CD so deploys were faster; holds an active Secret clearance." }, // clearance claim
+    ],
+    additions: [{ after: "b9", text: "Built Terraform modules." }],
+    moves: [],
+    keywords: [],
+    cover_note: "",
+  });
+  const { blocks: kept, removed } = keepToResume(blocks, out, ["Kubernetes", "Terraform", "AWS", "CI/CD"], ["Angular"]);
+  const text = (id: string) => kept.find((b) => b.id === id)!;
+  assert.equal(text("b3").change, "reworded");
+  assert.equal(text("b5").text, "Infrastructure: Kubernetes, Docker, AWS");
+  assert.equal(text("b5").change, "same");
+  assert.equal(text("b8").text, "Worked on the platform team.");
+  assert.equal(text("b9").text, "Improved CI so deploys were faster.");
+  assert.ok(!kept.some((b) => b.change === "added"), "new bullets never stay");
+  for (const t of ["Terraform", "Angular", "Government or defense work", "Security clearance"]) assert.ok(removed.includes(t), t);
+  assert.deepEqual(gapTerms(["Kubernetes", "Terraform", "AWS", "Rust"], blocks), ["Terraform", "Rust"]);
+});

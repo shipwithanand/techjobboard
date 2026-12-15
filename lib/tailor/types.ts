@@ -56,6 +56,8 @@ export interface Tailored {
   blocks: OutBlock[];
   /** Skills and keywords from the job that are now in the resume. */
   keywords: string[];
+  /** Job skills and keywords the resume doesn't show. Shown as "add only if true"; never written in. */
+  gaps?: string[];
   coverNote: string;
   createdAt: string;
 }

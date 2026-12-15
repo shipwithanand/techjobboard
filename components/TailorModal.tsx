@@ -402,6 +402,15 @@ function ResultStep(p: {
       <h3>Job keywords <span className="cnt">{t.keywords.length}</span></h3>
       <p className="covered" style={{ margin: "0 0 .625rem" }}>These skills and keywords from the job are now in your resume.</p>
       <div className="sk">{t.keywords.map((k) => <span key={k} className="have">✓ {k}</span>)}</div>
+      {!!t.gaps?.length && (
+        <>
+          <h3 style={{ marginTop: "1rem" }}>Not in your resume <span className="cnt">{t.gaps.length}</span></h3>
+          <p className="c" style={{ margin: "0 0 .625rem" }}>
+            The job asks for these, and we didn&apos;t write them in. Add one yourself only if it&apos;s true for you: a screener will ask about it.
+          </p>
+          <div className="sk">{t.gaps.map((k) => <span key={k} className="miss">○ {k}</span>)}</div>
+        </>
+      )}
     </div>
   );
   const note = (
@@ -422,6 +431,7 @@ function ResultStep(p: {
           {n.added > 0 && <li className="tg addc">+ {n.added} new {n.added === 1 ? "bullet" : "bullets"}</li>}
           {n.moved > 0 && <li className="tg">↑ {n.moved} moved up</li>}
           {t.keywords.length > 0 && <li className="tg kw">✓ {t.keywords.length} job keywords</li>}
+          {!!t.gaps?.length && <li className="tg">○ {t.gaps.length} not in your resume</li>}
         </ul>
         <div className="tabs tl-tabs" role="tablist">
           {(["resume", "keywords", "note"] as const).map((k) => (
@@ -434,7 +444,7 @@ function ResultStep(p: {
           <div className="tl-col-resume">
             <div className="tl-phone-lay"><LayoutPick resume={p.resume} layout={p.layout} pickLayout={p.pickLayout} inline /></div>
             <div className="tl-tools">
-              <span className="c tl-hint">Click any line to edit it. <b>Yellow</b> lines were reworded and <b>green</b> was added; click one to see the old text.</span>
+              <span className="c tl-hint">Click any line to edit it. <b>Yellow</b> lines were reworded from your own words, nothing new was added; click one to see the old text.</span>
               <span className="tl-tools-r">
                 <label className="sw">
                   <input type="checkbox" checked={marks} onChange={(e) => setMarks(e.target.checked)} />

@@ -1,0 +1,50 @@
+# Nightly: reads what each company does (home page + a few job posts + Wikidata facts) and its
+# recent news headlines, for the About tab on company pages. Only companies that are due are read:
+# new ones, profiles older than 90 days, and news older than a week (3 days for big employers).
+# About $2-3 a month. Needs the DATABASE_URL and ANTHROPIC_API_KEY secrets.
+name: Read company profiles
+
+on:
+  schedule:
+    - cron: "30 7 * * *" # 1:30 AM Central (CST)
+  workflow_dispatch:
+    inputs:
+      max_profiles:
+        description: "Most company profiles to read"
+        type: number
+        default: 300
+      max_news:
+        description: "Most companies to check news for"
+        type: number
+        default: 300
+
+concurrency:
+  group: company-profiles
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Check secrets
+        if: env.DATABASE_URL == '' || env.ANTHROPIC_API_KEY == ''
+        run: |
+          echo "Add the DATABASE_URL and ANTHROPIC_API_KEY repository secrets first." >&2
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Read due company profiles and news
+        env:
+          MAX_PROFILES: ${{ inputs.max_profiles || '300' }}
+          MAX_NEWS: ${{ inputs.max_news || '300' }}
+          PROFILE_BUDGET_MINUTES: "60"
+          AI_COMPANY_DAILY_CALLS: ${{ vars.AI_COMPANY_DAILY_CALLS || '1500' }}
+        run: npm run company-profiles

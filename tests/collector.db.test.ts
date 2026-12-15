@@ -22,7 +22,7 @@ const search = (f: Partial<ReturnType<typeof emptyFilters>> = {}, sort: "new" | 
   searchJobs({ filters: { ...emptyFilters(), ...f }, hidden: [], sort, limit: 50, offset: 0 });
 
 before(async () => {
-  await sql`drop table if exists schema_version, company_daily, company_checks, collect_runs, jobs, companies, locks, board_candidates cascade`;
+  await sql`drop table if exists schema_version, company_daily, company_checks, collect_runs, jobs, companies, locks, board_candidates, company_profiles cascade`;
   await ensureSetup(sql);
   // Only our test company should be collected in this test.
   await sql`update companies set active = false`;
@@ -395,6 +395,29 @@ test("company pages: list, page and daily snapshot", async () => {
   // Alerts saved before the company filter existed have no companies key.
   const { companies: _c, ...old } = emptyFilters();
   assert.equal((await searchJobs({ filters: old as ReturnType<typeof emptyFilters>, hidden: [], sort: "new", limit: 5, offset: 0 })).total, (await search()).total);
+});
+
+test("company profiles: read back for the page, stale news hidden, similar companies", async () => {
+  const { getCompanyProfile, similarCompanies } = await import("../lib/server/company-profiles");
+  const { getCompanyPage } = await import("../lib/server/company-pages");
+  const page = await getCompanyPage("acme-test");
+  assert.equal(page!.companyId, company.id);
+  assert.equal(await getCompanyProfile(company.id), null);
+  // A failed read (no about) is not a profile: the page keeps its old look.
+  await sql`insert into company_profiles (company_id, failures, last_error) values (${company.id}, 1, 'nothing to read')`;
+  assert.equal(await getCompanyProfile(company.id), null);
+  const fresh = { title: "Acme ships a new thing", source: "example.com", url: "https://example.com/a", date: new Date().toISOString(), topic: "Product" };
+  const old = { ...fresh, url: "https://example.com/old", date: new Date(Date.now() - 90 * 86_400_000).toISOString() };
+  await sql`update company_profiles set about = 'Acme makes test software for testing.', tagline = 'Test software', category = 'Developer tools',
+    known_for = ${["Testing"]}, sources = ${["acme.test"]}, read_at = now(), news = ${sql.json([fresh, old] as never)},
+    news_themes = ${sql.json([{ kind: "Launched", line: "A new thing" }] as never)}, news_checked_at = now() where company_id = ${company.id}`;
+  const p = await getCompanyProfile(company.id);
+  assert.equal(p!.about, "Acme makes test software for testing.");
+  assert.equal(p!.category, "Developer tools");
+  assert.deepEqual(p!.news.map((x) => x.url), ["https://example.com/a"]);
+  assert.equal(p!.themes.length, 1);
+  assert.equal((await similarCompanies(company.id, "Developer tools")).length, 0);
+  await sql`delete from company_profiles where company_id = ${company.id}`;
 });
 
 test("a rate-limited ATS backs off, then is left for the next run; other ATSs keep going", async () => {

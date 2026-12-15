@@ -1132,3 +1132,71 @@ textarea.inp { resize: vertical; font: 600 0.875rem/1.4 var(--font); }
   .paper .split { flex-direction: column; gap: 0; }
   .legend { display: none; }
 }
+
+/* Company page: Jobs / About tabs (only for companies with a profile) */
+.cp-tabs { display: flex; gap: 0.25rem; border-bottom: 0.1562rem solid var(--edge); margin: 0.25rem 0 1.25rem; }
+.cp-tabs button { border: 0.1562rem solid transparent; border-bottom: 0; background: none; font: inherit; font-weight: 900; font-size: 1.0625rem; color: var(--mute); padding: 0.625rem 1.25rem; border-radius: 1rem 1rem 0 0; margin-bottom: -0.1562rem; cursor: pointer; }
+.cp-tabs button:hover { color: var(--ink); }
+.cp-tabs button.on { color: var(--ink); background: var(--card); border-color: var(--edge); border-bottom: 0.1562rem solid var(--card); }
+.cp-tabs .n { display: inline-block; margin-left: 0.375rem; background: var(--sun); color: var(--on-acc); border-radius: 62.4375rem; padding: 0 0.5rem; font-size: 0.8125rem; }
+/* "What X does" */
+.cp-about { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; padding: 1.125rem 1.25rem; margin: 0 0 1.25rem; box-shadow: 0 0.3125rem 0 var(--sh); border-width: 0.1562rem; border-radius: 1.25rem; }
+.cp-about-h { margin: 0 0 0.25rem; font-size: 1.375rem; font-weight: 900; }
+.cp-blurb { margin: 0 0 0.5rem; font-size: 1.0625rem; line-height: 1.55; font-weight: 600; }
+.cp-known { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-top: 0.25rem; }
+.cp-known > .c { font-size: 0.8125rem; font-weight: 800; margin-right: 0.25rem; }
+.cp-known .tg { font-size: 0.875rem; padding: 0.25rem 0.75rem; background: var(--sun); color: var(--on-acc); }
+.cp-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.625rem; }
+.cp-facts > div { display: flex; flex-direction: column; background: var(--bg); border: 0.125rem solid var(--edge); border-radius: 0.875rem; padding: 0.625rem 0.75rem; box-shadow: 0 0.1875rem 0 var(--sh); }
+.cp-facts dt { font-size: 0.75rem; color: var(--mute); font-weight: 800; }
+.cp-facts dd { margin: 0; font-weight: 900; font-size: 0.9375rem; }
+.cp-fi { font-size: 1.25rem; line-height: 1; margin-bottom: 0.25rem; }
+.cp-from { margin: -0.25rem 0 0; }
+.cp-from .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--mute); font-weight: 800; text-decoration: underline; cursor: pointer; }
+.cp-tech span i { font-style: normal; opacity: 0.65; margin-left: 0.125rem; }
+.lp-side .cp-perks li { padding: 0.125rem 0; font-weight: 800; }
+.cp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+.cp-two .box { margin: 0; }
+/* "What's happening at X" */
+.cp-pulse { background: var(--card); border: 0.1562rem solid var(--edge); border-radius: 1.25rem; box-shadow: 0 0.3125rem 0 var(--sh); padding: 1.125rem 1.25rem 1.25rem; margin: 0 0 1.25rem; }
+.cp-pulse-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.875rem; }
+.cp-pulse-top h2 { margin: 0; font-size: 1.375rem; font-weight: 900; }
+.cp-live { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; font-weight: 800; color: var(--mute); white-space: nowrap; }
+.cp-live i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 0.25rem var(--mint-soft); }
+.cp-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.75rem; }
+.cp-theme { border: 0.125rem solid var(--edge); border-radius: 1rem; padding: 0.75rem 0.875rem 0.875rem; display: flex; flex-direction: column; gap: 0.25rem; box-shadow: 0 0.25rem 0 var(--sh); color: var(--on-acc); }
+.cp-theme b { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 900; opacity: 0.8; }
+.cp-theme span:last-child { font-weight: 800; font-size: 0.9375rem; line-height: 1.35; }
+.cp-ti { font-size: 1.5rem; line-height: 1; }
+.cp-theme.t-sun { background: var(--sun); }
+.cp-theme.t-mint { background: var(--mint); }
+.cp-theme.t-lil { background: #d0bfff; }
+.cp-theme.t-pink { background: #ffc9d9; }
+.cp-theme.t-sky { background: #a5d8ff; }
+.cp-theme.t-ink { background: var(--ink); color: var(--bg); }
+.cp-theme:nth-child(odd) { transform: rotate(-0.6deg); }
+.cp-theme:nth-child(even) { transform: rotate(0.6deg); }
+.cp-news-h { margin: 1.125rem 0 0.5rem; font-size: 1rem; font-weight: 900; }
+.cp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.75rem; }
+.cp-ncard { display: flex; flex-direction: column; gap: 0.5rem; border: 0.125rem solid var(--edge); border-radius: 0.875rem; padding: 0.75rem 0.875rem; background: var(--bg); color: var(--ink); text-decoration: none; transition: transform 0.12s, box-shadow 0.12s; }
+.cp-ncard:hover { transform: translateY(-0.125rem); box-shadow: 0 0.25rem 0 var(--sh); }
+.cp-ncard b { font-weight: 900; font-size: 0.9688rem; line-height: 1.35; flex: 1; }
+.cp-topic { align-self: flex-start; font-size: 0.6875rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; border-radius: 62.4375rem; padding: 0.125rem 0.5rem; background: var(--lil-soft); color: var(--lilink); }
+.cp-topic.k-policy, .cp-topic.k-legal, .cp-topic.k-layoffs { background: #ffe3ec; color: #c2255c; }
+.cp-topic.k-deal, .cp-topic.k-funding, .cp-topic.k-earnings { background: var(--mint); color: var(--good-ink); }
+.cp-topic.k-growth, .cp-topic.k-hiring { background: var(--sun-soft); color: #8a5a00; }
+.cp-topic.k-product, .cp-topic.k-leadership { background: #d0ebff; color: #1864ab; }
+.cp-src { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; color: var(--mute); font-weight: 800; }
+.cp-src i { font-style: normal; width: 1.25rem; height: 1.25rem; border-radius: 0.375rem; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-size: 0.6875rem; font-weight: 900; flex: none; }
+@media (max-width: 48rem) {
+  .cp-tabs button { flex: 1; padding: 0.5rem; font-size: 1rem; }
+  .cp-about { padding: 1rem; }
+  .cp-facts { grid-template-columns: 1fr 1fr; }
+  .cp-two { grid-template-columns: minmax(0, 1fr); }
+  .cp-pulse { padding: 1rem; }
+  .cp-pulse-top { flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .cp-pulse-top h2 { font-size: 1.1875rem; }
+  .cp-themes { grid-template-columns: 1fr 1fr; gap: 0.625rem; }
+  .cp-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.375rem; }
+  .cp-ncard { flex: 0 0 78%; scroll-snap-align: start; }
+}

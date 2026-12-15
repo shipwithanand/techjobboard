@@ -250,4 +250,31 @@ create table if not exists search_pings (
   google_open_at      timestamptz,
   google_closed_at    timestamptz
 );
+-- The company page's About tab (lib/company-profile.ts): written by the nightly "Read company
+-- profiles" workflow, read once per page view. No row, or an empty about = the page shows no tabs.
+create table if not exists company_profiles (
+  company_id       int primary key references companies(id) on delete cascade,
+  tagline          text,
+  about            text,                              -- null = not enough to say; tried again after 90 days
+  known_for        text[] not null default '{}',
+  customers        text,
+  category         text,
+  founded          int,
+  hq               text,
+  size             text,                              -- band, e.g. "201-500"
+  ownership        text,                              -- Public | Private | Nonprofit
+  ticker           text,
+  wikidata         text,                              -- Q-id
+  perks            text[] not null default '{}',
+  sources          text[] not null default '{}',
+  read_at          timestamptz,
+  failures         int not null default 0,
+  last_error       text,
+  retry_after      timestamptz,
+  news             jsonb not null default '[]',       -- [{title, source, url, date, topic}] newest first
+  news_themes      jsonb not null default '[]',       -- [{kind, line}]
+  news_key         text,                              -- article URLs last read, to skip unchanged news
+  news_checked_at  timestamptz
+);
+create index if not exists company_profiles_category on company_profiles (category) where about is not null;
 `;

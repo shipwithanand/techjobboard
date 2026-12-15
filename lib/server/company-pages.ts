@@ -19,6 +19,8 @@ export interface CompanyListItem {
 }
 
 export interface CompanyPage {
+  /** Database id (0 for sample data), for the company profile. */
+  companyId: number;
   company: Company;
   jobs: CompanyJob[];
   stats: CompanyStats;
@@ -79,6 +81,7 @@ export async function getCompanyPage(slug: string): Promise<CompanyPage | null> 
   const snaps = await sql<{ day: Date; open_jobs: number }[]>`
     select day, open_jobs from company_daily where company_id = ${rows[0].company_id} and day >= current_date - 45 order by day`.catch(() => []);
   return {
+    companyId: rows[0].company_id,
     company: { ...jobs[0].company, openRoles: jobs.length },
     jobs,
     stats,
@@ -123,7 +126,7 @@ function samplePage(slug: string): CompanyPage | null {
   const open = sampleOpen(slug);
   if (!open.length) return null;
   const jobs = open.map((j) => ({ ...j, locations: [j.location] }));
-  return { company: { ...jobs[0].company, openRoles: jobs.length }, jobs, stats: companyStats(jobs), trend: null, updatedAt: new Date() };
+  return { companyId: 0, company: { ...jobs[0].company, openRoles: jobs.length }, jobs, stats: companyStats(jobs), trend: null, updatedAt: new Date() };
 }
 
 /** A few numbers about a company for the card on its job pages. */

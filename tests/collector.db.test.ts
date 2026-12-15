@@ -350,6 +350,15 @@ test("Workday: jobs we hold are kept without re-reading, unseen ones close", asy
   const rows = await sql`select ats_job_id, closed_at is null as open, description from jobs where company_id = ${co.id} order by ats_job_id`;
   assert.deepEqual(rows.map((x) => [x.ats_job_id, x.open]), [["R1", true], ["R2", false], ["R3", false], ["R4", true]]);
   assert.match(rows[0].description, /Python/, "R1 kept its stored description");
+
+  // A job held as unchanged whose list title no longer passes the rules (here: the company went strict) closes.
+  await collectCompany({ ...co, open_jobs: 2 } as Parameters<typeof collectCompany>[0], null, sql, async () =>
+    [{ ...job("R1"), html: "", unchanged: true }, { ...job("R4"), html: "", unchanged: true }, job("R5", "Project Engineer")]);
+  const strict = await collectCompany({ ...co, strict_titles: true, open_jobs: 3 } as Parameters<typeof collectCompany>[0], null, sql, async () =>
+    [{ ...job("R1"), html: "", unchanged: true }, { ...job("R4"), html: "", unchanged: true }, { ...job("R5", "Project Engineer"), html: "", unchanged: true }]);
+  assert.equal(strict.closed, 1);
+  const [r5] = await sql`select closed_at is null as open from jobs where company_id = ${co.id} and ats_job_id = 'R5'`;
+  assert.equal(r5.open, false);
 });
 
 test("a 429 is not the board's fault: no strike, retried in a few hours", async () => {

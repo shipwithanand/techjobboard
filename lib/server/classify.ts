@@ -12,7 +12,7 @@ const rx = (terms: string[]) => new RegExp("\\b(" + terms.join("|") + ")\\b", "i
 const NEVER = rx([
   "chip",
   "developer (marketing|engagement)", "physical design", "rtl", "soc engineer", "asic", "silicon", "technician", "recruit\\w*", "sourcer", "technical writer",
-  "docs (engineer|lead)", "documentation", "designer", "ux research\\w*", "product manager", "program manager", "project manager",
+  "docs (engineer|lead)", "documentation", "designer", "ux research\\w*", "user research\\w*", "product manager", "program manager", "project manager",
   "program engineering manager", "sales engineer", "account executive", "chief of staff", "strategic sourcing", "sourcing manager",
   "procurement manager", "solutions? engineering manager", "pre-?sales", "presale",
 ]);
@@ -57,7 +57,7 @@ const NOT_TECH = rx([
   "estimating", "cost engineer", "plumbing", "piping", "mep", "bim", "revit", "fire protection", "acoustic\\w*", "lighting",
   "landscape", "utilit(y|ies)", "substation", "transmission", "distribution (planning )?engineer", "nuclear", "commissioning",
   "(qa|qc|qa/qc|project|building|construction|bridge|dimensional) inspector",
-  "superintendent", "foreman", "drafter", "draftsperson", "architectural", "resident engineer",
+  "postdoc\\w*", "post-doctoral", "superintendent", "foreman", "drafter", "draftsperson", "architectural", "resident engineer",
 ]);
 
 // A title that names a software role outright. Lets it past list 1b.

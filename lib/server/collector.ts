@@ -5,7 +5,7 @@ import { AtsError, FETCHERS, type AtsName, type FetchContext, type Posting } fro
 import { SEED_CANDIDATES, SEED_COMPANIES, seedDomain } from "./companies";
 import { techCheckOn, techKeep } from "./ai-jobs";
 import { applySchema, db } from "./db";
-import { hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
+import { classifyFamily, hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
 import { normalize, type NormalizedJob } from "./normalize";
 import { backfillStates } from "./us-states";
 import { workdayPaused } from "./ats/workday";
@@ -266,6 +266,9 @@ export async function collectCompany(
     if (seenIds.has(p.atsJobId)) continue;
     seenIds.add(p.atsJobId);
     if (p.unchanged) {
+      // Not re-read, but its title is from the list: keep the title rules current, so a rule
+      // change (or the company going strict) closes jobs that no longer pass.
+      if (p.title && classifyFamily(p.title, p.department, { strict: !!c.strict_titles }) === null) continue;
       unchangedIds.push(p.atsJobId);
       continue;
     }

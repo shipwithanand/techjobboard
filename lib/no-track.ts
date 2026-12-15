@@ -8,6 +8,15 @@ export const BOT_UA = /bot\b|crawl|spider|slurp|HeadlessChrome|Lighthouse|Playwr
 // Also a cookie, so server-side counts (sign-up, alert created) can skip this browser too.
 export const NO_TRACK_COOKIE = "tjb_no_track";
 
+/**
+ * True for a browser whose clock is set to UTC. Real US job seekers' browsers use their local
+ * time zone; cloud and server browsers (our own checks, test agents, scrapers) run on UTC and
+ * start with empty storage every session, so /no-track can't stick there.
+ */
+export function utcClock(tz: string | undefined): boolean {
+  return !!tz && /^(Etc\/)?(UTC|UCT|GMT|Universal|Zulu|Greenwich)(\+0|-0|0)?$/i.test(tz);
+}
+
 /** True when this visit must not be counted. */
 export function analyticsOff(): boolean {
   if (typeof window === "undefined") return true;
@@ -18,6 +27,9 @@ export function analyticsOff(): boolean {
   // Automated browsers (Playwright, Puppeteer, Lighthouse, headless checks) and search engine
   // crawlers that run the page's scripts (Googlebot renders every job page in the sitemap).
   if (navigator.webdriver || BOT_UA.test(navigator.userAgent)) return true;
+  try {
+    if (utcClock(Intl.DateTimeFormat().resolvedOptions().timeZone)) return true;
+  } catch {}
   // The switch page itself is never counted, even on the first visit.
   if (location.pathname === NO_TRACK_PATH) return true;
   try {

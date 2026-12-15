@@ -114,8 +114,24 @@ export function isCompanyBlurb(sentence: string, company: string): boolean {
 function summaryOf(r: Row): string[] {
   if (r.responsibilities.length) return r.responsibilities.slice(0, 4);
   // No bullet lists: use the first couple of sentences that look like the role.
-  const s = (r.description.replace(/\s+/g, " ").match(/[^.!?]{40,240}[.!?]/g) ?? []).map((x) => x.trim()).filter((x) => !isCompanyBlurb(x, r.company_name));
-  return s.slice(0, 2);
+  return roleSentences(r.description, r.company_name).slice(0, 2);
+}
+
+/**
+ * Whole sentences from a description, for the summary when a posting has no bullet lists. Splits
+ * at sentence ends (never mid-word), drops an ALL-CAPS heading run together with the next sentence
+ * ("ESSENTIAL TASKS & DUTIES According to..."), and keeps sentences of 40+ characters that
+ * start like a sentence and aren't about the company (long ones cut at a word).
+ */
+export function roleSentences(description: string, company: string): string[] {
+  return description
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/)
+    .map((x) => x.trim().replace(/^(?:[A-Z&][A-Z&/,'-]*\s+){2,}(?=[A-Z][a-z])/, ""))
+    .filter((x) => x.length >= 40 && /^[A-Z0-9"'(]/.test(x) && /[.!?]$/.test(x))
+    .filter((x) => !isCompanyBlurb(x, company))
+    // A very long sentence is cut at a word, never mid-word.
+    .map((x) => (x.length <= 300 ? x : `${x.slice(0, 300).replace(/[\s,;:]+\S*$/, "")}…`));
 }
 
 export function toJob(r: Row, now = Date.now()): Job {

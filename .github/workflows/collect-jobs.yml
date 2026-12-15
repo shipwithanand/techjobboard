@@ -48,8 +48,9 @@ jobs:
         env:
           COLLECT_BUDGET_MINUTES: "35"
           REFRESH_ALL: ${{ inputs.refresh && '1' || '0' }}
-          # Workday companies are read by the next step unless WORKDAY_VIA_SITE is 0.
-          WORKDAY_PER_RUN: ${{ vars.WORKDAY_VIA_SITE == '0' && '20' || '0' }}
+          # Workday companies are read by the next step unless WORKDAY_VIA_SITE is 0. (An unset
+          # variable is null, and null == '0' in Actions expressions, hence the || '1'.)
+          WORKDAY_PER_RUN: ${{ (vars.WORKDAY_VIA_SITE || '1') == '0' && '20' || '0' }}
         run: npm run collect
 
       # Workday's sites answer 429 to GitHub's servers after a few requests, but answer the
@@ -58,7 +59,7 @@ jobs:
       # in calls of at most 200 s. Set the repository variable WORKDAY_VIA_SITE=0 to read them
       # here instead. A failure here doesn't fail the collection.
       - name: Collect Workday (through the site)
-        if: env.DATABASE_URL != '' && env.SITE_URL != '' && env.CRON_SECRET != '' && vars.WORKDAY_VIA_SITE != '0'
+        if: env.DATABASE_URL != '' && env.SITE_URL != '' && env.CRON_SECRET != '' && (vars.WORKDAY_VIA_SITE || '1') != '0'
         continue-on-error: true
         run: |
           for i in 1 2 3 4; do

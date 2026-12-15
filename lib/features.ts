@@ -35,4 +35,10 @@ export const FEATURES = {
    * Hiding non-tech jobs is separate: the AI_TECH_CHECK=1 repository variable (README "AI job read").
    */
   aiFacts: process.env.NEXT_PUBLIC_AI_JOB_FACTS !== "0",
+  /**
+   * Company pages get two tabs, "Jobs" and "About": what the company does, facts, perks, the tech
+   * in their jobs, recent news and similar companies. Only for companies the nightly "Read company
+   * profiles" workflow has read; others keep today's page. OFF unless NEXT_PUBLIC_COMPANY_ABOUT=1.
+   */
+  companyAbout: process.env.NEXT_PUBLIC_COMPANY_ABOUT === "1",
 } as const;

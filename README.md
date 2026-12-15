@@ -195,6 +195,24 @@ tailoring together per day, default 2,000; job-reading batches never use it up),
 `AI_FIT_NOTES_PER_DAY` (per person, 30), `MATCH_EMAIL_MIN_SCORE` (50). Daily emails share the alert email limits.
 Cost so far: `select * from ai_usage order by day desc;` (tokens per day; Haiku 5.5 is $0.10 / $0.50 per million in / out).
 
+## Company About tab (behind a flag, off by default)
+
+Company pages can show two tabs, **Jobs** (today's page) and **About**: what the company does,
+facts (founded, headquarters, size, public or private), perks from their job posts, the tech
+their jobs ask for, "What's happening" (hiring from our data plus recent news headlines) and
+similar companies. A company with no profile keeps today's page, with no tabs.
+
+- The page only reads one saved row (`company_profiles`); it never calls an outside service.
+- The **Read company profiles** workflow (nightly, 1:30 AM Central, or Actions -> Run) reads
+  only companies that are due: no profile yet, profile older than 90 days, or news older than a
+  week (3 days for companies with 100+ jobs). Up to 300 of each per run. A profile comes from the
+  company's home page, 3 of its job posts (one Haiku call) and Wikidata facts; news comes from the
+  GDELT news index, and Haiku drops headlines about a different company with the same name.
+  Same headlines as last time = no AI call. About $2-3 a month.
+- Needs the `DATABASE_URL` and `ANTHROPIC_API_KEY` secrets. Daily AI cap: repository variable
+  `AI_COMPANY_DAILY_CALLS` (default 1,500), separate from job reads.
+- Turn the tabs on: `NEXT_PUBLIC_COMPANY_ABOUT=1` in Vercel (Preview first), then redeploy.
+
 ## Resume tailoring (on by default)
 
 "Tailor my resume" on job pages (signed-in people): a big modal with three steps (your resume, tailoring, review and

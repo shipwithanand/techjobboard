@@ -20,6 +20,8 @@ import { readyDb } from "./db";
 export const AI_MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
 const DAILY_CALLS = Number(process.env.AI_DAILY_CALLS ?? 4000);
 const PEOPLE_DAILY_CALLS = Number(process.env.AI_PEOPLE_DAILY_CALLS ?? 2000);
+/** Company page reads (profile + news), its own cap so it never uses up the job or people budgets. */
+const COMPANY_DAILY_CALLS = Number(process.env.AI_COMPANY_DAILY_CALLS ?? 1500);
 
 export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
 
@@ -29,7 +31,7 @@ const anthropic = () => (client ??= new Anthropic({ maxRetries: 3 }));
 /** Longest posting text sent to the AI (about 1,700 tokens); the start holds what we need. */
 export const JOB_TEXT_MAX = 6000;
 
-export type AiKind = "job" | "resume" | "explain" | "tailor";
+export type AiKind = "job" | "resume" | "explain" | "tailor" | "company";
 
 export class AiLimitError extends Error {
   constructor() {
@@ -37,11 +39,11 @@ export class AiLimitError extends Error {
   }
 }
 
-/** Calls made today (UTC): job reads, or people's calls (every other kind). */
-export async function aiCallsToday(jobs: boolean): Promise<number> {
+/** Calls made today (UTC): job reads, company reads, or people's calls (every other kind). */
+export async function aiCallsToday(group: boolean | "company"): Promise<number> {
   const sql = await readyDb();
-  const [r] = await sql<{ n: number }[]>`select coalesce(sum(calls), 0)::int as n from ai_usage
-    where day = current_date and ${jobs ? sql`kind = 'job'` : sql`kind <> 'job'`}`;
+  const where = group === "company" ? sql`kind = 'company'` : group ? sql`kind = 'job'` : sql`kind not in ('job', 'company')`;
+  const [r] = await sql<{ n: number }[]>`select coalesce(sum(calls), 0)::int as n from ai_usage where day = current_date and ${where}`;
   return r.n;
 }
 
@@ -61,10 +63,11 @@ async function record(kind: AiKind, input: number, output: number) {
 }
 
 /** One structured call: the reply is JSON that matches `schema`. */
-async function ask<T>(kind: AiKind, system: string, user: string, schema: Record<string, unknown>, maxTokens = 1200, effort: "low" | "medium" = "low"): Promise<T> {
+export async function ask<T>(kind: AiKind, system: string, user: string, schema: Record<string, unknown>, maxTokens = 1200, effort: "low" | "medium" = "low"): Promise<T> {
   if (!aiEnabled()) throw new Error("ANTHROPIC_API_KEY is not set");
-  const jobs = kind === "job";
-  if ((await aiCallsToday(jobs)) >= (jobs ? DAILY_CALLS : PEOPLE_DAILY_CALLS)) throw new AiLimitError();
+  const group = kind === "company" ? "company" : kind === "job";
+  const cap = group === "company" ? COMPANY_DAILY_CALLS : group ? DAILY_CALLS : PEOPLE_DAILY_CALLS;
+  if ((await aiCallsToday(group)) >= cap) throw new AiLimitError();
   let res: Anthropic.Message;
   try {
     res = await anthropic().messages.create({

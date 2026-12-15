@@ -28,6 +28,17 @@ export function Feedback() {
     if (user?.email) setEmail((e) => e || user.email);
   }, [user?.email]);
 
+  // Other parts of the page can open the form, e.g. "Something wrong? Tell us" on company pages.
+  useEffect(() => {
+    const show = (e: Event) => {
+      const k = (e as CustomEvent<{ kind?: FeedbackKind }>).detail?.kind;
+      if (k && KINDS.some((x) => x.id === k)) setKind(k);
+      setOpen(true);
+    };
+    window.addEventListener("tjb:feedback", show);
+    return () => window.removeEventListener("tjb:feedback", show);
+  }, []);
+
   const k = KINDS.find((x) => x.id === kind)!;
   const close = () => {
     setOpen(false);

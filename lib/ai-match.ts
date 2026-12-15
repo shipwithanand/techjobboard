@@ -147,15 +147,30 @@ export function bestTitle(jobTitle: string | undefined, wanted: string[] | undef
 
 /* ---------- deal-breakers ---------- */
 
+/**
+ * The must-haves from onboarding that this job fails, worded for the breakdown. A job that fails
+ * one is left out of their matches and its score is capped (see MUST_HAVE_CAP), so a job you said
+ * you can't take never looks like a good match.
+ */
+export function mustHaveMisses(job: MatchJob, p: Profile): string[] {
+  const out: string[] = [];
+  if (p.setting === "Remote" && job.setting !== "Remote") out.push(`${job.setting === "Hybrid" ? "Hybrid" : "On-site"}, and you need remote`);
+  if (p.needsVisa && job.visa === "no") out.push("Doesn't sponsor visas, and you need sponsorship");
+  if (p.minPay && job.pay && job.pay[1] < p.minPay) out.push(`Pays up to $${job.pay[1]}k, under your $${p.minPay}k minimum`);
+  if (p.noClearance && job.clearance) out.push("Needs a security clearance");
+  if (p.noContract && (job.employmentType === "contract" || job.employmentType === "temporary")) out.push("Contract job");
+  const avoid = avoidedSkills(job, p);
+  if (avoid.length) out.push(`Needs ${avoid.join(", ")}, which you'd rather skip`);
+  return out;
+}
+
 /** Why a job is left out of someone's matches entirely, or null. */
 export function dealBreaker(job: MatchJob, p: Profile): string | null {
-  if (p.needsVisa && job.visa === "no") return "Says it can't sponsor visas";
-  if (p.noClearance && job.clearance) return "Needs a security clearance";
-  if (p.noContract && (job.employmentType === "contract" || job.employmentType === "temporary")) return "Contract job";
-  const avoid = avoidedSkills(job, p);
-  if (avoid.length) return `Needs ${avoid.join(", ")}, which you'd rather skip`;
-  return null;
+  return mustHaveMisses(job, p)[0] ?? null;
 }
+
+/** The most a job can score when it fails one of the person's must-haves. */
+export const MUST_HAVE_CAP = 20;
 
 /** The job's must-have skills that the person said they'd rather not work with. */
 export function avoidedSkills(job: Pick<MatchJob, "mustHave">, p: Pick<Profile, "avoidSkills">): string[] {
@@ -265,13 +280,18 @@ export function scoreJob(job: MatchJob, p: Profile): MatchResult {
     { key: "pay", label: "Pay", points: payPts, max: WEIGHTS.pay, status: status(payPts, WEIGHTS.pay), detail: payDetail },
     { key: "nice", label: "Nice-to-have skills", points: nicePts, max: WEIGHTS.nice, status: status(nicePts, WEIGHTS.nice), detail: job.niceToHave.length ? `You have ${matchedNice.length} of ${job.niceToHave.length}` : "None listed" },
   ];
-  let score = Math.round(parts.reduce((s, x) => s + x.points, 0));
-  if (dealBreaker(job, p)) score = Math.min(score, 20);
-  return { score, parts, matchedSkills, missingSkills, matchedNice, titleMatch: title?.strength ?? 0 };
+  const total = Math.round(parts.reduce((s, x) => s + x.points, 0));
+  // A failed must-have caps the score and says so as its own line, so the parts and the
+  // headline always add up ("79 points, capped at 20%: doesn't sponsor visas").
+  const misses = mustHaveMisses(job, p);
+  const cap = misses.length && total > MUST_HAVE_CAP ? { max: MUST_HAVE_CAP, reasons: misses } : undefined;
+  const score = cap ? MUST_HAVE_CAP : total;
+  return { score, total, cap, parts, matchedSkills, missingSkills, matchedNice, titleMatch: title?.strength ?? 0 };
 }
 
 /** One short line on why a job fits, from the score's parts: "5 of 6 skills · right level · remote". No AI call. */
 export function whyLine(m: MatchResult): string {
+  if (m.cap) return `Fails a must-have: ${m.cap.reasons[0].charAt(0).toLowerCase()}${m.cap.reasons[0].slice(1)}`;
   const part = (k: string) => m.parts.find((x) => x.key === k);
   const bits: string[] = [];
   const sk = part("skills");

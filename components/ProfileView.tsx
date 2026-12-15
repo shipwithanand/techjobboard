@@ -507,6 +507,8 @@ function MustHavesStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Pr
         ))}
       </div>
 
+      {draft.setting === "Remote" && <p className="hint" style={{ margin: "6px 0 0" }}>Only remote jobs will be in your matches.</p>}
+
       <h4>Where do you live?</h4>
       <div className="mp-where">
         <select className="inp" aria-label="Your state" value={draft.homeState} onChange={(e) => patch({ homeState: e.target.value })}>
@@ -533,12 +535,14 @@ function MustHavesStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Pr
         ))}
       </div>
 
+      {draft.minPay > 0 && <p className="hint" style={{ margin: "6px 0 0" }}>We&apos;ll leave out jobs whose top pay is under ${draft.minPay}k. Jobs that don&apos;t list pay stay in.</p>}
+
       <h4>Do you need visa sponsorship?</h4>
       <div className="opts">
         <button className={`opt ${draft.needsVisa ? "on" : ""}`} aria-pressed={draft.needsVisa} onClick={() => patch({ needsVisa: true })}>Yes</button>
         <button className={`opt ${!draft.needsVisa ? "on" : ""}`} aria-pressed={!draft.needsVisa} onClick={() => patch({ needsVisa: false })}>No</button>
       </div>
-      {draft.needsVisa && <p className="hint" style={{ margin: "6px 0 0" }}>We&apos;ll hide jobs that say they can&apos;t sponsor.</p>}
+      {draft.needsVisa && <p className="hint" style={{ margin: "6px 0 0" }}>We&apos;ll hide jobs that say they can&apos;t sponsor. Jobs that don&apos;t say stay in.</p>}
     </div>
   );
 }

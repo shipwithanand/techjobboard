@@ -159,8 +159,12 @@ export interface MatchPart {
 }
 
 export interface MatchResult {
-  /** 0 to 100. */
+  /** 0 to 100, after any cap. */
   score: number;
+  /** The parts added up, before any cap. */
+  total?: number;
+  /** Set when the job fails one of the person's must-haves: the score is held at max, for these reasons. */
+  cap?: { max: number; reasons: string[] };
   parts: MatchPart[];
   matchedSkills: string[];
   missingSkills: string[];

@@ -10,7 +10,7 @@ import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { NearYouRow } from "./NearMe";
 import { FirstJobs } from "./FirstJobs";
-import { BeforeAfterCards, BeforeAfterStrip, BeforeAfterSwitch } from "./BeforeAfter";
+import { ProofBand, type ProofCompany, type Quote } from "./ProofBand";
 
 
 const FEATURES = [
@@ -100,10 +100,11 @@ export interface HomeStats {
   openJobs: number;
   newToday: number;
   companies: number;
+  lastRunAt?: string | null;
   source: "db" | "sample";
 }
 
-export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] }) {
+export function HomeView({ stats, latest, top = [], quotes = [] }: { stats: HomeStats; latest: Job[]; top?: ProofCompany[]; quotes?: Quote[] }) {
   const router = useRouter();
   const { runQuery, user } = useStore();
   const aiOn = FLAGS.aiMatch || FLAGS.resumeTailor;
@@ -138,21 +139,9 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
       <FirstJobs latest={latest} />
 
-      {/* MOCK: three versions stacked for screenshots */}
-      <BeforeAfterCards job={latest[0]} />
-      <BeforeAfterSwitch job={latest[0]} />
-      <BeforeAfterStrip />
+      <ProofBand newToday={stats.newToday} companies={stats.companies} lastRunAt={stats.lastRunAt ?? null} top={top} quotes={quotes} />
 
       <NearYouRow />
-
-      <div className="stats stats-low" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
-        <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
-        <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
-          <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
-        </Link>
-        <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
-      </div>
-
 
       <ResumeTools signedIn={!!user} />
 

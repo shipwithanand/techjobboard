@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { HomeView } from "@/components/HomeView";
 import { getStats, latestJobs } from "@/lib/server/jobs";
+import { topCompanies } from "@/lib/server/company-pages";
+import { QUOTES } from "@/lib/quotes";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -9,6 +11,6 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const revalidate = 1800;
 
 export default async function Home() {
-  const [stats, latest] = await Promise.all([getStats(), latestJobs(6, true)]);
-  return <HomeView stats={stats} latest={latest} />;
+  const [stats, latest, top] = await Promise.all([getStats(), latestJobs(6, true), topCompanies(8)]);
+  return <HomeView stats={stats} latest={latest} top={top} quotes={QUOTES} />;
 }

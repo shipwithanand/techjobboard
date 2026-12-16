@@ -153,3 +153,20 @@ export async function companyGlance(slug: string): Promise<CompanyGlance | null>
     where c.slug = ${slug} and c.active and j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech`;
   return r && r.open > 0 ? r : null;
 }
+
+/** The companies with the most open jobs, for the home page's "straight from" row. Cheap: reads the companies table only. */
+export async function topCompanies(n: number): Promise<{ slug: string; name: string; color: string; domain: string | null; open: number }[]> {
+  if (!hasDb()) return sampleList().slice(0, n).map(({ slug, name, color, domain, open }) => ({ slug, name, color, domain, open }));
+  const sql = await readyDb();
+  try {
+    const rows = await sql<{ slug: string; name: string; color: string | null; domain: string | null; open_jobs: number }[]>`
+      select slug, name, color, domain, open_jobs from companies
+      where active and open_jobs > 0
+      order by (domain is not null) desc, open_jobs desc, name
+      limit ${n}`;
+    return rows.map((r) => ({ slug: r.slug, name: r.name, color: r.color ?? "#ced4da", domain: r.domain, open: r.open_jobs }));
+  } catch (e) {
+    if (missingTable(e)) return [];
+    throw e;
+  }
+}

@@ -10,13 +10,8 @@ import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { NearYouRow } from "./NearMe";
 import { FirstJobs } from "./FirstJobs";
+import { ProofBand, type ProofCompany, type Quote } from "./ProofBand";
 
-
-const WHY = [
-  { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job is posted by the employer itself. No agencies, no reposts, no “promoted” listings." },
-  { color: "var(--mint)", icon: "✓", title: "Fresh and checked", body: "We keep checking that each job is still open and show when we last saw it live, so you don't apply to ghosts." },
-  { color: "var(--lil)", icon: "</>", title: "Made for tech", body: "Filter by stack (include and exclude), level, pay, company stage, visa sponsorship and job type." },
-];
 
 const FEATURES = [
   { title: "Search like you talk", body: "Type “senior go backend remote 150k” and we turn it into filters you can tweak." },
@@ -105,10 +100,11 @@ export interface HomeStats {
   openJobs: number;
   newToday: number;
   companies: number;
+  lastRunAt?: string | null;
   source: "db" | "sample";
 }
 
-export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] }) {
+export function HomeView({ stats, latest, top = [], quotes = [] }: { stats: HomeStats; latest: Job[]; top?: ProofCompany[]; quotes?: Quote[] }) {
   const router = useRouter();
   const { runQuery, user } = useStore();
   const aiOn = FLAGS.aiMatch || FLAGS.resumeTailor;
@@ -143,25 +139,9 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
       <FirstJobs latest={latest} />
 
+      <ProofBand newToday={stats.newToday} companies={stats.companies} lastRunAt={stats.lastRunAt ?? null} top={top} quotes={quotes} />
+
       <NearYouRow />
-
-      <div className="stats stats-low" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
-        <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
-        <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
-          <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
-        </Link>
-        <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
-      </div>
-
-      <section className="why">
-        {WHY.map((w) => (
-          <article key={w.title} className="why-card">
-            <div className="why-icon" style={{ background: w.color }} aria-hidden="true">{w.icon}</div>
-            <h2>{w.title}</h2>
-            <p>{w.body}</p>
-          </article>
-        ))}
-      </section>
 
       <ResumeTools signedIn={!!user} />
 

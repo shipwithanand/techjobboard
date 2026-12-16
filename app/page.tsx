@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { HomeView } from "@/components/HomeView";
 import { getStats, latestJobs } from "@/lib/server/jobs";
-import { listCompanies } from "@/lib/server/company-pages";
-import { MOCK_QUOTES, MOCK_STATS, MOCK_TOP } from "@/components/mock-quotes";
+import { topCompanies } from "@/lib/server/company-pages";
+import { QUOTES } from "@/lib/quotes";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -11,8 +11,6 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const revalidate = 1800;
 
 export default async function Home() {
-  const [stats, latest, companies] = await Promise.all([getStats(), latestJobs(6, true), listCompanies()]);
-  const top = companies.slice(0, 8).map(({ slug, name, color, domain, open }) => ({ slug, name, color, domain, open }));
-  void top; // MOCKUP: placeholder numbers/companies/quotes below
-  return <HomeView stats={{ ...stats, ...MOCK_STATS }} latest={latest} top={MOCK_TOP} quotes={MOCK_QUOTES} />;
+  const [stats, latest, top] = await Promise.all([getStats(), latestJobs(6, true), topCompanies(8)]);
+  return <HomeView stats={stats} latest={latest} top={top} quotes={QUOTES} />;
 }

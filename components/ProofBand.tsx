@@ -2,10 +2,12 @@ import Link from "next/link";
 import { emptyFilters } from "@/lib/filters";
 import { searchHref } from "@/lib/search-url";
 import type { Company } from "@/lib/types";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import { CompanyLogo } from "./CompanyLogo";
 
 export interface ProofCompany { slug: string; name: string; color: string; domain: string | null; open: number }
-export interface Quote { text: string; name: string; role: string }
+import type { Quote } from "@/lib/quotes";
+export type { Quote };
 
 /** "12 min ago" from an ISO time; null when unknown. */
 function minsAgo(iso: string | null): string | null {
@@ -60,7 +62,7 @@ export function ProofBand({ newToday, companies, lastRunAt, top, quotes }: {
           ))}
         </div>
       ) : null}
-      <p className="proof-ask c">Found a job or an interview here? <Link href="mailto:hello@techjobboard.dev?subject=I%20found%20a%20job%20on%20techjobboard">Tell us your story</Link></p>
+      <p className="proof-ask c">Found a job or an interview here? <a href={`mailto:${CONTACT_EMAIL}?subject=I%20found%20a%20job%20on%20techjobboard`}>Tell us your story</a></p>
     </section>
   );
 }

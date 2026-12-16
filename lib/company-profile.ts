@@ -173,8 +173,31 @@ export function cleanArticles(raw: RawArticle[], now = Date.now()): (RawArticle 
 
 /** The words we search the news for: the company name, quoted, minus "Inc." and the like. */
 export function newsQuery(name: string): string {
-  const clean = name.replace(/[,.]?\s+(inc|llc|ltd|corp|corporation|co|plc|gmbh|technologies)\.?$/i, "").replace(/["()]/g, "").trim();
-  return `"${clean}" sourcelang:english`;
+  return `"${bareName(name)}" sourcelang:english`;
+}
+
+const bareName = (name: string) => name.replace(/[,.]?\s+(inc|llc|ltd|corp|corporation|co|plc|gmbh|technologies)\.?$/i, "").replace(/["()]/g, "").trim();
+
+/** Hacker News search words: the company name, quoted, minus "Inc." and the like. */
+export const hnQuery = (name: string) => `"${bareName(name)}"`;
+
+/** Hacker News stories -> articles: only linked stories whose title names the company as a word. */
+export function hnArticles(hits: { title?: string; url?: string | null; created_at_i?: number }[], name: string): RawArticle[] {
+  const bare = bareName(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const word = new RegExp(`(^|[^A-Za-z0-9])${bare}($|[^A-Za-z0-9])`, "i");
+  const out: RawArticle[] = [];
+  for (const h of hits) {
+    if (!h.title || !h.url || !h.created_at_i || !word.test(h.title)) continue;
+    let host: string;
+    try {
+      host = new URL(h.url).hostname;
+    } catch {
+      continue;
+    }
+    const seendate = new Date(h.created_at_i * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    out.push({ url: h.url, title: h.title, domain: host, seendate, language: "English" });
+  }
+  return out;
 }
 
 /** A key for a set of articles: when it hasn't changed since the last check, the AI isn't asked again. */

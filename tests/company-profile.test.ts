@@ -120,3 +120,20 @@ test("freshNews hides news older than 60 days and their themes", () => {
   const old = { title: "t", source: "s", url: "u", date: new Date(NOW - 70 * 86_400_000).toISOString(), topic: "Other" as const };
   assert.deepEqual(freshNews({ news: [old], themes: [{ kind: "Watch", line: "x" }] }, NOW), { news: [], themes: [] });
 });
+
+test("hnArticles keeps linked stories whose title names the company", async () => {
+  const { hnArticles, hnQuery } = await import("../lib/company-profile");
+  assert.equal(hnQuery("Datadog, Inc."), '"Datadog"');
+  const t = Math.floor(NOW / 1000) - 3600;
+  const out = hnArticles(
+    [
+      { title: "Stripe launches a new payments API", url: "https://stripe.com/blog/x", created_at_i: t },
+      { title: "Ask HN: Is Stripe hiring?", url: null, created_at_i: t },
+      { title: "Stripes are back in fashion", url: "https://example.com/s", created_at_i: t },
+      { title: "Stripe's Q3 numbers", url: "not a url", created_at_i: t },
+    ],
+    "Stripe",
+  );
+  assert.deepEqual(out.map((a) => a.domain), ["stripe.com"]);
+  assert.equal(cleanArticles(out, NOW).length, 1);
+});

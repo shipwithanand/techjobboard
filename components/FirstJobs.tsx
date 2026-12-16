@@ -37,7 +37,6 @@ export function FirstJobs({ latest }: { latest: Job[] }) {
   const [role, setRole] = useState("all");
   const [remote, setRemote] = useState(false);
   const [jobs, setJobs] = useState<Job[]>(latest.slice(0, SHOW));
-  const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const ctrl = useRef<AbortController | null>(null);
 
@@ -63,17 +62,17 @@ export function FirstJobs({ latest }: { latest: Job[] }) {
     try { localStorage.setItem(ROLE_KEY, JSON.stringify({ role, remote })); } catch { /* ignore */ }
     if (role === "all" && !remote) {
       setJobs(latest.slice(0, SHOW));
-      setTotal(null);
       return;
     }
     ctrl.current?.abort();
     const c = new AbortController();
     ctrl.current = c;
     setLoading(true);
-    const qs = toSearchParams(filters, [], "new", SHOW).toString();
+    // The home list only shows jobs that list pay (Anand, Dec 16). "See all" keeps every job.
+    const qs = toSearchParams({ ...filters, minPay: 1 }, [], "new", SHOW).toString();
     fetch(`/api/jobs?${qs}`, { signal: c.signal })
       .then((res) => res.json())
-      .then((d) => { setJobs(d.jobs ?? []); setTotal(d.total ?? null); })
+      .then((d) => setJobs(d.jobs ?? []))
       .catch(() => {})
       .finally(() => { if (!c.signal.aborted) setLoading(false); });
   }, [role, remote]);
@@ -106,7 +105,7 @@ export function FirstJobs({ latest }: { latest: Job[] }) {
                   <b>{j.title}</b>
                   <span className="c">{j.company.name} · {j.location}</span>
                 </span>
-                <span className={`pay ${j.pay ? "" : "none"}`}>{payRange(j.pay)}</span>
+                <span className="pay">{payRange(j.pay)}</span>
                 <span className="fj-meta">
                   <span className={j.postedHoursAgo <= 6 ? "fj-fresh" : ""}>{ago(j.postedHoursAgo)}</span>
                   <span className="fj-direct">✓ Direct<span className="fj-long"> from company</span></span>
@@ -114,10 +113,10 @@ export function FirstJobs({ latest }: { latest: Job[] }) {
               </Link>
             </li>
           ))}
-          {!jobs.length && !loading && <li className="c fj-empty">No new {r.label} jobs in the last few days. Try another one.</li>}
+          {!jobs.length && !loading && <li className="c fj-empty">No new {r.id === "all" ? "" : `${r.label} `}jobs with pay listed right now. Try another one.</li>}
         </ul>
         <Link href={searchHref(filters)} className="fj-all">
-          See all {total != null ? `${total.toLocaleString()} ` : ""}{r.id === "all" ? "" : `${r.label} `}{remote ? "remote " : ""}jobs →
+          See all {r.id === "all" ? "" : `${r.label} `}{remote ? "remote " : ""}jobs →
         </Link>
         {!user && <DailyEmail name={name} filters={filters} />}
       </div>

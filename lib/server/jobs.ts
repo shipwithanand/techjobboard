@@ -338,9 +338,10 @@ export async function getStats(): Promise<Stats> {
 }
 
 /** Newest jobs for the home page. */
-export async function latestJobs(n: number): Promise<Job[]> {
+/** Newest jobs. withPay = only jobs that list pay (minPay 1 drops rows with no pay). */
+export async function latestJobs(n: number, withPay = false): Promise<Job[]> {
   try {
-    return (await searchJobs({ filters: { ...emptyFilters(), postedWithinHours: 720 }, hidden: [], sort: "new", limit: n, offset: 0 })).jobs;
+    return (await searchJobs({ filters: { ...emptyFilters(), postedWithinHours: 720, minPay: withPay ? 1 : 0 }, hidden: [], sort: "new", limit: n, offset: 0 })).jobs;
   } catch (e) {
     if ((e as { code?: string }).code === "42P01") return [];
     throw e;

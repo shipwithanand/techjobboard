@@ -10,13 +10,8 @@ import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { NearYouRow } from "./NearMe";
 import { FirstJobs } from "./FirstJobs";
+import { BeforeAfter } from "./BeforeAfter";
 
-
-const WHY = [
-  { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job is posted by the employer itself. No agencies, no reposts, no “promoted” listings." },
-  { color: "var(--mint)", icon: "✓", title: "Fresh and checked", body: "We keep checking that each job is still open and show when we last saw it live, so you don't apply to ghosts." },
-  { color: "var(--lil)", icon: "</>", title: "Made for tech", body: "Filter by stack (include and exclude), level, pay, company stage, visa sponsorship and job type." },
-];
 
 const FEATURES = [
   { title: "Search like you talk", body: "Type “senior go backend remote 150k” and we turn it into filters you can tweak." },
@@ -143,6 +138,8 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
       <FirstJobs latest={latest} />
 
+      <BeforeAfter />
+
       <NearYouRow />
 
       <div className="stats stats-low" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
@@ -153,15 +150,6 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
         <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
       </div>
 
-      <section className="why">
-        {WHY.map((w) => (
-          <article key={w.title} className="why-card">
-            <div className="why-icon" style={{ background: w.color }} aria-hidden="true">{w.icon}</div>
-            <h2>{w.title}</h2>
-            <p>{w.body}</p>
-          </article>
-        ))}
-      </section>
 
       <ResumeTools signedIn={!!user} />
 

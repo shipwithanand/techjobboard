@@ -340,8 +340,8 @@ export async function readCompanyProfiles(opts: { maxProfiles?: number; maxNews?
       if (stop(e)) break;
       out.news.failed++;
       note(`news ${c.name}`, e);
-      // Try again next time; don't wipe the news we have.
-      await sql`update company_profiles set news_checked_at = now() - interval '6 days' where company_id = ${c.id}`;
+      // Due again at the next run (first in line); the news we have is kept.
+      await sql`update company_profiles set news_checked_at = null where company_id = ${c.id}`;
     }
     // The news index is down or refusing us: stop asking, try again next run.
     if (out.news.failed >= 5 && out.news.failed === out.news.checked) {

@@ -194,6 +194,8 @@ const NEWS_SCHEMA = {
 export interface ProfileRunSummary {
   profiles: { read: number; useful: number; failed: number };
   news: { checked: number; unchanged: number; withNews: number; failed: number };
+  /** The first few error messages, so a failed run says why. */
+  errors: string[];
   stopped: string | null;
 }
 
@@ -279,7 +281,12 @@ async function checkOneNews(c: { id: number; name: string; about: string; news_k
  */
 export async function readCompanyProfiles(opts: { maxProfiles?: number; maxNews?: number; budgetMs?: number; newsGapMs?: number } = {}): Promise<ProfileRunSummary> {
   const { maxProfiles = 300, maxNews = 300, budgetMs = 50 * 60_000, newsGapMs = 5_500 } = opts;
-  const out: ProfileRunSummary = { profiles: { read: 0, useful: 0, failed: 0 }, news: { checked: 0, unchanged: 0, withNews: 0, failed: 0 }, stopped: null };
+  const out: ProfileRunSummary = { profiles: { read: 0, useful: 0, failed: 0 }, news: { checked: 0, unchanged: 0, withNews: 0, failed: 0 }, errors: [], stopped: null };
+  const note = (what: string, e: unknown) => {
+    const msg = `${what}: ${e instanceof Error ? `${e.message}${e.cause instanceof Error ? ` (${e.cause.message})` : ""}` : String(e)}`;
+    console.warn(msg);
+    if (out.errors.length < 10) out.errors.push(msg.slice(0, 300));
+  };
   if (!aiEnabled()) {
     out.stopped = "ANTHROPIC_API_KEY is not set";
     return out;
@@ -309,6 +316,7 @@ export async function readCompanyProfiles(opts: { maxProfiles?: number; maxNews?
         } catch (e) {
           if (stop(e)) return;
           out.profiles.failed++;
+          note(`profile ${c.name}`, e);
           await markFailed(c.id, e instanceof Error ? e.message : String(e));
         }
       }),
@@ -331,8 +339,14 @@ export async function readCompanyProfiles(opts: { maxProfiles?: number; maxNews?
     } catch (e) {
       if (stop(e)) break;
       out.news.failed++;
-      // Try again next time; don't wipe the news we have.
-      await sql`update company_profiles set news_checked_at = now() - interval '6 days' where company_id = ${c.id}`;
+      note(`news ${c.name}`, e);
+      // Due again at the next run (first in line); the news we have is kept.
+      await sql`update company_profiles set news_checked_at = null where company_id = ${c.id}`;
+    }
+    // The news index is down or refusing us: stop asking, try again next run.
+    if (out.news.failed >= 5 && out.news.failed === out.news.checked) {
+      out.stopped = "news index not answering";
+      break;
     }
     await sleep(Math.max(0, newsGapMs - (Date.now() - started)));
   }

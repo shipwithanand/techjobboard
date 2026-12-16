@@ -76,7 +76,6 @@ export function FirstJobs({ latest }: { latest: Job[] }) {
       .then((d) => { setJobs(d.jobs ?? []); setTotal(d.total ?? null); })
       .catch(() => {})
       .finally(() => { if (!c.signal.aborted) setLoading(false); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, remote]);
 
   return (

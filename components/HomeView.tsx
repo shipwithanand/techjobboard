@@ -3,16 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ago, emptyFilters, payRange } from "@/lib/filters";
+import { emptyFilters } from "@/lib/filters";
 import { searchHref } from "@/lib/search-url";
-import { jobPath } from "@/lib/job-url";
 import { FEATURES as FLAGS } from "@/lib/features";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
-import { CompanyLogo } from "./CompanyLogo";
 import { NearYouRow } from "./NearMe";
 import { FirstJobs } from "./FirstJobs";
-
 
 
 const WHY = [
@@ -26,32 +23,6 @@ const FEATURES = [
   { title: "Track every application", body: "Saved, Applied, Interviewing, Offer, Ghosted. We nudge you after 21 days of silence." },
   { title: "Alerts that are actually fast", body: "Get new matches within about an hour, or a daily digest at 7:30 AM." },
 ];
-
-/**
- * "Just posted" jobs sliding slowly from right to left in an endless loop.
- * The list is drawn twice so the loop has no gap; the copy is hidden from screen readers.
- * Pauses while hovered or focused; people who ask for less motion get a plain swipeable row.
- */
-function JobTicker({ jobs }: { jobs: Job[] }) {
-  if (!jobs.length) return null;
-  const card = (j: Job, copy: boolean) => (
-    <Link key={`${copy ? "b" : "a"}${j.id}`} href={jobPath(j)} prefetch={false} className="card mini" tabIndex={copy ? -1 : undefined}>
-      <CompanyLogo company={j.company} />
-      <div className="t">{j.title}</div>
-      <div className="c">{j.company.name} · {j.location}</div>
-      <div className={`pay ${j.pay ? "" : "none"}`}>{payRange(j.pay)}</div>
-      <div className="f"><span className="dot" />Posted {ago(j.postedHoursAgo)}</div>
-    </Link>
-  );
-  return (
-    <div className="ticker" aria-label="Just posted jobs">
-      <div className="ticker-track" style={{ animationDuration: `${jobs.length * 5}s` }}>
-        <div className="ticker-set">{jobs.map((j) => card(j, false))}</div>
-        <div className="ticker-set" aria-hidden="true">{jobs.map((j) => card(j, true))}</div>
-      </div>
-    </div>
-  );
-}
 
 /** A few made-up rows for the match card's little picture. */
 const DEMO_MATCHES = [

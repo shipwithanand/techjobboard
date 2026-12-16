@@ -25,7 +25,7 @@ concurrency:
 jobs:
   read:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -41,6 +41,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      # Websites first, so logos show and the profile reader has a site to read.
+      - name: Fill in missing company websites (for logos)
+        continue-on-error: true
+        env:
+          MAX_SITES: "300"
+          SITES_BUDGET_MINUTES: "15"
+        run: npm run company-sites
       - name: Read due company profiles and news
         env:
           MAX_PROFILES: ${{ inputs.max_profiles || '300' }}

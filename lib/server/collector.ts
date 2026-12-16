@@ -310,7 +310,7 @@ export async function collectCompany(
   runId: number | null,
   sql: postgres.Sql = db(),
   fetcher?: (board: string, ctx?: FetchContext) => Promise<Posting[]>,
-  opts: { refresh?: boolean } = {},
+  opts: { refresh?: boolean; stopAt?: number } = {},
 ): Promise<CompanyResult> {
   const refresh = !!opts.refresh;
   const t0 = Date.now();
@@ -322,7 +322,7 @@ export async function collectCompany(
       ? new Set((await sql`select ats_job_id from jobs where company_id = ${c.id} and closed_at is null
                            union all select ats_job_id from skipped_jobs where company_id = ${c.id}`).map((r) => r.ats_job_id as string))
       : undefined;
-    postings = await (fetcher ?? FETCHERS[c.ats])(c.board, { known });
+    postings = await (fetcher ?? FETCHERS[c.ats])(c.board, { known, stopAt: opts.stopAt });
     res.status = 200;
   } catch (e) {
     res.status = e instanceof AtsError ? e.status : null;
@@ -640,6 +640,10 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
   try {
     // Stop starting new companies with ~30 s left so in-flight ones can finish.
     const deadline = t0 + opts.budgetMs - 30_000;
+    // Readers that make many requests (Workday) stop reading 45 s after the budget and save what
+    // they have, so a call on the site ends well inside Vercel's 300 s limit even with a big
+    // employer in progress (Dec 16: two calls with a 120 s budget still hit the limit).
+    const stopAt = t0 + opts.budgetMs + 45_000;
     while (Date.now() < deadline) {
       const batch = await due(CONCURRENCY * 2);
       if (!batch.length) break;
@@ -654,7 +658,7 @@ export async function runCollector(opts: { trigger: string; budgetMs: number; on
             continue;
           }
           if (c.ats === "workday") workdayStarted++;
-          const r = await collectCompany(c, summary.runId, sql, undefined, { refresh: opts.refresh }).catch((e) => ({ ...emptyResult(c.slug), error: String(e?.message ?? e) }));
+          const r = await collectCompany(c, summary.runId, sql, undefined, { refresh: opts.refresh, stopAt }).catch((e) => ({ ...emptyResult(c.slug), error: String(e?.message ?? e) }));
           summary.companies++;
           seen.feed += r.tech;
           if (r.ok) summary.ok++;

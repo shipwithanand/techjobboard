@@ -15,6 +15,7 @@ import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
 import { JobRow } from "./JobRow";
 import { EmailAlertModal } from "./EmailAlertModal";
+import { DailyEmail } from "./FirstJobs";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
 import { useNearChip } from "./NearMe";
@@ -247,6 +248,9 @@ export function SearchView() {
           </>
         )}
       </div>
+
+      {/* After a real search, offer the daily email once, inline: one field, no popup. */}
+      {!user && tags.length > 0 && search.total > 0 && <DailyEmail name={describeFilters(F)} filters={F} compact />}
 
       {topMatches.length > 0 && sort !== "match" && (
         <section className="top-matches" aria-label="Top matches for you">

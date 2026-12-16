@@ -11,8 +11,9 @@ import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { CompanyLogo } from "./CompanyLogo";
 import { NearYouRow } from "./NearMe";
+import { FirstJobs } from "./FirstJobs";
 
-const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
+
 
 const WHY = [
   { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job is posted by the employer itself. No agencies, no reposts, no “promoted” listings." },
@@ -153,14 +154,12 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
   return (
     <div className="home">
-      <section className="hero">
+      <section className="hero hero-fast">
         <p className="eyebrow">Free for job seekers. Always.</p>
         <h1 className="hero-title">
           Tech jobs straight from <mark>the company.</mark>
         </h1>
-        <p className="hero-sub">
-          Real openings posted by the employers themselves, checked to make sure they&apos;re still live, and easy to search. No recruiters, no reposts, no sign-up to browse.
-        </p>
+        <p className="hero-sub">Posted by the employers themselves and checked to be still open. No recruiters, no sign-up.</p>
 
         <form className="pillbar hero-pill" role="search" onSubmit={submit}>
           <div className="pf grow">
@@ -169,24 +168,19 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
           </div>
           <button className="go" type="submit">Find jobs</button>
         </form>
-
-        <div className="popular">
-          <span className="c">Popular:</span>
-          {POPULAR.map((p) => (
-            <button key={p} className="chip" onClick={() => go(p)}>{p}</button>
-          ))}
-        </div>
-
-        <div className="stats" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
-          <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
-          <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
-            <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
-          </Link>
-          <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
-        </div>
       </section>
 
+      <FirstJobs latest={latest} />
+
       <NearYouRow />
+
+      <div className="stats stats-low" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
+        <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
+        <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
+          <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
+        </Link>
+        <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
+      </div>
 
       <section className="why">
         {WHY.map((w) => (
@@ -196,14 +190,6 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
             <p>{w.body}</p>
           </article>
         ))}
-      </section>
-
-      <section>
-        <div className="rh">
-          <h2 style={{ margin: 0 }}>Just posted</h2>
-          <span><Link href="/companies" className="lnk">Companies</Link> <Link href="/search" className="lnk" onClick={() => runQuery("")}>See all jobs →</Link></span>
-        </div>
-        <JobTicker jobs={latest} />
       </section>
 
       <ResumeTools signedIn={!!user} />

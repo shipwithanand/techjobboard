@@ -56,16 +56,25 @@ jobs:
       # Workday's sites answer 429 to GitHub's servers after a few requests, but answer the
       # site's own server (Vercel): on Dec 14 the daily Vercel run read 12 Workday companies with
       # no failures while Actions runs got 429. So Workday companies are read through the site,
-      # in calls of at most 200 s. Set the repository variable WORKDAY_VIA_SITE=0 to read them
+      # in calls of 120 s. Set the repository variable WORKDAY_VIA_SITE=0 to read them
       # here instead. A failure here doesn't fail the collection.
       - name: Collect Workday (through the site)
         if: env.DATABASE_URL != '' && env.SITE_URL != '' && env.CRON_SECRET != '' && (vars.WORKDAY_VIA_SITE || '1') != '0'
         continue-on-error: true
         run: |
-          for i in 1 2 3 4; do
-            out=$(curl -sS --fail-with-body --max-time 320 \
+          # Short calls (120 s budget): a big employer that is mid-read when the budget ends still
+          # finishes inside Vercel's 300 s limit. A call that times out anyway is followed by a
+          # 30 s pause (its run lock expires) and the loop goes on; two timeouts end the step.
+          fails=0
+          for i in 1 2 3 4 5 6; do
+            if ! out=$(curl -sS --fail-with-body --max-time 320 \
               -H "Authorization: Bearer $CRON_SECRET" \
-              "$SITE_URL/api/cron/collect?ats=workday&budget=200&trigger=github-workday") || { echo "$out"; exit 0; }
+              "$SITE_URL/api/cron/collect?ats=workday&budget=120&trigger=github-workday"); then
+              echo "$out" | head -5
+              fails=$((fails + 1))
+              if [ "$fails" -ge 2 ]; then break; fi
+              sleep 30; continue
+            fi
             echo "$out" | jq -c '{companies, ok, failed, jobsNew, jobsClosed, deferred, remaining, skipped, failures}'
             # Companies over the per-call cap come back as "deferred"; call again for them.
             left=$(echo "$out" | jq -r '(.remaining // 0) + (.deferred // 0)')

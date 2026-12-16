@@ -3,8 +3,8 @@
 //   1. profile, once per company and again after 90 days: public facts from Wikidata (founded, HQ,
 //      size, stock ticker), then one AI read of the company's home page and a few of its job posts
 //      (tagline, what they do, known for, customers, category, perks).
-//   2. news, weekly (every 3 days for the biggest employers): headlines from the free GDELT news
-//      index, then one AI call that drops stories about something else with the same name, tags
+//   2. news, weekly (every 3 days for the biggest employers): headlines from Hacker News and the
+//      free GDELT news index (when it answers; it throttles shared cloud servers), then one AI call that drops stories about something else with the same name, tags
 //      each with a topic and writes up to 4 short "what's happening" lines. Skipped when the
 //      headlines haven't changed.
 // Pages read the saved row (getCompanyProfile): no outside calls when someone opens a page.
@@ -12,7 +12,10 @@ import {
   CATEGORIES,
   cleanArticles,
   freshNews,
+  hnArticles,
+  hnQuery,
   MAX_THEMES,
+  NEWS_MAX_AGE_DAYS,
   NEWS_TOPICS,
   newsKey,
   newsQuery,
@@ -117,14 +120,35 @@ export async function fetchHomeText(domain: string): Promise<string> {
 }
 
 /** Recent headlines from the GDELT news index (free, no key; asks for one request every 5 seconds). */
-export async function fetchNews(name: string): Promise<(RawArticle & { at: Date })[]> {
+async function fetchGdelt(name: string): Promise<RawArticle[]> {
   const q = encodeURIComponent(newsQuery(name));
   const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${q}&mode=artlist&format=json&maxrecords=30&timespan=60d&sort=datedesc`;
-  const text = await getText(url, "application/json", 30_000);
+  const text = await getText(url, "application/json", 15_000);
   // GDELT answers plain text for errors (e.g. a query too short) and {} when nothing matched.
   if (!text.trim().startsWith("{")) throw new Error(`news index: ${text.slice(0, 120)}`);
-  const body = JSON.parse(text) as { articles?: RawArticle[] };
-  return cleanArticles(body.articles ?? []);
+  return (JSON.parse(text) as { articles?: RawArticle[] }).articles ?? [];
+}
+
+/** Stories linked on Hacker News that name the company (free Algolia API, no key). */
+async function fetchHackerNews(name: string): Promise<RawArticle[]> {
+  const since = Math.floor(Date.now() / 1000) - NEWS_MAX_AGE_DAYS * 86_400;
+  const url = `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(hnQuery(name))}&tags=story&hitsPerPage=50&numericFilters=${encodeURIComponent(`created_at_i>${since},points>=5`)}`;
+  const body = JSON.parse(await getText(url, "application/json", 15_000)) as { hits?: { title?: string; url?: string | null; created_at_i?: number }[] };
+  return hnArticles(body.hits ?? [], name);
+}
+
+/** GDELT stops answering mid-run when it throttles us; then skip it until the next run. */
+let gdeltOff = false;
+
+/** Recent headlines about a company: Hacker News, plus GDELT when it answers. Throws only when both fail. */
+export async function fetchNews(name: string): Promise<(RawArticle & { at: Date })[]> {
+  const [hn, gd] = await Promise.allSettled([fetchHackerNews(name), gdeltOff ? Promise.reject(new Error("skipped")) : fetchGdelt(name)]);
+  if (gd.status === "rejected" && !gdeltOff) {
+    gdeltOff = true;
+    console.warn(`GDELT off for this run: ${gd.reason instanceof Error ? gd.reason.message : gd.reason}`);
+  }
+  if (hn.status === "rejected" && gd.status === "rejected") throw hn.reason;
+  return cleanArticles([...(gd.status === "fulfilled" ? gd.value : []), ...(hn.status === "fulfilled" ? hn.value : [])]);
 }
 
 /* ---------- the two AI reads ---------- */

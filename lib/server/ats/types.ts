@@ -31,6 +31,11 @@ export interface Posting {
 export interface FetchContext {
   /** ats_job_ids of jobs we hold as open for this board. */
   known?: Set<string>;
+  /**
+   * Time (ms since epoch) after which readers that make many requests stop starting new ones
+   * and return what they have: a call on the site must end inside the host's time limit.
+   */
+  stopAt?: number;
 }
 
 export class AtsError extends Error {

@@ -173,3 +173,36 @@ test("Workday requests go through curl: status, headers, body and the request bo
     server.close();
   }
 });
+
+test("Workday: a reader out of time (stopAt) stops paging and reading details, and keeps held jobs open", async () => {
+  process.env.WD_RETRY_BASE_MS = "1";
+  process.env.WD_TRANSPORT = "fetch";
+  const wd = await import("../lib/server/ats/workday");
+  wd.resetWorkdayPause();
+  const realFetch = globalThis.fetch;
+  const calls: string[] = [];
+  const page = (offset: number) =>
+    Array.from({ length: 20 }, (_, i) => ({ title: "Software Engineer", locationsText: "Austin, TX", externalPath: `/job/Austin-TX/Software-Engineer_R${offset + i}` }));
+  globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/robots.txt")) return new Response("User-agent: *\nDisallow:\n");
+    if (url.endsWith("/jobs")) {
+      const offset = JSON.parse(String(init?.body)).offset as number;
+      return Response.json({ total: 100, facets: [], jobPostings: page(offset) });
+    }
+    return Response.json({ jobPostingInfo: { title: "Software Engineer", location: "Austin, TX" } });
+  }) as typeof fetch;
+  try {
+    const held = new Set(["R999"]);
+    const out = await wd.fetchWorkday("slow.wd1/External", { known: held, stopAt: Date.now() - 1 });
+    const listCalls = calls.filter((u) => u.endsWith("/jobs")).length;
+    assert.ok(listCalls <= 2, `stopped paging (${listCalls} list calls)`);
+    assert.equal(calls.filter((u) => u.includes("/job/")).length, 0, "no detail reads after stopAt");
+    // The list was cut short, so the held job we didn't see is kept open (unchanged), not closed.
+    assert.ok(out.some((p) => p.atsJobId === "R999" && p.unchanged));
+  } finally {
+    globalThis.fetch = realFetch;
+    wd.resetWorkdayPause();
+  }
+});

@@ -363,7 +363,7 @@ export function workdayJobId(externalPath: string): string {
 }
 
 /** Every posting in the (US-filtered) list. */
-export async function listWorkday(board: string, usOnly = US_ONLY): Promise<{ items: WdListItem[]; usFiltered: boolean; truncated: boolean }> {
+export async function listWorkday(board: string, usOnly = US_ONLY, stopAt = Infinity): Promise<{ items: WdListItem[]; usFiltered: boolean; truncated: boolean }> {
   const b = parseWorkdayBoard(board);
   if (!b) throw new AtsError(`bad Workday board "${board}"`, 404);
   await checkRobots(b);
@@ -387,13 +387,19 @@ export async function listWorkday(board: string, usOnly = US_ONLY): Promise<{ it
   const items = [...(page.jobPostings ?? [])];
   let offset = PAGE;
   let lastFull = (page.jobPostings ?? []).length === PAGE;
+  let outOfTime = false;
   for (; lastFull && offset < MAX_LIST && (offset < total || total >= 2000); offset += PAGE) {
+    // Out of time: stop paging. The list counts as cut short, so jobs we hold stay open.
+    if (Date.now() > stopAt) {
+      outOfTime = true;
+      break;
+    }
     const p = (await wdFetch(url, { method: "POST", body: { appliedFacets: applied, limit: PAGE, offset, searchText: "" } })) as WdListPage;
     const got = p.jobPostings ?? [];
     items.push(...got);
     lastFull = got.length === PAGE;
   }
-  const truncated = lastFull && offset >= MAX_LIST;
+  const truncated = outOfTime || (lastFull && offset >= MAX_LIST);
   // Some sites list entries without a path or title (Capital One): nothing to link to, skip them.
   const valid = items.filter((j) => typeof j?.externalPath === "string" && j.externalPath.length > 1 && typeof j.title === "string" && j.title.trim());
   return { items: valid, usFiltered: Object.keys(applied).length > 0, truncated };
@@ -451,7 +457,8 @@ export async function fetchWorkday(board: string, ctx: FetchContext = {}): Promi
   const b = parseWorkdayBoard(board);
   if (!b) throw new AtsError(`bad Workday board "${board}"`, 404);
   const usOnly = US_ONLY;
-  const { items, usFiltered, truncated } = await listWorkday(board, usOnly);
+  const stopAt = ctx.stopAt ?? Infinity;
+  const { items, usFiltered, truncated } = await listWorkday(board, usOnly, stopAt);
   const known = ctx.known ?? new Set<string>();
   const seen = new Set<string>();
   const keep: WdListItem[] = [];
@@ -471,16 +478,20 @@ export async function fetchWorkday(board: string, ctx: FetchContext = {}): Promi
     for (const id of known) if (!listed.has(id)) out.push({ ...UNSEEN, atsJobId: id, unchanged: true });
   }
   const todo = fresh.slice(0, MAX_DETAILS);
-  await Promise.all(
-    todo.map(async (j) => {
-      try {
-        const d = (await wdFetch(`${cxs(b)}${j.externalPath}`)) as WdDetail;
-        out.push(mapWorkday(d, j, b));
-      } catch {
-        // Skipped this run (not closed: it was never stored); tried again next run.
-      }
-    }),
-  );
+  // In small batches, so a reader that runs out of time (ctx.stopAt) stops between batches.
+  // Jobs not read are simply not stored yet: the next run reads them.
+  for (let i = 0; i < todo.length && Date.now() <= stopAt; i += CONCURRENCY * 2) {
+    await Promise.all(
+      todo.slice(i, i + CONCURRENCY * 2).map(async (j) => {
+        try {
+          const d = (await wdFetch(`${cxs(b)}${j.externalPath}`)) as WdDetail;
+          out.push(mapWorkday(d, j, b));
+        } catch {
+          // Skipped this run (not closed: it was never stored); tried again next run.
+        }
+      }),
+    );
+  }
   // Everything the list had (tech or not), for the collector's tech-share check.
   return Object.assign(out, { feedSize: items.length });
 }

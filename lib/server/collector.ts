@@ -234,7 +234,7 @@ interface CompanyRow {
 const ATS_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|workable\.com|smartrecruiters\.com|gem\.com|rippling\.com|recruitee\.com|eightfold\.ai|amazon\.jobs|oraclecloud\.com|jobvite\.com|bamboohr\.com|icims\.com|jobvite\.com|linkedin\.com)$/i;
 
 /** Readers that fetch one page per job, so they skip jobs we already hold (ctx.known). */
-const DETAIL_READERS = new Set(["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr", "jobvite"]);
+const DETAIL_READERS = new Set(["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr", "jobvite", "careersite"]);
 
 /** The company's own site, when its apply links point there (e.g. stripe.com/jobs/...). */
 export function domainFromLinks(urls: string[]): string | null {
@@ -258,7 +258,7 @@ export function domainFromLinks(urls: string[]): string | null {
 const NAME_STOP = new Set(["inc", "llc", "ltd", "corp", "corporation", "company", "co", "the", "group", "holdings", "technologies", "technology"]);
 
 /** Registrable part of a host: careers.us.acme.co.uk -> acme.co.uk, jobs.acme.io -> acme.io. */
-function baseDomain(host: string): string {
+export function baseDomain(host: string): string {
   const parts = host.toLowerCase().replace(/\.$/, "").split(".");
   const n = parts.length >= 3 && /^(co|com|org|net|ac|gov)$/.test(parts[parts.length - 2]) && parts[parts.length - 1].length === 2 ? 3 : 2;
   return parts.slice(-n).join(".");

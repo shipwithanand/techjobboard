@@ -451,14 +451,14 @@ test("a rate-limited ATS backs off, then is left for the next run; other ATSs ke
 });
 
 test("verifier: a slow board times out without holding up the rest; list-only systems are read by the collector", async () => {
-  await addCandidates(sql, [{ ats: "lever", board: "slowco", name: "Slow Co" }, ...["fast1", "fast2", "fast3"].map((b) => ({ ats: "lever" as const, board: b, name: b })), { ats: "bamboohr", board: "bamboo-co", name: "Bamboo Co" }], "test");
+  await addCandidates(sql, [{ ats: "lever", board: "slowco", name: "Slow Co" }, ...["fast1", "fast2", "fast3"].map((b) => ({ ats: "lever" as const, board: b, name: b })), { ats: "bamboohr", board: "bamboo-co", name: "Bamboo Co" }, { ats: "careersite", board: "careers.site-co.com", name: "Site Co" }], "test");
   const jobs = (p: string): Posting[] => Array.from({ length: 12 }, (_, i) => ({ ...gh[0], atsJobId: `${p}${i}`, title: `Software Engineer ${i}`, locations: ["Austin, TX"] }));
   const done: string[] = [];
   const t0 = Date.now();
   const s = await runVerifier({
     sql,
     budgetMs: 60_000,
-    gaps: { lever: 0, bamboohr: 0 },
+    gaps: { lever: 0, bamboohr: 0, careersite: 0 },
     boardTimeoutMs: 300,
     fetcher: async (_a, board) => {
       if (board === "slowco") await new Promise((r) => setTimeout(r, 2_000));
@@ -474,6 +474,8 @@ test("verifier: a slow board times out without holding up the rest; list-only sy
   const [bb] = await sql`select open_jobs, next_check_at from companies where board = 'bamboo-co'`;
   assert.deepEqual({ ...bb }, { open_jobs: 0, next_check_at: null }, "promoted, first read left to the collector");
   assert.equal(s.byAts?.bamboohr.live, 1);
+  const [site] = await sql`select ats, domain is null as no_domain, next_check_at from companies where board = 'careers.site-co.com'`;
+  assert.deepEqual({ ...site }, { ats: "careersite", no_domain: true, next_check_at: null }, "career sites go live the same way");
 });
 
 test("verifier: a board that throws inside the check is recorded, and the run goes on", async () => {

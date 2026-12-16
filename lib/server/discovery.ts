@@ -5,6 +5,7 @@ import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type Posting } from "./ats";
 import { getJson } from "./ats/types";
 import { listBamboohrPostings } from "./ats/bamboohr";
+import { careersiteName, hostsFromList, listCareersitePostings } from "./ats/careersite";
 import { JOBVITE_RESERVED, jobviteName, listJobvitePostings } from "./ats/jobvite";
 import { eightfoldName, listEightfoldPostings } from "./ats/eightfold";
 import { listOraclePostings, oracleName } from "./ats/oracle";
@@ -13,7 +14,7 @@ import { recruiteeName } from "./ats/recruitee";
 import { listRipplingPostings, ripplingName } from "./ats/rippling";
 import { workableName } from "./ats/workable";
 import { listWorkdayPostings, parseWorkdayBoard } from "./ats/workday";
-import { cleanCompanyName, colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles, notAnEmployer, staffingFeed } from "./collector";
+import { baseDomain, cleanCompanyName, colorFor, collectCompany, ensureSetup, isTechEmployer, needsStrictTitles, notAnEmployer, staffingFeed } from "./collector";
 import { hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
 import { db } from "./db";
 import { normalize } from "./normalize";
@@ -24,8 +25,9 @@ export interface Candidate {
   name?: string | null;
 }
 
-const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday", "gem", "rippling", "recruitee", "icims", "eightfold", "oracle", "bamboohr", "jobvite"];
+const ATS_NAMES: AtsName[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "workday", "gem", "rippling", "recruitee", "icims", "eightfold", "oracle", "bamboohr", "jobvite", "careersite"];
 // Boards whose names are case-sensitive in their API; the rest are stored lowercase.
+// Career sites are named by their host, e.g. "careers.acme.com".
 const KEEP_CASE = new Set<AtsName>(["ashby", "smartrecruiters", "workday", "rippling", "oracle"]);
 const UA = "TechJobBoardBot/1.0 (+https://github.com/shipwithanand/techjobboard)";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -288,6 +290,45 @@ export async function fromCommonCrawl(
   return [...found.values()];
 }
 
+/** Top-level domains kept for career sites: generic ones and .us (US only for now). */
+const SITE_TLDS = /\.(com|net|org|io|ai|co|dev|app|tech|us|inc|xyz|cloud|so|sh|gg|health|bio|energy|systems|software|solutions|security|jobs|careers|work|works|team|digital|tools|ly|me|tv)$/i;
+
+/**
+ * Career sites that mark their job pages with schema.org JobPosting, from Web Data Commons
+ * (webdatacommons.org: the schema.org data in the Common Crawl, a yearly release; Dec 2024 found
+ * JobPosting on ~63,000 hosts). The release page links a per-class list of the sites (PLD stats);
+ * we read that list, not the multi-GB data itself. CAREERSITE_LIST_URL can point at any other
+ * list (one domain or URL per line). Gzipped files are unzipped.
+ */
+export async function fromJobPostingSites(log: (m: string) => void = () => {}): Promise<Candidate[]> {
+  const get = async (url: string): Promise<string> => {
+    const res = await fetch(url, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(600_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+    const size = Number(res.headers.get("content-length") ?? 0);
+    if (size > 300 * 1048576) throw new Error(`${url} is ${Math.round(size / 1048576)} MB: too big, skipped`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    return (buf[0] === 0x1f && buf[1] === 0x8b ? (await import("node:zlib")).gunzipSync(buf) : buf).toString("utf8");
+  };
+  let lists: string[];
+  if (process.env.CAREERSITE_LIST_URL) lists = [process.env.CAREERSITE_LIST_URL];
+  else {
+    const page = process.env.WDC_SUBSETS_URL ?? "https://webdatacommons.org/structureddata/2024-12/stats/schema_org_subsets.html";
+    const html = await get(page);
+    const links = [...html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => new URL(m[1], page).toString()).filter((u) => /jobposting/i.test(u));
+    log(`web data commons: JobPosting links: ${links.join(" ") || "none"}`);
+    // The per-site list ("pld" stats); never the data files themselves (gigabytes).
+    lists = links.filter((u) => /pld|domain|host/i.test(u) && !/\.nq|quads|part_?\d/i.test(u)).slice(0, 2);
+    if (!lists.length) throw new Error("no JobPosting site list linked from the Web Data Commons page");
+  }
+  const hosts = new Set<string>();
+  for (const url of lists) {
+    const text = await get(url);
+    log(`${url}: ${text.split("\n").length} lines; first: ${text.split("\n").slice(0, 3).join(" | ").slice(0, 300)}`);
+    for (const h of hostsFromList(text)) if (SITE_TLDS.test(h)) hosts.add(h);
+  }
+  return [...hosts].map((board) => ({ ats: "careersite" as const, board }));
+}
+
 /** Curated list from github.com/ConorsCode/open-jobs-data (MIT). */
 export async function fromOpenJobsData(): Promise<Candidate[]> {
   const list = (await getJson("https://raw.githubusercontent.com/ConorsCode/open-jobs-data/main/companies.json")) as { name?: string; platform?: string; slug?: string; workday?: { tenant?: string; site?: string; shard?: string } }[];
@@ -415,6 +456,9 @@ const ATS_GAP_MS: Partial<Record<AtsName, number>> = {
   oracle: Number(process.env.VERIFY_ORACLE_GAP_MS ?? 1000),
   bamboohr: Number(process.env.VERIFY_BAMBOOHR_GAP_MS ?? 500),
   jobvite: Number(process.env.VERIFY_JOBVITE_GAP_MS ?? 1000),
+  // Every career site is a different web site with its own one-at-a-time queue (careersite.ts),
+  // so this lane only spaces out starting new sites.
+  careersite: Number(process.env.VERIFY_CAREERSITE_GAP_MS ?? 250),
 };
 /**
  * Boards of one system being checked at once. Listing some boards takes minutes (a big Oracle
@@ -422,10 +466,12 @@ const ATS_GAP_MS: Partial<Record<AtsName, number>> = {
  * worker while the other systems' boards wait.
  */
 const ATS_MAX_IN_FLIGHT = Number(process.env.VERIFY_MAX_PER_ATS ?? 3);
+/** Systems where each board is a separate web site, so more can be checked at once. */
+const MAX_IN_FLIGHT: Partial<Record<AtsName, number>> = { careersite: Number(process.env.VERIFY_MAX_CAREERSITES ?? 6) };
 /** Systems whose readers fetch one page per job description. A board of theirs that goes live is
  *  read in full by the next collector run instead of inside the verifier, so the verifier keeps
  *  checking boards (that first read can take minutes). */
-const LIST_ONLY = new Set<AtsName>(["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr", "jobvite"]);
+const LIST_ONLY = new Set<AtsName>(["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr", "jobvite", "careersite"]);
 /** After a 429 an ATS waits 1, 2, 4 ... minutes; after this many 429s in a row it is left for the next run. */
 const MAX_RATE_LIMITS = Number(process.env.VERIFY_MAX_429 ?? 4);
 
@@ -502,6 +548,11 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
     const n = await jobviteName(c.board);
     if (n) return n;
   }
+  if (!c.name?.trim() && c.ats === "careersite") {
+    // The employer named in the job pages' data, read while checking the site.
+    const n = careersiteName(c.board);
+    if (n) return n;
+  }
   if (!c.name?.trim() && c.ats === "eightfold") {
     const n = eightfoldName(c.board);
     if (n) return n;
@@ -517,6 +568,8 @@ async function companyName(c: { ats: AtsName; board: string; name: string | null
 /** The employer's own domain when the board name carries it (Eightfold: "{host}|{domain}"). */
 export function boardDomain(ats: AtsName, board: string): string | null {
   if (ats === "eightfold") return board.split("|")[1]?.toLowerCase() || null;
+  // Career sites: careers.acme.com -> acme.com (often the same employer we read from its hiring system).
+  if (ats === "careersite") return baseDomain(board);
   return null;
 }
 
@@ -564,7 +617,7 @@ export async function runVerifier(opts: {
   // Workday, Rippling, iCIMS, Eightfold, Oracle, BambooHR and Jobvite read one page per description, so boards are judged from the list alone.
   const fetchBoard =
     opts.fetcher ??
-    ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : ats === "icims" ? listIcimsPostings(board) : ats === "eightfold" ? listEightfoldPostings(board) : ats === "oracle" ? listOraclePostings(board) : ats === "bamboohr" ? listBamboohrPostings(board) : ats === "jobvite" ? listJobvitePostings(board) : FETCHERS[ats](board)));
+    ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : ats === "icims" ? listIcimsPostings(board) : ats === "eightfold" ? listEightfoldPostings(board) : ats === "oracle" ? listOraclePostings(board) : ats === "bamboohr" ? listBamboohrPostings(board) : ats === "jobvite" ? listJobvitePostings(board) : ats === "careersite" ? listCareersitePostings(board) : FETCHERS[ats](board)));
   const deadline = t0 + opts.budgetMs - 30_000;
   let budgetLeft = opts.limit ?? 20_000;
   const byAts: NonNullable<VerifySummary["byAts"]> = {};
@@ -760,7 +813,7 @@ export async function runVerifier(opts: {
         continue;
       }
       // A system that just answered 429 goes single file until it answers normally again.
-      const cap = (strikes.get(c.ats) ?? 0) > 0 ? 1 : ATS_MAX_IN_FLIGHT;
+      const cap = (strikes.get(c.ats) ?? 0) > 0 ? 1 : (MAX_IN_FLIGHT[c.ats] ?? ATS_MAX_IN_FLIGHT);
       if ((inFlight.get(c.ats) ?? 0) < cap) return queue.splice(k, 1)[0];
     }
     return null;

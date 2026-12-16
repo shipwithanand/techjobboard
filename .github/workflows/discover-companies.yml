@@ -18,7 +18,7 @@ on:
         type: string
         default: "3"
       patterns:
-        description: "Only these URL patterns, comma-separated (blank = all hiring systems)"
+        description: "Only these URL patterns, comma-separated (blank = all hiring systems). Add careersites to also load the career-site list"
         type: string
         default: ""
       verify_minutes:
@@ -56,7 +56,12 @@ jobs:
           CC_CRAWLS: ${{ inputs.crawls || '2' }}
           CC_PATTERNS: ${{ inputs.patterns }}
           CC_BUDGET_MINUTES: "150"
-        run: npm run discover -- crawl
+        run: |
+          # "careersites" alone loads only the career-site list; with other patterns, both.
+          if [ "$CC_PATTERNS" != "careersites" ]; then
+            CC_PATTERNS=$(echo "$CC_PATTERNS" | sed 's/careersites//; s/,,*/,/g; s/^,//; s/,$//') npm run discover -- crawl
+          fi
+          case ",$CC_PATTERNS," in *,careersites,*) npm run discover -- careersites || echo "career-site list failed";; esac
       - name: Verify candidates
         timeout-minutes: 130
         env:

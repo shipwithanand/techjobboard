@@ -1,6 +1,7 @@
 import { fetchAmazon } from "./amazon";
 import { fetchAshby } from "./ashby";
 import { fetchBamboohr } from "./bamboohr";
+import { fetchCareersite } from "./careersite";
 import { fetchJobvite } from "./jobvite";
 import { fetchOracle } from "./oracle";
 import { fetchEightfold } from "./eightfold";
@@ -31,6 +32,7 @@ export const FETCHERS: Record<AtsName, (board: string, ctx?: FetchContext) => Pr
   oracle: fetchOracle,
   bamboohr: fetchBamboohr,
   jobvite: fetchJobvite,
+  careersite: fetchCareersite,
 };
 
 export { AtsError, type AtsName, type FetchContext, type Posting } from "./types";

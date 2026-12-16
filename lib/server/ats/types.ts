@@ -1,6 +1,6 @@
 import type { WorkSetting } from "../../types";
 
-export type AtsName = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "workday" | "gem" | "rippling" | "recruitee" | "icims" | "eightfold" | "amazon" | "oracle" | "bamboohr" | "jobvite";
+export type AtsName = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "workday" | "gem" | "rippling" | "recruitee" | "icims" | "eightfold" | "amazon" | "oracle" | "bamboohr" | "jobvite" | "careersite";
 
 /** One posting as read from an ATS, before we normalize it. */
 export interface Posting {

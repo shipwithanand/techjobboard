@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { LEVELS, SETTINGS } from "@/lib/constants";
 import { describeFilters, emptyFilters, joinQuery, payRange, phraseLabel, splitQuery, slugLabel, postedLabel, typeLabel, yoeTag } from "@/lib/filters";
 import { FEATURES } from "@/lib/features";
@@ -15,6 +15,7 @@ import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
 import { JobRow } from "./JobRow";
 import { EmailAlertModal } from "./EmailAlertModal";
+import { DailyEmail } from "./FirstJobs";
 import { MatchBadge } from "./MatchBadge";
 import { Sheet } from "./Sheet";
 import { useNearChip } from "./NearMe";
@@ -156,6 +157,11 @@ export function SearchView() {
     ...(F.minMatch && profile ? [{ label: `${F.minMatch}%+ match`, remove: () => update({ minMatch: 0 }) }] : []),
   ];
 
+  // After a real search, offer the daily email once, inline (one field, no popup): after the 6th
+  // job, or after the last one when there are fewer, so it never pushes the first results down.
+  const mailAfter = !user && tags.length > 0 && results.length ? Math.min(5, results.length - 1) : -1;
+  const mailStrip = mailAfter >= 0 ? <DailyEmail name={describeFilters(F)} filters={F} compact /> : null;
+
   return (
     <section className="view">
       <h1>Find your next tech job, straight from the company.</h1>
@@ -294,10 +300,20 @@ export function SearchView() {
         {results.length ? (
           view === "list" ? (
             <ul className="rows">
-              {results.map((j) => <JobRow key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)}
+              {results.map((j, i) => (
+                <Fragment key={j.id}>
+                  <JobRow job={j} onOpen={() => setOpen({ kind: "job", job: j })} />
+                  {i === mailAfter && <li className="mail-slot">{mailStrip}</li>}
+                </Fragment>
+              ))}
             </ul>
           ) : (
-            results.map((j) => <JobCard key={j.id} job={j} onOpen={() => setOpen({ kind: "job", job: j })} />)
+            results.map((j, i) => (
+              <Fragment key={j.id}>
+                <JobCard job={j} onOpen={() => setOpen({ kind: "job", job: j })} />
+                {i === mailAfter && <div className="mail-slot">{mailStrip}</div>}
+              </Fragment>
+            ))
           )
         ) : search.error ? (
           <div className="empty">

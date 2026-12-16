@@ -9,6 +9,6 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const revalidate = 1800;
 
 export default async function Home() {
-  const [stats, latest] = await Promise.all([getStats(), latestJobs(16)]);
+  const [stats, latest] = await Promise.all([getStats(), latestJobs(6, true)]);
   return <HomeView stats={stats} latest={latest} />;
 }

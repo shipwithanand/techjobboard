@@ -3,16 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ago, emptyFilters, payRange } from "@/lib/filters";
+import { emptyFilters } from "@/lib/filters";
 import { searchHref } from "@/lib/search-url";
-import { jobPath } from "@/lib/job-url";
 import { FEATURES as FLAGS } from "@/lib/features";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
-import { CompanyLogo } from "./CompanyLogo";
 import { NearYouRow } from "./NearMe";
+import { FirstJobs } from "./FirstJobs";
 
-const POPULAR = ["Remote Go backend", "Senior React frontend", "New grad", "ML / AI", "Rust", "Infra / SRE remote"];
 
 const WHY = [
   { color: "var(--sun)", icon: "🏢", title: "Straight from the company", body: "Every job is posted by the employer itself. No agencies, no reposts, no “promoted” listings." },
@@ -25,32 +23,6 @@ const FEATURES = [
   { title: "Track every application", body: "Saved, Applied, Interviewing, Offer, Ghosted. We nudge you after 21 days of silence." },
   { title: "Alerts that are actually fast", body: "Get new matches within about an hour, or a daily digest at 7:30 AM." },
 ];
-
-/**
- * "Just posted" jobs sliding slowly from right to left in an endless loop.
- * The list is drawn twice so the loop has no gap; the copy is hidden from screen readers.
- * Pauses while hovered or focused; people who ask for less motion get a plain swipeable row.
- */
-function JobTicker({ jobs }: { jobs: Job[] }) {
-  if (!jobs.length) return null;
-  const card = (j: Job, copy: boolean) => (
-    <Link key={`${copy ? "b" : "a"}${j.id}`} href={jobPath(j)} prefetch={false} className="card mini" tabIndex={copy ? -1 : undefined}>
-      <CompanyLogo company={j.company} />
-      <div className="t">{j.title}</div>
-      <div className="c">{j.company.name} · {j.location}</div>
-      <div className={`pay ${j.pay ? "" : "none"}`}>{payRange(j.pay)}</div>
-      <div className="f"><span className="dot" />Posted {ago(j.postedHoursAgo)}</div>
-    </Link>
-  );
-  return (
-    <div className="ticker" aria-label="Just posted jobs">
-      <div className="ticker-track" style={{ animationDuration: `${jobs.length * 5}s` }}>
-        <div className="ticker-set">{jobs.map((j) => card(j, false))}</div>
-        <div className="ticker-set" aria-hidden="true">{jobs.map((j) => card(j, true))}</div>
-      </div>
-    </div>
-  );
-}
 
 /** A few made-up rows for the match card's little picture. */
 const DEMO_MATCHES = [
@@ -153,14 +125,12 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
   return (
     <div className="home">
-      <section className="hero">
+      <section className="hero hero-fast">
         <p className="eyebrow">Free for job seekers. Always.</p>
         <h1 className="hero-title">
           Tech jobs straight from <mark>the company.</mark>
         </h1>
-        <p className="hero-sub">
-          Real openings posted by the employers themselves, checked to make sure they&apos;re still live, and easy to search. No recruiters, no reposts, no sign-up to browse.
-        </p>
+        <p className="hero-sub">Posted by the employers themselves and checked to be still open. No recruiters, no sign-up.</p>
 
         <form className="pillbar hero-pill" role="search" onSubmit={submit}>
           <div className="pf grow">
@@ -169,24 +139,19 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
           </div>
           <button className="go" type="submit">Find jobs</button>
         </form>
-
-        <div className="popular">
-          <span className="c">Popular:</span>
-          {POPULAR.map((p) => (
-            <button key={p} className="chip" onClick={() => go(p)}>{p}</button>
-          ))}
-        </div>
-
-        <div className="stats" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
-          <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
-          <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
-            <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
-          </Link>
-          <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
-        </div>
       </section>
 
+      <FirstJobs latest={latest} />
+
       <NearYouRow />
+
+      <div className="stats stats-low" aria-label={stats.source === "sample" ? "Sample numbers" : "Live numbers"}>
+        <div><b>{stats.openJobs.toLocaleString()}</b><span>open tech jobs</span></div>
+        <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })} className="stat-new" title="See jobs posted in the last 24 hours">
+          <b>{stats.newToday.toLocaleString()}</b><span>new jobs today</span>
+        </Link>
+        <div><b>{stats.companies.toLocaleString()}</b><span>companies</span></div>
+      </div>
 
       <section className="why">
         {WHY.map((w) => (
@@ -196,14 +161,6 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
             <p>{w.body}</p>
           </article>
         ))}
-      </section>
-
-      <section>
-        <div className="rh">
-          <h2 style={{ margin: 0 }}>Just posted</h2>
-          <span><Link href="/companies" className="lnk">Companies</Link> <Link href="/search" className="lnk" onClick={() => runQuery("")}>See all jobs →</Link></span>
-        </div>
-        <JobTicker jobs={latest} />
       </section>
 
       <ResumeTools signedIn={!!user} />

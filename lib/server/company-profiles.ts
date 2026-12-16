@@ -143,7 +143,9 @@ let gdeltOff = false;
 /** Recent headlines about a company: Hacker News, plus GDELT when it answers. Throws only when both fail. */
 export async function fetchNews(name: string): Promise<(RawArticle & { at: Date })[]> {
   const [hn, gd] = await Promise.allSettled([fetchHackerNews(name), gdeltOff ? Promise.reject(new Error("skipped")) : fetchGdelt(name)]);
-  if (gd.status === "rejected" && !gdeltOff) {
+  // A name GDELT can't search (e.g. too short) is that company's problem, not a reason to stop asking.
+  const nameProblem = gd.status === "rejected" && /^news index:/.test(gd.reason instanceof Error ? gd.reason.message : "");
+  if (gd.status === "rejected" && !gdeltOff && !nameProblem) {
     gdeltOff = true;
     console.warn(`GDELT off for this run: ${gd.reason instanceof Error ? gd.reason.message : gd.reason}`);
   }

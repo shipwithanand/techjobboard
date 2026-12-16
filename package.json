@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/classify.test.ts tests/normalize.test.ts tests/discovery.test.ts tests/seo.test.ts tests/alert-email.test.ts tests/workday.test.ts tests/filters.test.ts tests/feedback.test.ts tests/company-stats.test.ts tests/trust.test.ts tests/events.test.ts tests/admin-notice.test.ts tests/guest-alerts.test.ts tests/icims.test.ts tests/sources.test.ts tests/mix.test.ts tests/landing.test.ts tests/description.test.ts tests/search-ping.test.ts tests/near.test.ts tests/ai-match.test.ts tests/match-email.test.ts tests/ai-read.test.ts tests/tailor.test.ts tests/tailor-pdf-keep.test.ts tests/no-track.test.ts tests/company-profile.test.ts",
+    "test": "node --import tsx --test tests/classify.test.ts tests/normalize.test.ts tests/discovery.test.ts tests/seo.test.ts tests/alert-email.test.ts tests/workday.test.ts tests/filters.test.ts tests/feedback.test.ts tests/company-stats.test.ts tests/trust.test.ts tests/events.test.ts tests/admin-notice.test.ts tests/guest-alerts.test.ts tests/icims.test.ts tests/sources.test.ts tests/mix.test.ts tests/landing.test.ts tests/description.test.ts tests/search-ping.test.ts tests/near.test.ts tests/ai-match.test.ts tests/match-email.test.ts tests/ai-read.test.ts tests/tailor.test.ts tests/tailor-pdf-keep.test.ts tests/no-track.test.ts tests/company-profile.test.ts tests/company-sites.test.ts",
     "test:db": "node --import tsx --test tests/collector.db.test.ts",
     "collect": "node --import tsx scripts/collect.ts",
     "discover": "node --import tsx scripts/discover.ts",
@@ -16,7 +16,8 @@
     "preview:alert-email": "node --import tsx scripts/preview-alert-email.ts",
     "ai-read-jobs": "node --import tsx scripts/ai-read-jobs.ts",
     "embed-jobs": "node --import tsx scripts/embed-jobs.ts",
-    "company-profiles": "node --import tsx scripts/company-profiles.ts"
+    "company-profiles": "node --import tsx scripts/company-profiles.ts",
+    "company-sites": "node --import tsx scripts/company-sites.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

@@ -2,7 +2,7 @@
 //   DATABASE_URL=... npm run discover -- crawl            add boards from Common Crawl + open-jobs-data
 //   DATABASE_URL=... npm run discover -- verify           check due candidates, promote boards with 3+ US tech jobs
 //   DATABASE_URL=... npm run discover -- import file.csv  add boards from a CSV (columns: ats, board, name)
-// Env: VERIFY_BUDGET_MINUTES (default 20), VERIFY_LIMIT (default 3000), CC_CRAWLS (1), CC_MAX_PAGES (300), MAX_DB_MB (700),
+// Env: VERIFY_BUDGET_MINUTES (default 20), VERIFY_LIMIT (default 20000), VERIFY_CONCURRENCY (12), VERIFY_MAX_PER_ATS (3), CC_CRAWLS (1), CC_MAX_PAGES (300), MAX_DB_MB (3000),
 //      CC_BUDGET_MINUTES (150: stop reading the index after this and keep what was found),
 //      CC_PATTERNS (comma-separated URL patterns, e.g. "jobs.gem.com/*,ats.rippling.com/*", to crawl only those).
 import { readFileSync } from "node:fs";
@@ -39,9 +39,11 @@ async function main() {
     const source = process.argv[4] ?? "csv";
     log(`${arg}: ${list.length} boards, ${await addCandidates(sql, list, source)} new`);
   } else if (cmd === "verify") {
-    const s = await runVerifier({ budgetMs: Number(process.env.VERIFY_BUDGET_MINUTES ?? 20) * 60_000, limit: Number(process.env.VERIFY_LIMIT ?? 3000) });
+    const s = await runVerifier({ budgetMs: Number(process.env.VERIFY_BUDGET_MINUTES ?? 20) * 60_000, limit: Number(process.env.VERIFY_LIMIT ?? 20000) });
     log(`checked ${s.checked}: ${s.promoted.length} went live, ${s.fewJobs} too few US tech jobs, ${s.dead} dead, ${s.errors} errors, ${s.rateLimited ?? 0} rate-limited; ${s.remaining} still due; db ${s.dbMb} MB${s.stopped ? `; stopped: ${s.stopped}` : ""}${s.paused?.length ? `; left for next run after repeated 429s: ${s.paused.join(", ")}` : ""}`);
     if (s.promoted.length) log(`live now: ${s.promoted.join(", ")}`);
+    for (const [ats, x] of Object.entries(s.byAts ?? {}).sort((a, b) => b[1].checked - a[1].checked))
+      log(`  ${ats}: ${x.checked} checked, ${x.live} live, ${x.checked ? (x.seconds / x.checked).toFixed(1) : 0} s per board${x.timeouts ? `, ${x.timeouts} timed out` : ""}`);
   } else {
     throw new Error("usage: npm run discover -- crawl | verify | import file.csv");
   }

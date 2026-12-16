@@ -10,7 +10,7 @@ import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { NearYouRow } from "./NearMe";
 import { FirstJobs } from "./FirstJobs";
-import { BeforeAfter } from "./BeforeAfter";
+import { BeforeAfterCards, BeforeAfterStrip, BeforeAfterSwitch } from "./BeforeAfter";
 
 
 const FEATURES = [
@@ -138,7 +138,10 @@ export function HomeView({ stats, latest }: { stats: HomeStats; latest: Job[] })
 
       <FirstJobs latest={latest} />
 
-      <BeforeAfter />
+      {/* MOCK: three versions stacked for screenshots */}
+      <BeforeAfterCards job={latest[0]} />
+      <BeforeAfterSwitch job={latest[0]} />
+      <BeforeAfterStrip />
 
       <NearYouRow />
 

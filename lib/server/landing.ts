@@ -1,5 +1,6 @@
 // Data for the landing pages in lib/landing.ts: how many open jobs each page has, and one page's jobs.
-import { allLandings, CITIES, MIN_JOBS, SUBJECTS, type Landing } from "../landing";
+import { allLandings, CITIES, LEVELS, MIN_JOBS, SUBJECTS, type Landing } from "../landing";
+import { FEATURES } from "../features";
 import { SAMPLE } from "../sample-data";
 import type { Job } from "../types";
 import { landingList } from "../mix";
@@ -8,6 +9,10 @@ import { COLUMNS, toJob, type Row } from "./jobs";
 
 const SKILLS = SUBJECTS.flatMap((s) => (s.kind === "skill" ? [s.skill] : []));
 const OPEN = `j.closed_at is null and j.duplicate_of is null and not j.ai_not_tech and c.active`;
+// A job's level as search filters read it (lib/server/jobs.ts): the AI's reading first when AI facts are on,
+// so a landing page and its "See all jobs" search agree.
+const LEVEL = FEATURES.aiFacts ? `coalesce((select a.level from job_ai a where a.job_id = j.id), j.level)` : `j.level`;
+const LEVEL_SLUG = new Map(LEVELS.map((x) => [x.level as string, x.slug]));
 
 // Postgres word edges (\m \M) as JavaScript ones, for the sample data.
 const jsRe = (re: string) => new RegExp(re.replace(/\\[mM]/g, "\\b"), "i");
@@ -15,9 +20,13 @@ const jsRe = (re: string) => new RegExp(re.replace(/\\[mM]/g, "\\b"), "i");
 /** Open jobs per landing page slug. Every page in allLandings() has an entry (0 when none). */
 async function countAll(): Promise<Map<string, number>> {
   const counts = new Map<string, number>(allLandings().map((l) => [l.slug, 0]));
-  const add = (subject: string, remote: boolean, city: string | null, n: number) => {
-    const slug = `${remote ? "remote-" : ""}${subject}-jobs${city ? `-in-${city}` : ""}`;
-    if (counts.has(slug)) counts.set(slug, (counts.get(slug) ?? 0) + n);
+  // Adds n to a page and to its "any level" twin. Pages that don't exist (skill + level + city) are skipped.
+  const add = (subject: string, remote: boolean, city: string | null, level: string | null, n: number) => {
+    const lv = level ? LEVEL_SLUG.get(level) : undefined;
+    for (const l of lv ? [null, lv] : [null]) {
+      const slug = `${remote ? "remote-" : ""}${l ? `${l}-` : ""}${subject}-jobs${city ? `-in-${city}` : ""}`;
+      if (counts.has(slug)) counts.set(slug, (counts.get(slug) ?? 0) + n);
+    }
   };
   const famSlug = new Map(SUBJECTS.flatMap((s) => (s.kind === "family" ? [[s.family, s.slug] as const] : [])));
   const skillSlug = new Map(SUBJECTS.flatMap((s) => (s.kind === "skill" ? [[s.skill, s.slug] as const] : [])));
@@ -28,54 +37,56 @@ async function countAll(): Promise<Map<string, number>> {
       const subjects = ["tech", famSlug.get(j.family), ...[...j.mustHave, ...j.niceToHave].map((s) => skillSlug.get(s))].filter((x): x is string => !!x);
       const cities = CITIES.filter((ci) => jsRe(ci.re).test(j.location)).map((ci) => ci.slug);
       for (const s of new Set(subjects)) {
-        add(s, false, null, 1);
-        if (remote) add(s, true, null, 1);
-        for (const ci of cities) add(s, false, ci, 1);
+        add(s, false, null, j.level, 1);
+        if (remote) add(s, true, null, j.level, 1);
+        for (const ci of cities) add(s, false, ci, j.level, 1);
       }
     }
     return counts;
   }
 
   const sql = await readyDb();
-  const open = sql`select j.id, j.family, j.setting = 'Remote' as remote, j.skills, j.locations
+  const open = sql`select j.id, j.family, j.setting = 'Remote' as remote, j.skills, j.locations, ${sql.unsafe(LEVEL)} as level
     from jobs j join companies c on c.id = j.company_id where ${sql.unsafe(OPEN)}`;
   const cities = sql`select * from unnest(${CITIES.map((x) => x.slug)}::text[], ${CITIES.map((x) => x.re)}::text[]) as ci(slug, re)`;
   // City matching (a regex per city over every location) is the slow part, so it runs once and feeds both counts.
+  // City + skill pages have no level version, so that count isn't split by level.
   const [byFamily, bySkill, byCityAll] = await Promise.all([
-    sql<{ family: string; remote: boolean; n: number }[]>`with o as (${open}) select family, remote, count(*)::int as n from o group by family, remote`,
-    sql<{ skill: string; remote: boolean; n: number }[]>`with o as (${open})
-      select s as skill, remote, count(*)::int as n from o cross join unnest(o.skills) s where s = any(${SKILLS}::text[]) group by s, remote`,
-    sql<{ city: string; family: string | null; skill: string | null; n: number }[]>`with o as (${open}), ci as (${cities}),
-      oc as materialized (select ci.slug as city, o.family, o.skills from o join ci on exists (select 1 from unnest(o.locations) l where l ~* ci.re))
-      select city, family, null::text as skill, count(*)::int as n from oc group by city, family
+    sql<{ family: string; remote: boolean; level: string | null; n: number }[]>`with o as (${open})
+      select family, remote, level, count(*)::int as n from o group by family, remote, level`,
+    sql<{ skill: string; remote: boolean; level: string | null; n: number }[]>`with o as (${open})
+      select s as skill, remote, level, count(*)::int as n from o cross join unnest(o.skills) s where s = any(${SKILLS}::text[]) group by s, remote, level`,
+    sql<{ city: string; family: string | null; skill: string | null; level: string | null; n: number }[]>`with o as (${open}), ci as (${cities}),
+      oc as materialized (select ci.slug as city, o.family, o.skills, o.level from o join ci on exists (select 1 from unnest(o.locations) l where l ~* ci.re))
+      select city, family, null::text as skill, level, count(*)::int as n from oc group by city, family, level
       union all
-      select city, null, s, count(*)::int from oc cross join unnest(oc.skills) s where s = any(${SKILLS}::text[]) group by city, s`,
+      select city, null, s, null, count(*)::int from oc cross join unnest(oc.skills) s where s = any(${SKILLS}::text[]) group by city, s`,
   ]);
-  const byCity = byCityAll.filter((r) => r.family !== null) as { city: string; family: string; n: number }[];
+  const byCity = byCityAll.filter((r) => r.family !== null) as { city: string; family: string; level: string | null; n: number }[];
   const byCitySkill = byCityAll.filter((r) => r.skill !== null) as { city: string; skill: string; n: number }[];
   for (const r of byFamily) {
     const f = famSlug.get(r.family);
-    add("tech", false, null, r.n);
-    if (r.remote) add("tech", true, null, r.n);
+    add("tech", false, null, r.level, r.n);
+    if (r.remote) add("tech", true, null, r.level, r.n);
     if (f) {
-      add(f, false, null, r.n);
-      if (r.remote) add(f, true, null, r.n);
+      add(f, false, null, r.level, r.n);
+      if (r.remote) add(f, true, null, r.level, r.n);
     }
   }
   for (const r of bySkill) {
     const s = skillSlug.get(r.skill);
     if (!s) continue;
-    add(s, false, null, r.n);
-    if (r.remote) add(s, true, null, r.n);
+    add(s, false, null, r.level, r.n);
+    if (r.remote) add(s, true, null, r.level, r.n);
   }
   for (const r of byCity) {
-    add("tech", false, r.city, r.n);
+    add("tech", false, r.city, r.level, r.n);
     const f = famSlug.get(r.family);
-    if (f) add(f, false, r.city, r.n);
+    if (f) add(f, false, r.city, r.level, r.n);
   }
   for (const r of byCitySkill) {
     const s = skillSlug.get(r.skill);
-    if (s) add(s, false, r.city, r.n);
+    if (s) add(s, false, r.city, null, r.n);
   }
   return counts;
 }
@@ -127,7 +138,8 @@ export async function landingData(l: Landing): Promise<LandingData> {
         (l.subject.kind !== "family" || j.family === l.subject.family) &&
         (l.subject.kind !== "skill" || [...j.mustHave, ...j.niceToHave].includes(l.subject.skill)) &&
         (!l.remote || j.setting === "Remote") &&
-        (!l.city || jsRe(l.city.re).test(j.location)),
+        (!l.city || jsRe(l.city.re).test(j.location)) &&
+        (!l.level || j.level === l.level.level),
     );
     const by = new Map<string, { slug: string; name: string; jobs: number }>();
     for (const j of hit) by.set(j.companyId, { slug: j.companyId, name: j.company.name, jobs: (by.get(j.companyId)?.jobs ?? 0) + 1 });
@@ -150,6 +162,7 @@ export async function landingData(l: Landing): Promise<LandingData> {
   if (l.subject.kind === "skill") conds.push(sql`j.skills @> ${[l.subject.skill]}::text[]`);
   if (l.remote) conds.push(sql`j.setting = 'Remote'`);
   if (l.city) conds.push(sql`exists (select 1 from unnest(j.locations) loc where loc ~* ${l.city.re})`);
+  if (l.level) conds.push(sql`${sql.unsafe(LEVEL)} = ${l.level.level}`);
   const where = conds.reduce((a, b) => sql`${a} and ${b}`);
 
   const [rows, [s], top] = await Promise.all([
@@ -196,8 +209,14 @@ export async function jobLandings(job: Job, locations: string[]): Promise<(Landi
     l.subject.kind === "all" ||
     (l.subject.kind === "family" && l.subject.family === job.family) ||
     (l.subject.kind === "skill" && skills.has(l.subject.skill));
-  const fits = live.filter((l) => mine(l) && (l.remote ? job.setting === "Remote" : true) && (l.city ? cities.has(l.city.slug) : true));
-  // Most specific first (a city or remote page), then by size; keep it short.
-  const score = (l: Landing) => (l.city || l.remote ? 0 : 1) + (l.subject.kind === "all" ? 1 : 0);
+  const fits = live.filter(
+    (l) =>
+      mine(l) &&
+      (l.remote ? job.setting === "Remote" : true) &&
+      (l.city ? cities.has(l.city.slug) : true) &&
+      (l.level ? l.level.level === job.level : true),
+  );
+  // Most specific first (a city, remote or level page), then by size; keep it short.
+  const score = (l: Landing) => (l.city || l.remote || l.level ? 0 : 1) + (l.subject.kind === "all" ? 1 : 0);
   return fits.sort((a, b) => score(a) - score(b) || b.jobs - a.jobs).slice(0, 10);
 }

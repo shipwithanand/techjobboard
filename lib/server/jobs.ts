@@ -352,6 +352,12 @@ export interface JobPage {
   job: Job;
   /** Open on the company's board right now (and the company is still collected). */
   open: boolean;
+  /**
+   * Open and shown on the site: not a duplicate of another posting and not judged non-tech by the AI.
+   * Only these pages get JobPosting markup and are indexed (the sitemap lists the same set), so Google
+   * never sees two listings for one job.
+   */
+  listed: boolean;
   description: string;
   responsibilities: string[];
   requirements: string[];
@@ -368,11 +374,12 @@ export async function getJobPage(id: number): Promise<JobPage | null> {
     const job = SAMPLE.find((j) => j.id === id);
     if (!job) return null;
     const now = new Date();
-    return { job, open: !job.closed, description: job.summary.join("\n"), responsibilities: job.summary, requirements: [], locations: [job.location], postedAt: new Date(now.getTime() - job.postedHoursAgo * H), updatedAt: now, domain: job.company.domain ?? null };
+    return { job, open: !job.closed, listed: !job.closed, description: job.summary.join("\n"), responsibilities: job.summary, requirements: [], locations: [job.location], postedAt: new Date(now.getTime() - job.postedHoursAgo * H), updatedAt: now, domain: job.company.domain ?? null };
   }
   const sql = await readyDb();
-  const rows = await sql<(Row & { full_description: string; locations: string[]; updated_at: Date; company_active: boolean })[]>`
-    select ${sql.unsafe(COLUMNS)}, j.description as full_description, j.locations, j.updated_at, c.active as company_active
+  const rows = await sql<(Row & { full_description: string; locations: string[]; updated_at: Date; company_active: boolean; hidden: boolean })[]>`
+    select ${sql.unsafe(COLUMNS)}, j.description as full_description, j.locations, j.updated_at, c.active as company_active,
+      (j.duplicate_of is not null or j.ai_not_tech) as hidden
     from jobs j join companies c on c.id = j.company_id where j.id = ${id}`;
   const r = rows[0];
   if (!r) return null;
@@ -382,6 +389,7 @@ export async function getJobPage(id: number): Promise<JobPage | null> {
   return {
     job,
     open,
+    listed: open && !r.hidden,
     description: r.full_description,
     responsibilities: r.responsibilities,
     requirements: r.requirements,

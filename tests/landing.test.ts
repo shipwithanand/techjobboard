@@ -13,7 +13,8 @@ test("landing addresses round-trip", () => {
 });
 
 test("landing addresses that don't name a page", () => {
-  for (const s of ["jobs", "react", "react-jobs-in-mars", "remote-react-jobs-in-austin-tx", "cobol-jobs", "48213-stripe-engineer", "search", "companies"]) {
+  for (const s of ["jobs", "react", "react-jobs-in-mars", "remote-react-jobs-in-austin-tx", "cobol-jobs", "48213-stripe-engineer", "search", "companies",
+    "senior-jobs", "mid-python-jobs", "senior-python-jobs-in-austin-tx", "senior-remote-python-jobs"]) {
     assert.equal(parseLanding(s), null, s);
   }
 });
@@ -30,6 +31,20 @@ test("landing titles", () => {
   assert.equal(t("remote-devops-sre-jobs"), "Remote DevOps, SRE and infrastructure jobs");
   assert.equal(t("remote-qa-engineer-jobs"), "Remote QA and test engineer jobs");
   assert.equal(t("remote-machine-learning-engineer-jobs"), "Remote machine learning and AI engineer jobs");
+  assert.equal(t("senior-golang-jobs"), "Senior Go jobs");
+  assert.equal(t("remote-senior-python-jobs"), "Remote senior Python jobs");
+  assert.equal(t("entry-level-software-engineer-jobs"), "Entry-level software engineer jobs");
+  assert.equal(t("intern-tech-jobs"), "Software and tech internships");
+  assert.equal(t("remote-intern-python-jobs"), "Remote Python internships");
+  assert.equal(t("staff-backend-engineer-jobs-in-seattle-wa"), "Staff and principal backend engineer jobs in Seattle, WA");
+  assert.equal(t("senior-tech-jobs-in-austin-tx"), "Senior software and tech jobs in Austin, TX");
+});
+
+test("level pages", () => {
+  const all = allLandings();
+  assert.ok(all.some((l) => l.slug === "senior-golang-jobs"));
+  assert.ok(!all.some((l) => l.level && l.city && l.subject.kind === "skill"), "no skill + level + city pages");
+  assert.equal(landingSearchHref(parseLanding("remote-senior-python-jobs")!), "/search?level=Senior&setting=Remote&include=Python");
 });
 
 test("landing pages open the matching search", () => {

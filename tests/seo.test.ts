@@ -50,6 +50,14 @@ test("JobPosting markup", () => {
   assert.equal(remote.jobLocation, undefined);
   assert.equal(remote.baseSalary, undefined);
   assert.match(String(remote.description), /<li>Ship<\/li>/);
+
+  // An office job we can't place is still an office job in the US, not a remote one.
+  const unplaced = jobPostingJsonLd({ ...job, setting: "Onsite", pay: [120, 120] }, { description: "x", responsibilities: [], requirements: [], locations: ["Building 4"], postedAt: new Date(), domain: null }, "u");
+  assert.equal(unplaced.jobLocationType, undefined);
+  assert.equal(unplaced.applicantLocationRequirements, undefined);
+  assert.deepEqual(unplaced.jobLocation, { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: "US" } });
+  assert.deepEqual((unplaced.baseSalary as { value: unknown }).value, { "@type": "QuantitativeValue", value: 120000, unitText: "YEAR" });
+  assert.equal(unplaced.directApply, false);
 });
 
 test("breadcrumb markup", () => {

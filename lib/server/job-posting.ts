@@ -90,8 +90,8 @@ export function descriptionHtml(job: Job, x: JobPageExtras): string {
   return out.join("");
 }
 
-/** How far ahead validThrough points. Pages re-render every 30 minutes and a closed job loses its markup,
- * so this only tells Google "still open" for jobs we keep checking. */
+/** How far ahead validThrough points. Job pages render on every visit and a closed job loses its markup
+ * (and Google is told through the Indexing API), so this only tells Google "still open" for jobs we keep checking. */
 const VALID_DAYS = 30;
 
 export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string, now = new Date()): Record<string, unknown> {
@@ -118,6 +118,8 @@ export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string, no
       ...(x.logoUrl ? { logo: x.logoUrl } : {}),
     },
     identifier: { "@type": "PropertyValue", name: job.company.name, value: String(job.id) },
+    // The Apply button sends people on to the employer's own form, so applying isn't "direct" in
+    // Google's sense (no extra steps on our site). Saying true here would be wrong.
     directApply: false,
     url: pageUrl,
   };
@@ -126,8 +128,13 @@ export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string, no
       "@type": "Place",
       address: { "@type": "PostalAddress", ...(p.city ? { addressLocality: p.city } : {}), addressRegion: p.state, addressCountry: "US" },
     }));
+  } else if (!remote) {
+    // An office job whose place we couldn't read: every job here is in the US, so say that much.
+    // (Marking it remote, as before, would tell Google a falsehood and can get the listing dropped.)
+    ld.jobLocation = { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: "US" } };
   }
-  if (remote || !unique.length) {
+  if (remote) {
+    // Google: TELECOMMUTE only for fully remote jobs, with where applicants may live.
     ld.jobLocationType = "TELECOMMUTE";
     ld.applicantLocationRequirements = { "@type": "Country", name: "USA" };
   }
@@ -139,7 +146,10 @@ export function jobPostingJsonLd(job: Job, x: JobPageExtras, pageUrl: string, no
     ld.baseSalary = {
       "@type": "MonetaryAmount",
       currency: "USD",
-      value: { "@type": "QuantitativeValue", minValue: job.pay[0] * 1000, maxValue: job.pay[1] * 1000, unitText: "YEAR" },
+      value:
+        job.pay[0] === job.pay[1]
+          ? { "@type": "QuantitativeValue", value: job.pay[0] * 1000, unitText: "YEAR" }
+          : { "@type": "QuantitativeValue", minValue: job.pay[0] * 1000, maxValue: job.pay[1] * 1000, unitText: "YEAR" },
     };
   }
   return ld;

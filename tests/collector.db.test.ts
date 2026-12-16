@@ -450,6 +450,32 @@ test("a rate-limited ATS backs off, then is left for the next run; other ATSs ke
   assert.deepEqual([rip?.status, rip?.feed_jobs], ["few_jobs", 100], "3 of 100 is judged on the whole feed");
 });
 
+test("verifier: a slow board times out without holding up the rest; list-only systems are read by the collector", async () => {
+  await addCandidates(sql, [{ ats: "lever", board: "slowco", name: "Slow Co" }, ...["fast1", "fast2", "fast3"].map((b) => ({ ats: "lever" as const, board: b, name: b })), { ats: "bamboohr", board: "bamboo-co", name: "Bamboo Co" }], "test");
+  const jobs = (p: string): Posting[] => Array.from({ length: 12 }, (_, i) => ({ ...gh[0], atsJobId: `${p}${i}`, title: `Software Engineer ${i}`, locations: ["Austin, TX"] }));
+  const done: string[] = [];
+  const t0 = Date.now();
+  const s = await runVerifier({
+    sql,
+    budgetMs: 60_000,
+    gaps: { lever: 0, bamboohr: 0 },
+    boardTimeoutMs: 300,
+    fetcher: async (_a, board) => {
+      if (board === "slowco") await new Promise((r) => setTimeout(r, 2_000));
+      done.push(board);
+      return jobs(board);
+    },
+  });
+  assert.ok(Date.now() - t0 < 1_900, "the run does not wait for the slow board");
+  assert.ok(["fast1", "fast2", "fast3", "bamboo-co"].every((b) => done.includes(b)));
+  assert.equal(s.byAts?.lever.timeouts, 1);
+  const [slow] = await sql`select status, last_error from board_candidates where board = 'slowco'`;
+  assert.deepEqual([slow.status, slow.last_error], ["error", "timed out after 0 s"]);
+  const [bb] = await sql`select open_jobs, next_check_at from companies where board = 'bamboo-co'`;
+  assert.deepEqual({ ...bb }, { open_jobs: 0, next_check_at: null }, "promoted, first read left to the collector");
+  assert.equal(s.byAts?.bamboohr.live, 1);
+});
+
 test("verifier: a board that throws inside the check is recorded, and the run goes on", async () => {
   await addCandidates(sql, ["boom1", "ok1", "boom2", "ok2", "ok3"].map((b) => ({ ats: "lever" as const, board: b, name: b })), "test");
   const jobs: Posting[] = Array.from({ length: 12 }, (_, i) => ({ ...gh[0], atsJobId: `ok${i}`, title: `Software Engineer ${i}`, locations: ["Boston, MA"] }));

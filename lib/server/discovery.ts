@@ -375,28 +375,57 @@ export async function addCandidates(sql: postgres.Sql, list: Candidate[], source
 // Verifier
 
 const RETRY_DAYS = Number(process.env.CANDIDATE_RETRY_DAYS ?? 30);
-/** Stop promoting new companies once the database is this big (Neon free = 1 GB). */
-const MAX_DB_MB = Number(process.env.MAX_DB_MB ?? 700);
-const VERIFY_CONCURRENCY = Number(process.env.VERIFY_CONCURRENCY ?? 4);
+/**
+ * Stop promoting new companies once the database is this big. It was 700 MB for Neon's free
+ * plan (1 GB). Since Dec 13 the database is on Neon Launch, where storage has no cap and costs
+ * $0.35 per GB-month, so the guard is now only there to stop a runaway (Dec 16: 677 MB, which
+ * would have stopped promotions within a day).
+ */
+const MAX_DB_MB = Number(process.env.MAX_DB_MB ?? 3000);
+/**
+ * Boards checked at the same time. Each hiring system keeps its own polite lane (ATS_GAP_MS and
+ * ATS_MAX_IN_FLIGHT), so more workers only means different systems are checked side by side:
+ * before Dec 16 four workers spent most of the run waiting on a few slow boards.
+ */
+const VERIFY_CONCURRENCY = Number(process.env.VERIFY_CONCURRENCY ?? 12);
 /** Pause per worker between boards, so a big batch doesn't trip the ATS's rate limits. */
 const VERIFY_PAUSE_MS = Number(process.env.VERIFY_PAUSE_MS ?? 250);
+/** A board that takes longer than this to list is recorded as an error and tried again tomorrow. */
+const BOARD_TIMEOUT_MS = Number(process.env.VERIFY_BOARD_TIMEOUT_MS ?? 150_000);
 /** Failures (not 404s) before a board is called dead. */
 const MAX_ERROR_ATTEMPTS = 4;
 /**
  * Minimum gap between two requests to the same ATS, across all workers. Greenhouse answered
  * HTTP 429 to ~800 boards when four workers checked it back to back (Dec 10), so it gets its own
- * slow lane; the other ATSs keep the per-worker pause only.
+ * slow lane. Since Dec 16 every system has a lane, because twelve workers could otherwise all
+ * land on one of them at once.
  */
 const ATS_GAP_MS: Partial<Record<AtsName, number>> = {
   greenhouse: Number(process.env.VERIFY_GREENHOUSE_GAP_MS ?? 1500),
   lever: Number(process.env.VERIFY_LEVER_GAP_MS ?? 500),
+  ashby: Number(process.env.VERIFY_ASHBY_GAP_MS ?? 500),
+  workable: Number(process.env.VERIFY_WORKABLE_GAP_MS ?? 1000),
+  smartrecruiters: Number(process.env.VERIFY_SMARTRECRUITERS_GAP_MS ?? 1000),
+  workday: Number(process.env.VERIFY_WORKDAY_GAP_MS ?? 2000),
+  gem: Number(process.env.VERIFY_GEM_GAP_MS ?? 500),
   rippling: Number(process.env.VERIFY_RIPPLING_GAP_MS ?? 1000),
+  recruitee: Number(process.env.VERIFY_RECRUITEE_GAP_MS ?? 500),
   icims: Number(process.env.VERIFY_ICIMS_GAP_MS ?? 1000),
   eightfold: Number(process.env.VERIFY_EIGHTFOLD_GAP_MS ?? 1000),
   oracle: Number(process.env.VERIFY_ORACLE_GAP_MS ?? 1000),
   bamboohr: Number(process.env.VERIFY_BAMBOOHR_GAP_MS ?? 500),
   jobvite: Number(process.env.VERIFY_JOBVITE_GAP_MS ?? 1000),
 };
+/**
+ * Boards of one system being checked at once. Listing some boards takes minutes (a big Oracle
+ * site, a Workday tenant paging through thousands of jobs); this stops them from holding every
+ * worker while the other systems' boards wait.
+ */
+const ATS_MAX_IN_FLIGHT = Number(process.env.VERIFY_MAX_PER_ATS ?? 3);
+/** Systems whose readers fetch one page per job description. A board of theirs that goes live is
+ *  read in full by the next collector run instead of inside the verifier, so the verifier keeps
+ *  checking boards (that first read can take minutes). */
+const LIST_ONLY = new Set<AtsName>(["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr", "jobvite"]);
 /** After a 429 an ATS waits 1, 2, 4 ... minutes; after this many 429s in a row it is left for the next run. */
 const MAX_RATE_LIMITS = Number(process.env.VERIFY_MAX_429 ?? 4);
 
@@ -412,6 +441,8 @@ export interface VerifySummary {
   rateLimited?: number;
   /** ATSs that kept answering 429 and were left for the next run. */
   paused?: string[];
+  /** Per hiring system: boards checked, went live, and the seconds spent listing them. */
+  byAts?: Record<string, { checked: number; live: number; seconds: number; timeouts: number }>;
   ms: number;
 }
 
@@ -523,6 +554,8 @@ export async function runVerifier(opts: {
   /** Tests: per-ATS gaps and the first 429 back-off, in ms. */
   gaps?: Partial<Record<AtsName, number>>;
   backoffMs?: number;
+  /** Tests: the per-board time limit, in ms. */
+  boardTimeoutMs?: number;
 }): Promise<VerifySummary> {
   const sql = opts.sql ?? db();
   const t0 = Date.now();
@@ -533,7 +566,9 @@ export async function runVerifier(opts: {
     opts.fetcher ??
     ((ats: AtsName, board: string) => (ats === "workday" ? listWorkdayPostings(board) : ats === "rippling" ? listRipplingPostings(board) : ats === "icims" ? listIcimsPostings(board) : ats === "eightfold" ? listEightfoldPostings(board) : ats === "oracle" ? listOraclePostings(board) : ats === "bamboohr" ? listBamboohrPostings(board) : ats === "jobvite" ? listJobvitePostings(board) : FETCHERS[ats](board)));
   const deadline = t0 + opts.budgetMs - 30_000;
-  let budgetLeft = opts.limit ?? 3000;
+  let budgetLeft = opts.limit ?? 20_000;
+  const byAts: NonNullable<VerifySummary["byAts"]> = {};
+  const stat = (ats: AtsName) => (byAts[ats] ??= { checked: 0, live: 0, seconds: 0, timeouts: 0 });
 
   // Per-ATS lanes: when each ATS may be called next, and how many 429s in a row it gave.
   const nextAt = new Map<AtsName, number>();
@@ -559,6 +594,7 @@ export async function runVerifier(opts: {
     select id, ats, board, name, attempts from board_candidates
     where ats in ${sql(ATS_NAMES)}
       and not (ats = any(${[...paused]}::text[]))
+      and not (id = any(${[...taken]}::int[]))
       and (status = 'new' or (status in ('few_jobs', 'dead', 'error', 'blocked') and next_check_at <= now()))
     -- New boards first; within them, take turns between hiring systems so every lane keeps
     -- working (a new source's boards don't wait behind thousands from an older one).
@@ -569,10 +605,23 @@ export async function runVerifier(opts: {
     if (!(await takeTurn(c.ats))) return;
     s.checked++;
     let postings: Posting[];
+    const st = stat(c.ats);
+    st.checked++;
+    const started = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      postings = await fetchBoard(c.ats, c.board);
+      // A board that takes too long is given up for this run (its request may still finish in
+      // the background; the result is ignored) and tried again tomorrow.
+      postings = await Promise.race([
+        fetchBoard(c.ats, c.board),
+        new Promise<never>((_, reject) => {
+          const limit = opts.boardTimeoutMs ?? BOARD_TIMEOUT_MS;
+          timer = setTimeout(() => reject(new AtsError(`timed out after ${Math.round(limit / 1000)} s`, null)), limit);
+        }),
+      ]);
       strikes.set(c.ats, 0);
     } catch (e) {
+      if (/^timed out after/.test((e as Error).message)) st.timeouts++;
       const status = e instanceof AtsError ? e.status : null;
       if (status === 429) {
         // Rate limited: this ATS slows down (or stops for this run); the board is tried again without a strike.
@@ -594,6 +643,9 @@ export async function runVerifier(opts: {
           next_check_at = now() + ${gone ? RETRY_DAYS * 24 : 24}::int * interval '1 hour'
         where id = ${c.id}`;
       return;
+    } finally {
+      clearTimeout(timer);
+      st.seconds += (Date.now() - started) / 1000;
     }
     const ids = new Set<string>();
     let tech = 0;
@@ -653,9 +705,11 @@ export async function runVerifier(opts: {
       return;
     }
     const slug = await uniqueSlug(sql, name, c.ats);
+    // List-only systems: no next_check_at, so the next collector run reads them first.
+    const listOnly = LIST_ONLY.has(c.ats);
     const [co] = await sql`
       insert into companies (slug, name, ats, board, color, source, strict_titles, next_check_at)
-      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', ${signalStrict || needsStrictTitles(tech, feed)}, now() + interval '1 hour')
+      values (${slug}, ${name}, ${c.ats}, ${c.board}, ${colorFor(slug)}, 'discovered', ${signalStrict || needsStrictTitles(tech, feed)}, ${listOnly ? null : sql`now() + interval '1 hour'`})
       -- A discovered company switched off earlier comes back on when it qualifies again.
       on conflict (ats, board) do update set active = true where companies.source = 'discovered' and not companies.active
       returning id, slug, name, ats, board, open_jobs, consecutive_failures, last_error, strict_titles, domain, source`;
@@ -665,42 +719,81 @@ export async function runVerifier(opts: {
       where id = ${c.id}`;
     if (!co) return; // already a company
     s.promoted.push(co.slug as string);
+    st.live++;
     // First collection with the postings we already have: the company is live now, not in 2 hours.
-    // (Workday, Rippling, iCIMS, Eightfold, Oracle, BambooHR and Jobvite postings here have no descriptions yet: collect them for real.)
-    const listOnly = ["workday", "rippling", "icims", "eightfold", "oracle", "bamboohr", "jobvite"].includes(c.ats);
-    await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, listOnly ? undefined : async () => postings);
+    // Postings from list-only systems have no descriptions yet; reading them one by one would hold
+    // this worker for minutes, so the next collector run (every 3 hours) reads those instead.
+    if (listOnly) {
+      await sql`update companies set next_check_at = null where id = ${co.id}`;
+      return;
+    }
+    await collectCompany(co as Parameters<typeof collectCompany>[0], null, sql, async () => postings);
   };
 
-  while (Date.now() < deadline && budgetLeft > 0 && !s.stopped) {
-    const batch = await due(Math.min(VERIFY_CONCURRENCY * 10, budgetLeft));
-    if (!batch.length) break;
-    budgetLeft -= batch.length;
-    let i = 0;
-    const worker = async () => {
-      while (i < batch.length && Date.now() < deadline && !s.stopped) {
-        // Take the next board before any wait: another worker may take the last one meanwhile.
-        // (Before PR 24 the 429 pause came first, so a worker could wake up past the end of the
-        // batch and crash the whole run with "reading 'id' of undefined".)
-        const c = batch[i++];
-        if (!c) break;
-        if (paused.has(c.ats)) continue; // left as it is for the next run
-        // One bad board never stops the run: its error is recorded, and if even that fails, logged.
-        await check(c).catch(async (e) => {
+  // One shared queue that is topped up as it drains, so a slow board holds up only its own
+  // worker (before Dec 16 every batch of 40 waited for its slowest board).
+  const taken = new Set<number>();
+  const queue: CandidateRow[] = [];
+  const inFlight = new Map<AtsName, number>();
+  let exhausted = false;
+  let refilling: Promise<void> | null = null;
+  const refill = () =>
+    (refilling ??= (async () => {
+      try {
+        if (exhausted || budgetLeft <= 0) return;
+        const rows = await due(Math.min(VERIFY_CONCURRENCY * 20, budgetLeft));
+        if (!rows.length) exhausted = true;
+        budgetLeft -= rows.length;
+        for (const r of rows) taken.add(r.id), queue.push(r);
+        // Re-measure now and then: each promotion adds jobs.
+        s.dbMb = await dbSizeMb(sql);
+      } finally {
+        refilling = null;
+      }
+    })());
+  /** The next board whose system has a free slot (paused systems' boards are dropped for this run). */
+  const next = (): CandidateRow | null => {
+    for (let k = 0; k < queue.length; k++) {
+      const c = queue[k];
+      if (paused.has(c.ats)) {
+        queue.splice(k--, 1);
+        continue;
+      }
+      // A system that just answered 429 goes single file until it answers normally again.
+      const cap = (strikes.get(c.ats) ?? 0) > 0 ? 1 : ATS_MAX_IN_FLIGHT;
+      if ((inFlight.get(c.ats) ?? 0) < cap) return queue.splice(k, 1)[0];
+    }
+    return null;
+  };
+  const worker = async () => {
+    while (Date.now() < deadline && !s.stopped) {
+      if (queue.length < VERIFY_CONCURRENCY * 2) await refill();
+      const c = next();
+      if (!c) {
+        if (exhausted && !queue.length) break;
+        // Everything left belongs to systems that are busy: wait for a slot.
+        await sleep(200);
+        continue;
+      }
+      inFlight.set(c.ats, (inFlight.get(c.ats) ?? 0) + 1);
+      // One bad board never stops the run: its error is recorded, and if even that fails, logged.
+      await check(c)
+        .catch(async (e) => {
           s.errors++;
           await sql`update board_candidates set status = 'error', attempts = attempts + 1, checked_at = now(), last_error = ${`internal: ${String(e?.message ?? e)}`.slice(0, 200)}, next_check_at = now() + interval '1 day' where id = ${c.id}`.catch(
             (e2) => console.error(`verifier: could not record error for ${c.ats}/${c.board}: ${(e2 as Error).message}`),
           );
-        });
-        await sleep(VERIFY_PAUSE_MS);
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(VERIFY_CONCURRENCY, batch.length) }, worker));
-    // Re-measure now and then: each promotion adds jobs.
-    s.dbMb = await dbSizeMb(sql);
-  }
+        })
+        .finally(() => inFlight.set(c.ats, (inFlight.get(c.ats) ?? 1) - 1));
+      await sleep(VERIFY_PAUSE_MS);
+    }
+  };
+  await Promise.all(Array.from({ length: VERIFY_CONCURRENCY }, worker));
+  s.dbMb = await dbSizeMb(sql);
   const [{ n }] = await sql`select count(*)::int as n from board_candidates where status = 'new' or (status in ('few_jobs', 'dead', 'error', 'blocked') and next_check_at <= now())`;
   s.remaining = n;
   if (paused.size) s.paused = [...paused];
+  s.byAts = byAts;
   s.ms = Date.now() - t0;
   return s;
 }

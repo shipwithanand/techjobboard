@@ -21,6 +21,10 @@ on:
         description: "Only these URL patterns, comma-separated (blank = all hiring systems)"
         type: string
         default: ""
+      verify_minutes:
+        description: "Minutes to spend checking waiting boards (up to 120)"
+        type: string
+        default: "120"
 
 concurrency:
   group: discover-companies
@@ -54,6 +58,10 @@ jobs:
           CC_BUDGET_MINUTES: "150"
         run: npm run discover -- crawl
       - name: Verify candidates
+        timeout-minutes: 130
         env:
-          VERIFY_BUDGET_MINUTES: "45"
+          # Daily runs check for 90 minutes (Dec 16: ~15,000 boards were waiting and 45 minutes
+          # checked ~1,500 a day). Actions minutes are free for this public repo; the database is
+          # awake all day for the site anyway, so a longer check adds little Neon cost.
+          VERIFY_BUDGET_MINUTES: ${{ inputs.verify_minutes || '90' }}
         run: npm run discover -- verify

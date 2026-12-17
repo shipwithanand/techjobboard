@@ -1,0 +1,21 @@
+# ONE-OFF, READ-ONLY: numbers for the December "Tech Hiring Pulse" report. Every query runs in a
+# READ ONLY transaction; writes nothing. Remove before any merge.
+name: Pulse report numbers (read-only)
+on:
+  push:
+    branches: [claude/project-thread-0y3a9i]
+    paths: [scripts/pulse-report.ts, .github/workflows/pulse-report.yml]
+jobs:
+  numbers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --import tsx scripts/pulse-report.ts

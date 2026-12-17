@@ -112,6 +112,47 @@ async function main() {
       from jobs j join companies c on c.id = j.company_id where ${LIVE} group by 1 order by n desc`);
     await q("yoe", `select substring(j.yoe from '^[0-9]+')::int y, count(*)::int n from jobs j join companies c on c.id = j.company_id
       where ${LIVE} and j.yoe <> '' group by 1 order by 1`);
+    await q("metros", `with m(metro, re) as (values
+        ('San Francisco Bay Area', 'san francisco|palo alto|mountain view|sunnyvale|san jose|santa clara|san mateo|menlo park|redwood city|oakland|cupertino|fremont|south san francisco|foster city|san carlos|milpitas|emeryville|berkeley'),
+        ('New York City', 'new york|brooklyn|manhattan|\\mnyc\\M'),
+        ('Seattle area', 'seattle|redmond|bellevue|kirkland'),
+        ('Washington DC area', 'washington,? d\\.?c|district of columbia|arlington|mclean|reston|herndon|chantilly|annapolis junction|fort meade|columbia, md|bethesda|alexandria|fairfax|tysons|springfield, va|vienna, va|rockville|laurel, md|ashburn|dulles'),
+        ('Los Angeles area', 'los angeles|santa monica|hawthorne|irvine|costa mesa|el segundo|culver city|pasadena|long beach|playa vista|burbank|torrance'),
+        ('Boston area', 'boston|cambridge, ma|cambridge, massachusetts|waltham|somerville|burlington, ma|lexington, ma|bedford, ma'),
+        ('Austin', 'austin'),
+        ('Chicago', 'chicago'),
+        ('Denver/Boulder', 'denver|boulder|aurora, co|colorado springs'),
+        ('San Diego', 'san diego'),
+        ('Atlanta', 'atlanta'),
+        ('Dallas–Fort Worth', 'dallas|fort worth|plano|irving|richardson, tx|frisco'),
+        ('Houston', 'houston'),
+        ('Raleigh–Durham', 'raleigh|durham|research triangle|cary, nc|morrisville'),
+        ('Richmond, VA', 'richmond, va|richmond, virginia'),
+        ('Nashville', 'nashville'),
+        ('Pittsburgh', 'pittsburgh'),
+        ('Huntsville', 'huntsville'),
+        ('Phoenix', 'phoenix|tempe|scottsdale|chandler'),
+        ('Salt Lake City', 'salt lake|lehi|draper|provo'),
+        ('Portland', 'portland, or|portland, oregon|hillsboro'),
+        ('Miami', 'miami'),
+        ('Philadelphia', 'philadelphia'),
+        ('Minneapolis', 'minneapolis|st\\. paul'))
+      select m.metro, count(*)::int n, count(*) filter (where ${PAY_OK})::int paid,
+        percentile_cont(0.5) within group (order by ${MID}) filter (where ${PAY_OK}) as med_pay,
+        count(*) filter (where j.setting='Hybrid')::int hybrid, count(*) filter (where j.setting='Remote')::int remote,
+        count(*) filter (where j.posted_at >= '2026-12-01')::int dec_n,
+        count(*) filter (where j.family = 'ML / AI')::int ml,
+        count(*) filter (where j.clearance_required)::int clearance
+      from jobs j join companies c on c.id = j.company_id join m on exists (select 1 from unnest(j.locations) l where l ~* m.re)
+      where ${LIVE} group by 1 order by n desc`);
+    await q("remote_pay_by_level", `select j.level, j.setting, count(*) filter (where ${PAY_OK})::int paid,
+        percentile_cont(0.5) within group (order by ${MID}) filter (where ${PAY_OK}) as med_pay
+      from jobs j join companies c on c.id = j.company_id where ${LIVE} group by 1,2 order by 1,2`);
+    await q("pay_range_width", `select percentile_cont(0.5) within group (order by j.pay_max::float / nullif(j.pay_min,0)) as med_ratio,
+        count(*) filter (where j.pay_max >= 2 * j.pay_min)::int wide, count(*)::int n
+      from jobs j join companies c on c.id = j.company_id where ${LIVE} and ${PAY_OK} and j.pay_min is not null and j.pay_max is not null`);
+    await q("new_grad_dec", `select count(*) filter (where j.level in ('New grad','Intern'))::int entry, count(*)::int n
+      from jobs j join companies c on c.id = j.company_id where ${LIVE} and j.posted_at >= '2026-12-01'`);
     await q("top_paying_companies", `select c.name, count(*)::int paid, percentile_cont(0.5) within group (order by ${MID}) as med_pay
       from jobs j join companies c on c.id = j.company_id where ${LIVE} and ${PAY_OK} group by c.name having count(*) >= 15 order by med_pay desc limit 20`);
   });

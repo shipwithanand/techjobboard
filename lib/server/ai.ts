@@ -77,7 +77,8 @@ export async function ask<T>(kind: AiKind, system: string, user: string, schema:
       thinking: { type: "disabled" },
       output_config: { effort, format: { type: "json_schema", schema } },
       system,
-      messages: [{ role: "user", content: user }],
+      // A cut can split an emoji in two; a lone half makes the request body invalid JSON.
+      messages: [{ role: "user", content: user.toWellFormed() }],
     });
   } catch (e) {
     if (isCreditError(e)) throw new AiCreditError();

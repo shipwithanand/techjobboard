@@ -93,3 +93,9 @@ test("title sort: missing or odd answers count as unsure, and listed kinds are n
   assert.deepEqual(v.map((x) => x.verdict), ["not_tech", "tech", "unsure", "unsure"]);
   assert.equal(v[0].role_type, "hardware");
 });
+
+test("cutting text in the middle of an emoji leaves a lone half, which toWellFormed repairs", () => {
+  const cut = "Ship it 🚀".slice(0, 9);
+  assert.equal(cut.isWellFormed(), false);
+  assert.equal(cut.toWellFormed().isWellFormed(), true);
+});

@@ -153,6 +153,11 @@ async function main() {
       from jobs j join companies c on c.id = j.company_id where ${LIVE} and ${PAY_OK} and j.pay_min is not null and j.pay_max is not null`);
     await q("new_grad_dec", `select count(*) filter (where j.level in ('New grad','Intern'))::int entry, count(*)::int n
       from jobs j join companies c on c.id = j.company_id where ${LIVE} and j.posted_at >= '2026-12-01'`);
+    await q("overall_pay", `select count(*)::int paid, percentile_cont(0.5) within group (order by ${MID}) as med,
+        percentile_cont(0.25) within group (order by ${MID}) as p25, percentile_cont(0.75) within group (order by ${MID}) as p75
+      from jobs j join companies c on c.id = j.company_id where ${LIVE} and ${PAY_OK}`);
+    await q("overall_pay_noneng_mgmt", `select percentile_cont(0.5) within group (order by ${MID}) as med
+      from jobs j join companies c on c.id = j.company_id where ${LIVE} and ${PAY_OK} and j.family <> 'Eng management'`);
     await q("top_paying_companies", `select c.name, count(*)::int paid, percentile_cont(0.5) within group (order by ${MID}) as med_pay
       from jobs j join companies c on c.id = j.company_id where ${LIVE} and ${PAY_OK} group by c.name having count(*) >= 15 order by med_pay desc limit 20`);
   });

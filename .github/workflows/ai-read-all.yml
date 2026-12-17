@@ -45,6 +45,8 @@ jobs:
           AI_TECH_CHECK: ${{ vars.AI_TECH_CHECK || '0' }}
           AI_TECH_KEEP: ${{ vars.AI_TECH_KEEP || '' }}
         run: |
-          export AI_READ_PER_RUN="$MAX_JOBS"
-          export AI_DAILY_CALLS="$(( MAX_JOBS + 4000 ))"
+          # The number input arrives as "500.0": keep the whole number for the shell math.
+          N="${MAX_JOBS%%.*}"
+          export AI_READ_PER_RUN="$N"
+          export AI_DAILY_CALLS="$(( N + 4000 ))"
           npm run ai-read-jobs

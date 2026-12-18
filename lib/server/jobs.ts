@@ -358,6 +358,8 @@ export interface JobPage {
   locations: string[];
   postedAt: Date;
   updatedAt: Date;
+  /** When we last saw the job live on the company's site (or when it closed); checkedMinutesAgo is based on this. */
+  checkedAt: Date | null;
   domain: string | null;
 }
 
@@ -368,7 +370,7 @@ export async function getJobPage(id: number): Promise<JobPage | null> {
     const job = SAMPLE.find((j) => j.id === id);
     if (!job) return null;
     const now = new Date();
-    return { job, open: !job.closed, description: job.summary.join("\n"), responsibilities: job.summary, requirements: [], locations: [job.location], postedAt: new Date(now.getTime() - job.postedHoursAgo * H), updatedAt: now, domain: job.company.domain ?? null };
+    return { job, open: !job.closed, description: job.summary.join("\n"), responsibilities: job.summary, requirements: [], locations: [job.location], postedAt: new Date(now.getTime() - job.postedHoursAgo * H), updatedAt: now, checkedAt: new Date(now.getTime() - job.checkedMinutesAgo * 60_000), domain: job.company.domain ?? null };
   }
   const sql = await readyDb();
   const rows = await sql<(Row & { full_description: string; locations: string[]; updated_at: Date; company_active: boolean })[]>`
@@ -388,6 +390,7 @@ export async function getJobPage(id: number): Promise<JobPage | null> {
     locations: r.locations,
     postedAt: r.posted_at,
     updatedAt: r.updated_at,
+    checkedAt: r.closed_at ?? r.last_ok_at ?? null,
     domain: job.company.domain ?? null,
   };
 }

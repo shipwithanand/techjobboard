@@ -32,22 +32,17 @@ export interface JobPageParts {
  * Never name the hiring system in here: say "the company's site".
  */
 export function JobDetail({ job, onClose, page }: { job: Job; onClose?: () => void; page?: JobPageParts }) {
-  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, profileReady, user, filters, setFilters } = useStore();
+  const { saved, toggleSave, markApplied, hideCompany, showToast, matchFor, profile, profileReady, user } = useStore();
   const id = job.id;
   const co = job.company;
   const st = saved[id];
   const m = matchFor(job);
   const inSheet = !!onClose;
   const site = `${co.name}'s site`;
-  const companySearch = `/search?company=${encodeURIComponent(co.id)}`;
-  // In search's side sheet, narrow the current search to this company (other filters kept).
-  // On a job page, open search for all of this company's jobs.
-  const companyLink = (children: ReactNode, className: string) =>
-    inSheet ? (
-      <button type="button" className={className} onClick={() => { setFilters({ ...filters, companies: [co.id] }); onClose(); }}>{children}</button>
-    ) : (
-      <Link href={companySearch} className={className}>{children}</Link>
-    );
+  // The company name and logo open the company's page (open jobs, pay by level, places, visas).
+  const companyLink = (children: ReactNode, className: string) => (
+    <Link href={`/companies/${encodeURIComponent(co.id)}`} prefetch={false} className={className}>{children}</Link>
+  );
 
   const applyHref = job.closed ? job.postingUrl ?? job.applyUrl : job.applyUrl;
   const apply = (className: string) => (

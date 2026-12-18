@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const page = await load(slug);
   if (!page) return { title: "Job not found · TechJobBoard", robots: { index: false } };
-  const { job, open } = page;
+  const { job, open, listed } = page;
   const co = job.company.name;
   const title = `${job.title} at ${co}`;
   const description = open
@@ -44,8 +44,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${title} · TechJobBoard`,
     description,
     alternates: { canonical: url },
-    // Closed jobs leave Google's index; their page stays for people with a saved link.
-    robots: open ? { index: true, follow: true } : { index: false, follow: true },
+    // Closed jobs leave Google's index; their page stays for people with a saved link. Duplicates and
+    // jobs hidden as non-tech stay out too (one listing per job in Google).
+    robots: listed ? { index: true, follow: true } : { index: false, follow: true },
     openGraph: { title, description, url, type: "website", siteName: "TechJobBoard" },
     twitter: { card: "summary_large_image", title, description },
   };
@@ -68,7 +69,7 @@ export default async function JobPage({ params }: Props) {
   // Lines we saved as list items come back as bullets; the rest are headings and paragraphs.
   const blocks = descriptionBlocks(page.description, [...page.responsibilities, ...page.requirements]);
   const base = siteUrl();
-  const ld = open ? jobPostingJsonLd(job, { ...page, logoUrl: logoUrlFor(base, page.domain) }, base + path) : null;
+  const ld = page.listed ? jobPostingJsonLd(job, { ...page, logoUrl: logoUrlFor(base, page.domain) }, base + path) : null;
   const crumbs = breadcrumbJsonLd([
     ["Software and tech jobs", `${base}/tech-jobs`],
     [job.company.name, `${base}/companies/${job.companyId}`],

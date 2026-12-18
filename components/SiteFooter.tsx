@@ -36,6 +36,13 @@ const ROWS: { title: string; links: { href: string; label: string }[]; more?: { 
     more: { href: "/tech-jobs", label: "More cities" },
   },
   {
+    title: "Jobs by level",
+    links: ["senior-software-engineer", "entry-level-software-engineer", "intern-software-engineer", "staff-software-engineer", "senior-machine-learning-engineer", "senior-backend-engineer", "remote-senior-tech", "entry-level-tech"]
+      .map((s) => page(`${s}-jobs`))
+      .map((l) => ({ href: landingPath(l), label: landingTitle(l) })),
+    more: { href: "/tech-jobs", label: "More levels" },
+  },
+  {
     title: "Jobs by skill",
     links: SKILL_SLUGS.map((s) => page(`${s}-jobs`)).map((l) => ({ href: landingPath(l), label: landingTitle(l) })),
     more: { href: "/tech-jobs", label: "More skills" },
@@ -93,7 +100,7 @@ export function SiteFooter() {
         </div>
 
         <div className="foot-browse">
-          <h2>Browse software and tech jobs by role, skill and location</h2>
+          <h2>Browse software and tech jobs by role, level, skill and location</h2>
           {ROWS.map((r) => (
             <div key={r.title} className="foot-row">
               <h3>{r.title}</h3>

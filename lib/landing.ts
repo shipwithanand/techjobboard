@@ -1,10 +1,11 @@
 // Landing pages for common searches: "remote React jobs", "backend engineer jobs in Austin, TX".
-// Address: /[remote-]<subject>-jobs[-in-<city>], e.g. /remote-react-jobs, /backend-engineer-jobs-in-seattle-wa.
-// The subject is all tech jobs, one role family or one skill. Pages only go live (sitemap, links,
+// Address: /[remote-][<level>-]<subject>-jobs[-in-<city>], e.g. /remote-react-jobs, /backend-engineer-jobs-in-seattle-wa,
+// /senior-golang-jobs, /remote-entry-level-python-jobs. The subject is all tech jobs, one role family or one skill;
+// the level (optional) is intern, entry-level, senior or staff. Pages only go live (sitemap, links,
 // indexing) when they have enough open jobs; see MIN_JOBS.
 import { emptyFilters } from "./filters";
 import { searchHref } from "./search-url";
-import type { Filters } from "./types";
+import type { Filters, Level } from "./types";
 
 /** Fewer open jobs than this: the page is kept out of the sitemap and links, and marked noindex. */
 export const MIN_JOBS = 10;
@@ -24,12 +25,33 @@ export interface City {
   re: string;
 }
 
+export interface LevelPage {
+  level: Level;
+  slug: string;
+  /** Word before the subject: "Senior" Python jobs. Interns read as "Python internships" instead. */
+  word: string;
+  /** Short name for chips: "Senior", "Internships". */
+  short: string;
+}
+
+/** Levels people search by. Mid is left out: few people search "mid-level" jobs, and most jobs are mid. */
+export const LEVELS: LevelPage[] = [
+  { level: "Intern", slug: "intern", word: "Intern", short: "Internships" },
+  { level: "New grad", slug: "entry-level", word: "Entry-level", short: "Entry-level" },
+  { level: "Senior", slug: "senior", word: "Senior", short: "Senior" },
+  { level: "Staff+", slug: "staff", word: "Staff and principal", short: "Staff and principal" },
+];
+
 export interface Landing {
   slug: string;
   subject: Subject;
   remote: boolean;
   city: City | null;
+  /** Only jobs at this level; null = any level. */
+  level: LevelPage | null;
 }
+
+type Shape = Pick<Landing, "subject" | "remote" | "city"> & { level?: LevelPage | null };
 
 const FAMILY_PAGES: { family: string; slug: string; label: string }[] = [
   { family: "Software", slug: "software-engineer", label: "Software engineer" },
@@ -113,49 +135,71 @@ export const SUBJECTS: Subject[] = [
 const BY_SUBJECT = new Map(SUBJECTS.map((s) => [s.slug, s]));
 const BY_CITY = new Map(CITIES.map((x) => [x.slug, x]));
 
-export function landingSlug(subject: Subject, remote: boolean, city: City | null): string {
-  return `${remote ? "remote-" : ""}${subject.slug}-jobs${city ? `-in-${city.slug}` : ""}`;
+const BY_LEVEL = new Map(LEVELS.map((x) => [x.slug, x]));
+
+export function landingSlug(subject: Subject, remote: boolean, city: City | null, level: LevelPage | null = null): string {
+  return `${remote ? "remote-" : ""}${level ? `${level.slug}-` : ""}${subject.slug}-jobs${city ? `-in-${city.slug}` : ""}`;
 }
+
+/**
+ * Which pages exist. A level goes with any subject anywhere or remote, but in a city only with all
+ * tech jobs or a role family ("Senior backend engineer jobs in Austin, TX"): skill + level + city
+ * pages would almost all be too thin to show.
+ */
+const exists = (subject: Subject, remote: boolean, city: City | null, level: LevelPage | null) =>
+  !(remote && city) && !(level && city && subject.kind === "skill");
 
 /** The page for an address, or null when the words don't name one. Remote and a city don't mix. */
 export function parseLanding(slug: string): Landing | null {
-  const m = /^(remote-)?([a-z0-9-]+?)-jobs(?:-in-([a-z0-9-]+))?$/.exec(slug);
+  const m = /^(remote-)?(?:(intern|entry-level|senior|staff)-)?([a-z0-9-]+?)-jobs(?:-in-([a-z0-9-]+))?$/.exec(slug);
   if (!m) return null;
-  const subject = BY_SUBJECT.get(m[2]);
-  const city = m[3] ? BY_CITY.get(m[3]) ?? null : null;
-  if (!subject || (m[3] && !city) || (m[1] && city)) return null;
-  return { slug, subject, remote: !!m[1], city };
+  const subject = BY_SUBJECT.get(m[3]);
+  const city = m[4] ? BY_CITY.get(m[4]) ?? null : null;
+  const level = m[2] ? BY_LEVEL.get(m[2]) ?? null : null;
+  if (!subject || (m[4] && !city) || !exists(subject, !!m[1], city, level)) return null;
+  return { slug, subject, remote: !!m[1], city, level };
 }
 
-export const landingPath = (l: Pick<Landing, "subject" | "remote" | "city">) => `/${landingSlug(l.subject, l.remote, l.city)}`;
+export const landingPath = (l: Shape) => `/${landingSlug(l.subject, l.remote, l.city, l.level ?? null)}`;
 
-/** "Remote React jobs", "Backend engineer jobs in Austin, TX", "Tech jobs in Seattle, WA". */
-export function landingTitle(l: Pick<Landing, "subject" | "remote" | "city">): string {
+/** "Remote React jobs", "Backend engineer jobs in Austin, TX", "Senior Go jobs", "Python internships". */
+export function landingTitle(l: Shape): string {
   const noun = l.subject.label;
   // Mid-sentence, "Backend engineer" becomes "backend engineer"; names like React, DevOps or QA keep their case.
   const lower = l.subject.kind !== "skill" && /^[A-Z][a-z-]*$/.test(noun.split(" ")[0]) ? noun.charAt(0).toLowerCase() + noun.slice(1) : noun;
-  const base = l.remote ? `Remote ${lower} jobs` : `${noun} jobs`;
+  const level = l.level ?? null;
+  let base: string;
+  if (level?.level === "Intern") base = l.remote ? `Remote ${lower} internships` : `${noun} internships`;
+  else if (level) base = l.remote ? `Remote ${level.word.toLowerCase()} ${lower} jobs` : `${level.word} ${lower} jobs`;
+  else base = l.remote ? `Remote ${lower} jobs` : `${noun} jobs`;
   return l.city ? `${base} in ${l.city.label}` : base;
 }
 
-/** The same search on /search, as close as its filters allow (cities become a search word). */
 /** The search filters a landing page stands for (also what "Email me new jobs" saves as an alert). */
-export function landingFilters(l: Pick<Landing, "subject" | "remote" | "city">): Filters {
+export function landingFilters(l: Shape): Filters {
   const f: Filters = { ...emptyFilters() };
   if (l.subject.kind === "family") f.families = [l.subject.family];
   if (l.subject.kind === "skill") f.include = [l.subject.skill];
   if (l.remote) f.setting = "Remote";
   if (l.city) f.q = l.city.name.replace(/,.*/, "");
+  if (l.level) f.level = l.level.level;
   return f;
 }
 
-export function landingSearchHref(l: Pick<Landing, "subject" | "remote" | "city">): string {
+/** The same search on /search, as close as its filters allow (cities become a search word). */
+export function landingSearchHref(l: Shape): string {
   return searchHref(landingFilters(l));
 }
 
 export const allLandings = (): Landing[] =>
-  SUBJECTS.flatMap((s) => [
-    { slug: landingSlug(s, false, null), subject: s, remote: false, city: null },
-    { slug: landingSlug(s, true, null), subject: s, remote: true, city: null },
-    ...CITIES.map((x) => ({ slug: landingSlug(s, false, x), subject: s, remote: false, city: x })),
-  ]);
+  SUBJECTS.flatMap((s) =>
+    [null, ...LEVELS].flatMap((lv) =>
+      [
+        { remote: false, city: null },
+        { remote: true, city: null },
+        ...CITIES.map((x) => ({ remote: false, city: x })),
+      ]
+        .filter((p) => exists(s, p.remote, p.city, lv))
+        .map((p) => ({ slug: landingSlug(s, p.remote, p.city, lv), subject: s, remote: p.remote, city: p.city, level: lv })),
+    ),
+  );

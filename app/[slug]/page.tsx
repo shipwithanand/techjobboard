@@ -80,11 +80,18 @@ export default async function LandingPage({ params }: Props) {
   const { l, data: d, live } = page;
   const title = landingTitle(l);
   const base = siteUrl();
-  const others = live.filter((x) => x.slug !== l.slug);
+  // Sideways links keep this page's level: a senior page links to other senior pages.
+  const lv = (x: Landing) => x.level?.slug ?? null;
+  const others = live.filter((x) => x.slug !== l.slug && lv(x) === lv(l));
   const same = (a: Landing, b: Landing) => a.subject.slug === b.subject.slug;
   const isAll = l.subject.kind === "all";
+  // The same search at other levels (and back to all levels), for the level chips.
+  const where = (x: Landing) => same(x, l) && x.remote === l.remote && x.city?.slug === l.city?.slug;
+  const levels = live.filter((x) => x.slug !== l.slug && where(x) && x.level);
+  const anyLevel = l.level ? live.find((x) => where(x) && !x.level) : undefined;
 
   const crumbs: [string, string][] = [["Software and tech jobs", `${base}/tech-jobs`]];
+  if (anyLevel && anyLevel.slug !== "tech-jobs") crumbs.push([landingTitle(anyLevel), base + landingPath(anyLevel)]);
   if (l.slug !== "tech-jobs") crumbs.push([title, base + landingPath(l)]);
   const ld = breadcrumbJsonLd(crumbs);
 
@@ -120,6 +127,11 @@ export default async function LandingPage({ params }: Props) {
     side.push({ title: "More cities", items: pick(others, (x) => same(x, l) && !!x.city, 24).slice(7), label: (x) => x.city!.label });
   }
 
+  const levelChips = [
+    ...(anyLevel ? [chip(anyLevel, "All levels")] : []),
+    ...levels.map((x) => chip(x, x.level!.short)),
+  ];
+
   return (
     <section className="view landing-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
@@ -128,7 +140,13 @@ export default async function LandingPage({ params }: Props) {
           <span>Browse</span>
         ) : (
           <>
-            <Link href="/tech-jobs">Software and tech jobs</Link> <span aria-hidden="true">/</span> <span>{title}</span>
+            <Link href="/tech-jobs">Software and tech jobs</Link> <span aria-hidden="true">/</span>{" "}
+            {anyLevel && anyLevel.slug !== "tech-jobs" && (
+              <>
+                <Link href={`/${anyLevel.slug}`} prefetch={false}>{landingTitle(anyLevel)}</Link> <span aria-hidden="true">/</span>{" "}
+              </>
+            )}
+            <span>{title}</span>
           </>
         )}
       </div>
@@ -157,6 +175,11 @@ export default async function LandingPage({ params }: Props) {
         {narrow.length > 0 && (
           <div className="lp-chips">
             {narrow.map((x) => <Link key={x.href} href={x.href} prefetch={false} className="chip">{x.label}</Link>)}
+          </div>
+        )}
+        {levelChips.length > 0 && (
+          <div className="lp-chips" aria-label="By level">
+            {levelChips.map((x) => <Link key={x.href} href={x.href} prefetch={false} className="chip">{x.label}</Link>)}
           </div>
         )}
       </header>

@@ -8,26 +8,28 @@ import { siteUrl } from "@/lib/server/site";
 // One job with its full stored description: the same data its /jobs/[slug] page shows.
 // Public job data only, read-only. Closed jobs still answer (open: false) until they are deleted.
 //
-// Cost: no ISR (long-tail pages must not be ISR, see vercel-limits). The CDN keeps each answer
-// for 30 minutes and serves a stale copy for a day while it refreshes, so a caller asking for the
-// same job again does not run the function or touch the database.
-// Never ISR: rendered per request, cached only by the CDN headers below.
+// Server-side callers only (no CORS header). The cached job's relative times (postedHoursAgo,
+// checkedMinutesAgo) go stale, so the answer also carries real timestamps: postedAt, updatedAt,
+// checkedAt (when we last saw the job live on the company's site, or when it closed).
+//
+// Cost: no ISR (long-tail pages must not be ISR). The CDN keeps each answer (404s too) for
+// 5 minutes and serves a stale copy for up to an hour while it refreshes, so a caller asking for
+// the same job again does not run the function or touch the database.
 export const dynamic = "force-dynamic";
 
-const CACHE = "public, s-maxage=1800, stale-while-revalidate=86400";
-const CORS = { "access-control-allow-origin": "*" };
+const CACHE = "public, s-maxage=300, stale-while-revalidate=3600";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
   const id = jobIdFromSlug(raw);
   if (!id) {
-    return NextResponse.json({ error: "Job id must be a number." }, { status: 400, headers: { ...CORS, "cache-control": CACHE } });
+    return NextResponse.json({ error: "Job id must be a number." }, { status: 400, headers: { "cache-control": CACHE } });
   }
   try {
     const page = await getJobPage(id);
     if (!page) {
       // Never existed or already deleted (closed jobs go after 14 days). Cache the miss too.
-      return NextResponse.json({ error: "Job not found." }, { status: 404, headers: { ...CORS, "cache-control": CACHE } });
+      return NextResponse.json({ error: "Job not found." }, { status: 404, headers: { "cache-control": CACHE } });
     }
     const { job } = page;
     return NextResponse.json(
@@ -42,11 +44,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         locations: page.locations,
         postedAt: page.postedAt.toISOString(),
         updatedAt: page.updatedAt.toISOString(),
+        checkedAt: page.checkedAt?.toISOString() ?? null,
       },
-      { headers: { ...CORS, "cache-control": CACHE } },
+      { headers: { "cache-control": CACHE } },
     );
   } catch (e) {
     console.error("GET /api/jobs/[id] failed", e);
-    return NextResponse.json({ error: "Job is unavailable right now." }, { status: 500, headers: { ...CORS, "cache-control": "no-store" } });
+    return NextResponse.json({ error: "Job is unavailable right now." }, { status: 500, headers: { "cache-control": "no-store" } });
   }
 }

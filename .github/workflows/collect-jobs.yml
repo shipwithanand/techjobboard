@@ -5,6 +5,10 @@
 #   The 6:17 AM run also sends the daily emails (they go on the first run after 7:00 AM
 #   Eastern = 6:00 AM Central), so they carry fresh jobs.
 # No runs 6:30 PM - 2 AM or 2:30 - 6 AM Central: few new jobs then, and it saves database time.
+# Weekdays only (Mon-Fri Central): employers rarely post on weekends. The first run after the
+# weekend is Monday 2:17 AM; Monday's 6:17 AM run sends daily emails covering Friday to Monday.
+# The 6:17 PM Central run is 00:17 UTC the NEXT day, so it has its own line with days Tue-Sat
+# (UTC) = Mon-Fri evenings Central. Summer time (CDT) keeps the same days.
 # With a DATABASE_URL repository secret it runs here, in GitHub Actions (free for public
 # repos, no Vercel time limit). Without it, it falls back to calling the deployed site,
 # which needs SITE_URL and CRON_SECRET.
@@ -12,7 +16,8 @@ name: Collect jobs
 
 on:
   schedule:
-    - cron: "17 0,8,12,15,18,21 * * *"
+    - cron: "17 8,12,15,18,21 * * 1-5" # 2:17 AM - 3:17 PM Central, Mon-Fri
+    - cron: "17 0 * * 2-6"              # 6:17 PM Central, Mon-Fri (00:17 UTC Tue-Sat)
   workflow_dispatch:
     inputs:
       refresh:

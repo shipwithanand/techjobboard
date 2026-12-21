@@ -1,13 +1,13 @@
 // The daily top-10 email (AI matching). Runs with the alert emails after every collection; each
 // person with daily_email on gets one email a day, after 7:00 AM US Eastern, with their best
-// matches among jobs we first saw since their last one (at most the last 30 hours). Nothing is
+// matches among jobs we first saw since their last one (at most the last DAILY_WINDOW_H = 78 hours, so Monday's covers the weekend). Nothing is
 // sent when there's no match of MIN_SCORE or more. Shares the email limit with alert emails
 // (counted in alert_emails, frequency 'Top matches'), and goes out after them.
 import { renderDigest, type Digest } from "../alert-email";
 import { emailLink } from "../events";
 import { FEATURES } from "../features";
 import { jobPath } from "../job-url";
-import { checkEmailToken, emailToken, isDue } from "./alerts";
+import { checkEmailToken, DAILY_WINDOW_H, emailToken, isDue } from "./alerts";
 import { readyDb } from "./db";
 import { canSendEmail, EmailError, sendEmail } from "./email";
 import { fromRow, topMatches } from "./profiles";
@@ -81,7 +81,7 @@ export async function runMatchEmails(opts: { budgetMs?: number; dryRun?: boolean
     try {
       const p = fromRow(r);
       const hidden = (await sql<{ company: string }[]>`select company from user_hidden_companies where user_id = ${r.user_id}`).map((x) => x.company);
-      const after = new Date(Math.max((r.last_match_email_at ?? new Date(now.getTime() - 24 * H)).getTime(), now.getTime() - 30 * H));
+      const after = new Date(Math.max((r.last_match_email_at ?? new Date(now.getTime() - 24 * H)).getTime(), now.getTime() - DAILY_WINDOW_H * H));
       const m = await topMatches(p, { limit: MATCHES_PER_EMAIL, minScore: MIN_SCORE, hidden, userId: r.user_id, firstSeen: { after, before: now } });
       if (!m.jobs.length) {
         if (!s.dryRun) await sql`update user_profiles set last_match_email_at = ${now} where user_id = ${r.user_id}`;

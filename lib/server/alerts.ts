@@ -1,10 +1,10 @@
-// Alert emails. Each run (after every job collection, 6 a day) finds the alerts that
+// Alert emails. Each run (after every job collection, 6 a day on weekdays; none on weekends) finds the alerts that
 // are due, looks for jobs we first saw since each alert's last email, and sends each person ONE
 // email holding all their due alerts. Nothing is sent when nothing is new.
 //
 // When an alert is due (times in US Eastern):
 //   Instant       every run
-//   Daily digest  first run after 7:00 AM, once a day
+//   Daily digest  first run after 7:00 AM, once a day (no runs Sat/Sun, so Monday's covers Fri-Mon)
 //   Weekly        first run after 7:00 AM on Monday
 //
 // Resend's free plan allows 100 emails a day and 3,000 a month (sign-in emails count too), so
@@ -27,8 +27,12 @@ import { ensureUserTables } from "./users";
 const H = 3_600_000;
 const TZ = "America/New_York";
 const SEND_HOUR = 7;
-/** Longest stretch one email covers, so a long outage doesn't produce a giant catch-up email. */
-const MAX_WINDOW_H: Record<DigestFrequency, number> = { Instant: 26, "Daily digest": 30, Weekly: 8 * 24 };
+/** Longest stretch one email covers, so a long outage doesn't produce a giant catch-up email.
+ *  Daily is 78 h because nothing runs on weekends: Monday's email covers everything since
+ *  Friday's (72 h) plus slack for late runs. Instant needs no more: no jobs are found while
+ *  nothing runs. */
+export const DAILY_WINDOW_H = 78;
+const MAX_WINDOW_H: Record<DigestFrequency, number> = { Instant: 26, "Daily digest": DAILY_WINDOW_H, Weekly: 8 * 24 };
 const ORDER: Record<DigestFrequency, number> = { Weekly: 0, "Daily digest": 1, Instant: 2 };
 
 /* ---------- unsubscribe / frequency links ---------- */

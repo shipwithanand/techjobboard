@@ -7,8 +7,9 @@ export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 /**
- * Runs the collector. Called by the GitHub Actions schedule (every 3 hours by day) and
- * by Vercel Cron (daily backup), both with `Authorization: Bearer $CRON_SECRET`.
+ * Runs the collector on Vercel. Only used when the Collect jobs workflow has no DATABASE_URL
+ * secret (it normally collects inside GitHub Actions), with `Authorization: Bearer $CRON_SECRET`.
+ * The daily Vercel Cron backup was removed Dec 16 to save function CPU.
  * Optional: ?only=stripe,figma to collect just those companies, ?ats=workday for one hiring
  * system only, &budget=200 for a shorter time budget in seconds, &force=1 to ignore the
  * re-check interval.

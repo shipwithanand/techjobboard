@@ -42,7 +42,7 @@ export function MatchProfileCard({ profile: p, title, edit, children }: { profil
           ) : <span className="c">—</span>}
         </dd>
         <dt>Email</dt>
-        <dd>{p.dailyEmail ? "Top 10 each morning" : <span className="c">Off</span>}</dd>
+        <dd>{p.dailyEmail ? "Top 10 by email" : <span className="c">Off</span>}</dd>
       </dl>
       {children}
     </section>

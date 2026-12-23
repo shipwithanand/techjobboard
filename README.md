@@ -18,9 +18,9 @@ To run against a real database locally, copy `.env.example` to `.env.local`, set
 ## How jobs get in
 
 ```
-GitHub Actions "Collect jobs" (every 2 h) ── npm run collect  (falls back to GET /api/cron/collect without a DATABASE_URL secret)
+GitHub Actions "Collect jobs" (weekly, Mondays) ── npm run collect  (falls back to GET /api/cron/collect without a DATABASE_URL secret)
                                    │  lease in Postgres: never two runs at once
-                                   │  picks companies whose next_check_at is due, 6 at a time, 35 min budget
+                                   │  picks companies whose next_check_at is due, 6 at a time, 150 min budget
                                    ▼
               Greenhouse / Lever / Ashby / Workable / SmartRecruiters / Workday / Gem / Rippling / Recruitee / Eightfold / Oracle / BambooHR / amazon.jobs public APIs, Jobvite career pages, iCIMS sitemaps + job pages (lib/server/ats/*)
                                    ▼
@@ -35,7 +35,7 @@ GitHub Actions "Collect jobs" (every 2 h) ── npm run collect  (falls back to
      jobs missing from the feed are closed at once; they re-open if they come back; deleted 14 days after closing
      a role closed and re-posted keeps its first posted date; reposts of open roles are hidden (duplicate_of)
      an empty feed only closes jobs on the second empty result in a row
-     tier from open US tech jobs: hot (20+) every run, warm (3-19) twice a day, cold (<3) weekly
+     tier from open US tech jobs: hot (20+), warm (3-19), cold (<3); with the weekly run all are due every time
      boards that 404 three times are switched off; failing boards back off 1.5 h → 24 h
                                    ▼
    GET /api/jobs  (lib/server/jobs.ts): open, non-duplicate jobs only, Postgres full-text search + filters
@@ -49,9 +49,9 @@ GitHub Actions "Collect jobs" (every 2 h) ── npm run collect  (falls back to
 ## How companies get in
 
 ```
-Discover companies workflow
-  monthly: Common Crawl URL index + open-jobs-data list ─> board_candidates (status new)
-  daily:   verifier fetches each due candidate's board (25 min budget)
+Discover companies workflow (by hand only since Dec 23, 2026)
+  crawl (tick the box): Common Crawl URL index + open-jobs-data list ─> board_candidates (status new)
+  verify:  fetches each due candidate's board
              3+ open US software jobs ─> companies (source 'discovered'), collected right away
              fewer, 404, errors      ─> few_jobs / dead / error, retried after 30 days
              stops promoting when the database passes MAX_DB_MB (700)
@@ -67,7 +67,7 @@ Discover companies workflow
 
 1. **Database**: Vercel project → Storage (Marketplace) → Neon → create and connect it. That sets `DATABASE_URL`. Use the pooled connection string if you set it by hand. Tables are created automatically on the first collector run.
 2. **CRON_SECRET**: Vercel project → Settings → Environment Variables → add `CRON_SECRET` (any long random string, e.g. `openssl rand -hex 32`) for Production. Redeploy.
-3. **Every-2-hours schedule and discovery**: GitHub repo → Settings → Secrets and variables → Actions → add `DATABASE_URL` (the same Neon connection string as in Vercel). `Collect jobs` then runs in Actions every 3 hours from 6 AM to 6 PM Central plus once at 2 AM (see the times in `collect-jobs.yml`) and `Discover companies` daily; run each once by hand from the Actions tab. Without `DATABASE_URL`, `Collect jobs` calls the site instead and needs `SITE_URL` and `CRON_SECRET` (same value as in Vercel). `vercel.json` keeps a daily run on Vercel as a backup.
+3. **Schedule and discovery**: GitHub repo → Settings → Secrets and variables → Actions → add `DATABASE_URL` (the same Neon connection string as in Vercel). `Collect jobs` then runs in Actions every Monday morning (see `collect-jobs.yml`, also for how to go back to several runs a day); `Discover companies` runs only by hand. Run each once from the Actions tab. Without `DATABASE_URL`, `Collect jobs` calls the site instead and needs `SITE_URL` and `CRON_SECRET` (same value as in Vercel). Pushes to `claude/**` branches don't build a Vercel preview (`vercel.json`); to preview one: Vercel → Deployments → Create Deployment.
 4. Check `/status` after the first run.
 
 No Redis is needed: the run lease and the per-company schedule live in Postgres.
@@ -85,7 +85,7 @@ Sign-in uses [Better Auth](https://better-auth.com) inside this app (no per-user
 
 One email per person holding every alert that has new jobs (template: `lib/alert-email.ts`, sender: `lib/server/alerts.ts`).
 
-- After each `Collect jobs` run the workflow calls `/api/cron/alerts` on the site (needs `SITE_URL` + `CRON_SECRET` GitHub secrets). Instant alerts go every run; daily ones on the first run after 7:00 AM Eastern; weekly ones Monday after 7:00 AM.
+- After each `Collect jobs` run the workflow calls `/api/cron/alerts` on the site (needs `SITE_URL` + `CRON_SECRET` GitHub secrets). Instant alerts go every run; daily ones on the first run after 7:00 AM Eastern; weekly ones Monday after 7:00 AM. With the weekly collection, everyone gets at most one email, on Monday.
 - "New" means first seen by the collector since the alert's last email, and posted in the last 14 days. No new jobs, no email.
 - Stays within Resend's free plan: at most `ALERT_EMAILS_PER_DAY` (80) a day and `ALERT_EMAILS_PER_MONTH` (2700) per 30 days; daily/weekly go first, the rest wait for the next run.
 - Links in the email: job pages, the alert's search, `/email/settings?f=…` (frequency / unsubscribe, confirmed with a button) and a one-click `List-Unsubscribe` header → `POST /api/email/unsubscribe`. Links are signed with `BETTER_AUTH_SECRET`.
@@ -186,7 +186,7 @@ the older prompt is read once more (`AI_READ_VERSION` in `lib/server/ai-jobs.ts`
   `select role_type, count(*) from skipped_jobs group by 1;`
 - **Read every existing job at once:** Actions → "AI read all jobs" → Run workflow. One long run (up to ~3 hours)
   reads every open job not read yet, instead of 1,500 per collection. It lifts that day's call limit to the number
-  of jobs plus 4,000. Afterwards, each collection only reads new and changed jobs.
+  of jobs plus 4,000. Afterwards, each collection only reads jobs it just found (`AI_READ_NEW_HOURS`); older unread jobs are never read unless you run this.
 - **Summary and facts are ON by default** (`NEXT_PUBLIC_AI_JOB_FACTS=0` in Vercel turns them off). Job pages get "In short"
   at the top; filters and cards use the AI's visa, clearance and pay where the rules found none, and its level.
 
@@ -203,7 +203,7 @@ their jobs ask for, "What's happening" (hiring from our data plus recent news he
 similar companies. A company with no profile keeps today's page, with no tabs.
 
 - The page only reads one saved row (`company_profiles`); it never calls an outside service.
-- The **Read company profiles** workflow (nightly, 1:30 AM Central, or Actions -> Run) reads
+- The **Read company profiles** workflow (by hand only since Dec 23, 2026: Actions -> Run) reads
   only companies that are due: no profile yet, profile older than 90 days, or news older than a
   week (3 days for companies with 100+ jobs). Up to 300 of each per run. A profile comes from the
   company's home page, 3 of its job posts (one Haiku call) and Wikidata facts; news comes from the

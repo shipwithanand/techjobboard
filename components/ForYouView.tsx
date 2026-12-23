@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { WEIGHTS, avoidedSkills, skillKey, whyLine } from "@/lib/ai-match";
 import { ago, payRange } from "@/lib/filters";
+import { CHECKED_OFTEN } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import type { Job, Profile } from "@/lib/types";
@@ -192,7 +193,7 @@ export function ForYouView() {
           ) : (
             <div className="empty box">
               <b style={{ fontSize: "1.125rem" }}>{m.error ?? (chip === "all" ? "No matches yet" : "Nothing here right now")}</b>
-              {!m.error && <p className="c">New jobs arrive several times a day. Try more roles or fewer must-haves on <Link href="/profile" className="lnk" style={{ padding: 0 }}>your profile</Link>.</p>}
+              {!m.error && <p className="c">New jobs arrive {CHECKED_OFTEN}. Try more roles or fewer must-haves on <Link href="/profile" className="lnk" style={{ padding: 0 }}>your profile</Link>.</p>}
             </div>
           )}
         </div>

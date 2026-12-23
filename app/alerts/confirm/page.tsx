@@ -11,7 +11,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 const WHEN: Record<string, string> = {
   Instant: "You'll hear about new jobs within about 2 hours of them going live.",
-  "Daily digest": "Your first email comes the next morning around 7:30 AM Eastern, if there's anything new.",
+  "Daily digest": "Your first email comes after our next check for new jobs, if there's anything new.",
   Weekly: "Your first email comes next Monday morning, if there's anything new.",
 };
 

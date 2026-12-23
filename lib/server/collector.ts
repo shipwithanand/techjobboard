@@ -3,7 +3,7 @@
 import type postgres from "postgres";
 import { AtsError, FETCHERS, type AtsName, type FetchContext, type Posting } from "./ats";
 import { SEED_CANDIDATES, SEED_COMPANIES, seedDomain } from "./companies";
-import { techCheckOn, techKeep } from "./ai-jobs";
+import { skipRecordsOn, techKeep } from "./ai-jobs";
 import { applySchema, db } from "./db";
 import { classifyFamily, hasSoftwareSignal, mostlyNonSoftwareTitles } from "./classify";
 import { normalize, type NormalizedJob } from "./normalize";
@@ -11,12 +11,13 @@ import { backfillStates } from "./us-states";
 import { workdayBoardHost, workdayPaused } from "./ats/workday";
 
 /**
- * How often each company is fetched, by tier (minutes). Daytime runs start every 3 hours (see collect-jobs.yml), so
- * "hot" = every run, "warm" = about twice a day, "cold" = weekly.
+ * How often each company is fetched, by tier (minutes). At most: collection runs once a week for now (see
+ * collect-jobs.yml), so all of them are due each run. "cold" is 5 days, not 7, so a late start one
+ * week doesn't make the next run skip them.
  */
 const HOT_MINUTES = Number(process.env.RECHECK_MINUTES ?? 90);
 const WARM_MINUTES = Number(process.env.WARM_RECHECK_MINUTES ?? 690);
-const COLD_MINUTES = Number(process.env.COLD_RECHECK_MINUTES ?? 7 * 1440 - 60);
+const COLD_MINUTES = Number(process.env.COLD_RECHECK_MINUTES ?? 5 * 1440);
 /**
  * Workday lists 20 jobs per request, so a big employer costs 50-150 requests a visit.
  * Visit those at most every ~6 hours (every third run) to stay polite.
@@ -376,9 +377,14 @@ export async function collectCompany(
   }
 
   // Jobs the AI already said aren't tech (and were deleted) stay out while the posting is unchanged.
-  const skips = techCheckOn()
+  // Not when we list the job and the AI's later reading of the same text says it is tech.
+  const skips = skipRecordsOn()
     ? new Map((await sql<{ ats_job_id: string; content_hash: string; role_type: string }[]>`
-        select ats_job_id, content_hash, role_type from skipped_jobs where company_id = ${c.id}`).map((r) => [r.ats_job_id, r]))
+        select s.ats_job_id, s.content_hash, s.role_type from skipped_jobs s
+        where s.company_id = ${c.id} and not exists (
+          select 1 from jobs j join job_ai a on a.job_id = j.id
+          where j.company_id = s.company_id and j.ats_job_id = s.ats_job_id
+            and a.content_hash = j.content_hash and a.role_type = any(${techKeep()}::text[]))`).map((r) => [r.ats_job_id, r]))
     : new Map<string, { content_hash: string; role_type: string }>();
   if (skips.size) {
     const keep = techKeep();

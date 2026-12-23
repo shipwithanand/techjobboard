@@ -18,7 +18,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 const HOW: Record<string, string> = {
   Instant: "Emails within about 2 hours of new jobs",
-  "Daily digest": "One email a day, around 7:30 AM Eastern",
+  "Daily digest": "At most one email a day, when there are new jobs",
   Weekly: "One email on Monday mornings",
 };
 

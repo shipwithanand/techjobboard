@@ -1,6 +1,6 @@
 // Has the AI read every open job once (FEATURES.aiMatch). Runs after each job collection in
 // GitHub Actions (npm run ai-read-jobs), newest jobs first, until AI_READ_PER_RUN jobs or the
-// time budget. A posting that changes (new content_hash) is read again, and so is every job read
+// time budget; AI_READ_NEW_HOURS limits it to jobs found recently. A posting that changes (new content_hash) is read again, and so is every job read
 // with an older prompt (AI_READ_VERSION). About $0.0004 a job.
 import { AI_MODEL, AiCreditError, AiLimitError, aiEnabled, JOB_PROMPT, JOB_TEXT_MAX, readJob, ROLE_TYPES, triageTitles } from "./ai";
 import { readyDb } from "./db";
@@ -21,6 +21,14 @@ export function techKeep(env = process.env.AI_TECH_KEEP): string[] {
 }
 
 export const techCheckOn = () => process.env.AI_TECH_CHECK === "1";
+
+/**
+ * Whether the collector leaves out jobs the AI removed (skipped_jobs). On unless AI_TECH_CHECK is
+ * set to something other than 1: the site (Vercel) collects Workday companies without that
+ * variable, and records only exist when the check ran. Ignoring them made every collection add
+ * those jobs back and the AI read them again (Dec 14-22, about $2.70 a day).
+ */
+export const skipRecordsOn = () => !process.env.AI_TECH_CHECK || techCheckOn();
 
 /** Rough input tokens of one job read: prompt + schema + posting (about 3.5 characters a token). */
 export const jobReadTokens = (textChars: number) => Math.ceil((JOB_PROMPT.length + 2500 + Math.min(textChars, JOB_TEXT_MAX)) / 3.5);
@@ -82,11 +90,13 @@ export interface AiReadSummary {
 
 type Todo = { id: string; title: string; company: string; department: string | null; description: string; requirements: string[]; responsibilities: string[]; content_hash: string; fresh: boolean };
 
-export async function readNewJobs(opts: { limit?: number; budgetMs?: number; concurrency?: number } = {}): Promise<AiReadSummary> {
+export async function readNewJobs(opts: { limit?: number; budgetMs?: number; concurrency?: number; newHours?: number } = {}): Promise<AiReadSummary> {
   const t0 = Date.now();
   const limit = opts.limit ?? Number(process.env.AI_READ_PER_RUN ?? 1500);
   const budget = opts.budgetMs ?? 20 * 60_000;
   const concurrency = opts.concurrency ?? Number(process.env.AI_READ_CONCURRENCY ?? 6);
+  // Only jobs first seen in the last N hours (0 = every open job not read yet).
+  const newHours = opts.newHours ?? Number(process.env.AI_READ_NEW_HOURS || 0);
   const s: AiReadSummary = { waiting: 0, read: 0, failed: 0, ms: 0 };
   if (!aiEnabled()) {
     s.stopped = "ANTHROPIC_API_KEY is not set";
@@ -100,6 +110,7 @@ export async function readNewJobs(opts: { limit?: number; budgetMs?: number; con
     left join job_ai a on a.job_id = j.id
     where j.closed_at is null and j.duplicate_of is null and c.active
       and (a.job_id is null or a.content_hash <> j.content_hash or a.version < ${AI_READ_VERSION})
+      ${newHours > 0 ? sql`and j.first_seen_at > now() - ${newHours} * interval '1 hour'` : sql``}
     order by j.posted_at desc, j.id desc
     limit ${limit}`;
   s.waiting = todo.length;

@@ -6,6 +6,7 @@ import { LandingAlertButton } from "@/components/LandingAlertButton";
 import { JobRow } from "@/components/JobRows";
 import { plural } from "@/lib/company-stats";
 import { landingFilters, landingPath, landingSearchHref, landingTitle, MIN_JOBS, parseLanding, type Landing } from "@/lib/landing";
+import { CHECKED_OFTEN } from "@/lib/schedule";
 import { breadcrumbJsonLd } from "@/lib/server/job-posting";
 import { landingData, liveLandings } from "@/lib/server/landing";
 import { siteUrl } from "@/lib/server/site";
@@ -36,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { l, data: d } = page;
   const title = landingTitle(l);
   const pay = d.medianPay ? ` Typical posted pay ${k(d.medianPay)}.` : "";
-  const description = `${plural(d.total, "open job")} at ${plural(d.companies, "company", "companies")}, straight from their own hiring sites and checked every few hours.${pay} ${d.newThisWeek} new this week. Free, no sign-up.`;
+  const description = `${plural(d.total, "open job")} at ${plural(d.companies, "company", "companies")}, straight from their own hiring sites and checked ${CHECKED_OFTEN}.${pay} ${d.newThisWeek} new this week. Free, no sign-up.`;
   const url = siteUrl() + landingPath(l);
   return {
     title: `${title}: ${n(d.total)} open now · TechJobBoard`,
@@ -145,9 +146,9 @@ export default async function LandingPage({ params }: Props) {
             {d.medianPay ? <span>typical pay <b className="pay">{k(d.medianPay)}</b></span> : null}
           </p>
         ) : (
-          <p className="c">No open jobs here right now. New ones come in every few hours.</p>
+          <p className="c">No open jobs here right now. New ones come in {CHECKED_OFTEN}.</p>
         )}
-        <p className="c lp-sub">Straight from companies&apos; own hiring sites, checked several times a day. No reposts, no recruiters.</p>
+        <p className="c lp-sub">Straight from companies&apos; own hiring sites, checked {CHECKED_OFTEN}. No reposts, no recruiters.</p>
         </div>
           <div className="lp-acts">
             <Link href={landingSearchHref(l)} className="btn">Filter these jobs</Link>

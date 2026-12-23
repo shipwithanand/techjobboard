@@ -124,7 +124,7 @@ export function MatchPrompt({ signedIn }: { signedIn: boolean }) {
       <p className="c" style={{ margin: "0 0 10px" }}>
         {signedIn
           ? "Add your resume (about a minute) and every job gets a match %, with what fits and what's missing."
-          : "Free members add their resume once and get a match % on every job, plus their top 10 new matches each morning."}
+          : "Free members add their resume once and get a match % on every job, plus their top 10 new matches by email."}
       </p>
       {signedIn ? (
         <Link href="/profile" className="btn sm p">Set up my matches</Link>

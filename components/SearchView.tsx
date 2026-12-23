@@ -7,6 +7,7 @@ import { describeFilters, emptyFilters, joinQuery, payRange, phraseLabel, splitQ
 import { FEATURES } from "@/lib/features";
 import { useJobSearch } from "@/lib/jobs-client";
 import { searchFromUrl, searchQueryString } from "@/lib/search-url";
+import { CHECKED_OFTEN } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import type { Filters, Job, Level, WorkSetting } from "@/lib/types";
@@ -219,7 +220,7 @@ export function SearchView() {
           <div className="resume-banner">
             <div>
               <b>🔒 Log in to see your match % on every job</b>
-              <span className="c">Free account. Add your resume once and get your top 10 new matches every morning. Browsing stays open to everyone.</span>
+              <span className="c">Free account. Add your resume once and get your top 10 new matches by email. Browsing stays open to everyone.</span>
             </div>
             <Link href="/login?next=/profile" className="btn sm p">Log in</Link>
           </div>
@@ -341,7 +342,7 @@ export function SearchView() {
       <p className="sample">
         {search.source === "sample"
           ? "Sample data: made-up companies and jobs (no database connected). "
-          : "Every job comes straight from the company's own hiring system and is re-checked several times a day. "}
+          : "Every job comes straight from the company's own hiring system and is re-checked " + CHECKED_OFTEN + ". "}
         {user ? "Your saved jobs and alerts sync to your account." : "Saved jobs stay in this browser until you log in."}
       </p>
 

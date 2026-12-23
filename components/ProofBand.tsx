@@ -30,8 +30,8 @@ export function ProofBand({ newToday, companies, lastRunAt, top, quotes }: {
       <div className="proof-live">
         <span className="proof-dot" aria-hidden="true" />
         <span>
-          <Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })}><b>{newToday.toLocaleString()}</b> new jobs today</Link>
-          <span className="sep">·</span>
+          {newToday > 0 && (<><Link href={searchHref({ ...emptyFilters(), postedWithinHours: 24 })}><b>{newToday.toLocaleString()}</b> new jobs today</Link>
+          <span className="sep">·</span></>)}
           <b>{companies.toLocaleString()}</b> companies hiring
           {checked && (<><span className="sep">·</span>Last checked <b>{checked}</b></>)}
         </span>

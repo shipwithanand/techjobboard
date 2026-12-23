@@ -201,7 +201,7 @@ ${d.sections.map((x) => section(x, d.kind)).join("\n")}
 <tr><td style="padding:24px 4px 0;font-size:12px;line-height:18px;color:${C.mute};text-align:center">
 <a href="${esc(d.manageUrl)}" style="color:${C.ink};font-weight:800">${d.kind === "matches" ? "Edit your profile" : "Manage alerts"}</a> &nbsp;·&nbsp;
 <a href="${esc(d.unsubscribeUrl)}" style="color:${C.ink};font-weight:800">${d.kind === "matches" ? "Stop these emails" : "Unsubscribe"}</a><br>
-Sent to ${esc(d.email)} because ${d.kind === "matches" ? "you asked for your top matches every morning" : "you saved job alerts"} on TechJobBoard.<br>
+Sent to ${esc(d.email)} because ${d.kind === "matches" ? "you asked for your top matches by email" : "you saved job alerts"} on TechJobBoard.<br>
 Every job comes straight from the employer's own careers page. Always free.
 </td></tr>
 

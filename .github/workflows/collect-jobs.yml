@@ -1,14 +1,11 @@
-# Runs the job collector, then sends any alert emails that are due. Cron is in UTC; times below
-# are US Central in winter (CST, UTC-6). In summer (CDT) every run is one hour later.
-#   Daytime, every 3 hours: 6:17 AM, 9:17 AM, 12:17 PM, 3:17 PM, 6:17 PM
-#   Night: 2:17 AM (catches overnight postings)
-#   The 6:17 AM run also sends the daily emails (they go on the first run after 7:00 AM
-#   Eastern = 6:00 AM Central), so they carry fresh jobs.
-# No runs 6:30 PM - 2 AM or 2:30 - 6 AM Central: few new jobs then, and it saves database time.
-# Weekdays only (Mon-Fri Central): employers rarely post on weekends. The first run after the
-# weekend is Monday 2:17 AM; Monday's 6:17 AM run sends daily emails covering Friday to Monday.
-# The 6:17 PM Central run is 00:17 UTC the NEXT day, so it has its own line with days Tue-Sat
-# (UTC) = Mon-Fri evenings Central. Summer time (CDT) keeps the same days.
+# Runs the job collector, then sends any alert emails that are due.
+# Once a week since Dec 23, 2026, to keep costs low while the product isn't actively managed:
+# Monday 11:17 UTC = 5:17 AM Central (CST; 6:17 AM in summer). It takes 2-3 hours, and the emails go
+# out at the end. Don't start it earlier: daily and weekly emails are only due after 7:00 AM Eastern.
+# To go back to several runs a day on weekdays, use these two lines instead (all UTC), and set
+# CHECKED_OFTEN in lib/schedule.ts so the site's wording matches:
+#   - cron: "17 8,12,15,18,21 * * 1-5"
+#   - cron: "17 0 * * 2-6"
 # With a DATABASE_URL repository secret it runs here, in GitHub Actions (free for public
 # repos, no Vercel time limit). Without it, it falls back to calling the deployed site,
 # which needs SITE_URL and CRON_SECRET.
@@ -16,8 +13,7 @@ name: Collect jobs
 
 on:
   schedule:
-    - cron: "17 8,12,15,18,21 * * 1-5" # 2:17 AM - 3:17 PM Central, Mon-Fri
-    - cron: "17 0 * * 2-6"              # 6:17 PM Central, Mon-Fri (00:17 UTC Tue-Sat)
+    - cron: "17 11 * * 1" # Monday 5:17 AM Central
   workflow_dispatch:
     inputs:
       refresh:
@@ -32,7 +28,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 330
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       SITE_URL: ${{ secrets.SITE_URL }}
@@ -51,7 +47,12 @@ jobs:
       - name: Collect (in Actions)
         if: env.DATABASE_URL != ''
         env:
-          COLLECT_BUDGET_MINUTES: "35"
+          # Every company is due in a weekly run (about 1,750; roughly 20 a minute).
+          COLLECT_BUDGET_MINUTES: "150"
+          # The collector must know the AI check is on, or it adds the jobs the AI removed back
+          # every run and the AI pays to read them again.
+          AI_TECH_CHECK: ${{ vars.AI_TECH_CHECK || '0' }}
+          AI_TECH_KEEP: ${{ vars.AI_TECH_KEEP || '' }}
           REFRESH_ALL: ${{ inputs.refresh && '1' || '0' }}
           # Workday companies are read by the next step unless WORKDAY_VIA_SITE is 0. (An unset
           # variable is null, and null == '0' in Actions expressions, hence the || '1'.)
@@ -71,7 +72,7 @@ jobs:
           # finishes inside Vercel's 300 s limit. A call that times out anyway is followed by a
           # 30 s pause (its run lock expires) and the loop goes on; two timeouts end the step.
           fails=0
-          for i in 1 2 3 4 5 6; do
+          for i in $(seq 1 15); do
             if ! out=$(curl -sS --fail-with-body --max-time 320 \
               -H "Authorization: Bearer $CRON_SECRET" \
               "$SITE_URL/api/cron/collect?ats=workday&budget=120&trigger=github-workday"); then
@@ -113,19 +114,21 @@ jobs:
             if [ -n "$skipped" ] || [ "$remaining" = "0" ]; then break; fi
           done
 
-      # The AI reads new and changed jobs (job type, 3-line summary, skills, level, visa, clearance,
+      # The AI reads the jobs this run found (job type, 3-line summary, skills, level, visa, clearance,
       # remote states, pay). Off unless the repository variable AI_READ_JOBS is 1 and the
       # ANTHROPIC_API_KEY secret is set. AI_TECH_CHECK=1 also hides jobs it says aren't tech
       # (kinds kept: AI_TECH_KEEP, default software,qa_test,data_analytics).
-      # A failure here doesn't fail the collection.
+      # Older jobs it never read are left alone (AI_READ_NEW_HOURS); the "AI read all jobs" workflow
+      # reads those, by hand only. A failure here doesn't fail the collection.
       - name: AI reads new jobs
         if: always() && env.DATABASE_URL != '' && vars.AI_READ_JOBS == '1'
         continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          AI_READ_PER_RUN: ${{ vars.AI_READ_PER_RUN || '1500' }}
+          AI_READ_NEW_HOURS: "24"
+          AI_READ_PER_RUN: ${{ vars.AI_READ_PER_RUN || '3000' }}
           AI_DAILY_CALLS: ${{ vars.AI_DAILY_CALLS || '4000' }}
-          AI_READ_BUDGET_MINUTES: "8"
+          AI_READ_BUDGET_MINUTES: "40"
           AI_TECH_CHECK: ${{ vars.AI_TECH_CHECK || '0' }}
           AI_TECH_KEEP: ${{ vars.AI_TECH_KEEP || '' }}
         run: npm run ai-read-jobs

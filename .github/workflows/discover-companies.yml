@@ -1,12 +1,10 @@
-# Finds new companies. Daily: check candidate job boards and put boards with 3+ US
-# software jobs live. Monthly (2nd): first pull new board names from Common Crawl
-# and open-jobs-data. Needs the DATABASE_URL repository secret.
+# Finds new companies. By hand only (paused Dec 23, 2026 to save cost; it ran daily at "40 7 * * *"
+# plus a crawl on the 2nd of each month). Checks candidate job boards and puts boards with 3+ US
+# software jobs live; tick "crawl" to first pull new board names from Common Crawl and
+# open-jobs-data. Needs the DATABASE_URL repository secret.
 name: Discover companies
 
 on:
-  schedule:
-    - cron: "40 7 * * *"   # daily verify
-    - cron: "10 3 2 * *"   # monthly crawl, then verify
   workflow_dispatch:
     inputs:
       crawl:
@@ -47,12 +45,11 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Crawl for board names
-        if: github.event.schedule == '10 3 2 * *' || inputs.crawl
+        if: inputs.crawl
         # Boards are saved as the crawl goes, so a crawl that fails or times out still feeds verify.
         continue-on-error: true
         timeout-minutes: 170
         env:
-          # Scheduled runs read the 2 newest snapshots; a hand run reads what you pick (default 3).
           CC_CRAWLS: ${{ inputs.crawls || '2' }}
           CC_PATTERNS: ${{ inputs.patterns }}
           CC_BUDGET_MINUTES: "150"
@@ -65,8 +62,5 @@ jobs:
       - name: Verify candidates
         timeout-minutes: 130
         env:
-          # Daily runs check for 90 minutes (Dec 16: ~15,000 boards were waiting and 45 minutes
-          # checked ~1,500 a day). Actions minutes are free for this public repo; the database is
-          # awake all day for the site anyway, so a longer check adds little Neon cost.
           VERIFY_BUDGET_MINUTES: ${{ inputs.verify_minutes || '90' }}
         run: npm run discover -- verify

@@ -156,7 +156,7 @@ test("tier and next check follow the open job count; failures push the next chec
   await sql`update companies set active = true, consecutive_failures = 0, last_error = null, ats = 'greenhouse' where slug = 'acme-test'`;
   await reload();
   await collectCompany(company, null, sql, async () => gh);
-  const [c] = await sql`select tier, open_jobs, next_check_at > now() + interval '7 days' - interval '2 hours' as weekly from companies where slug = 'acme-test'`;
+  const [c] = await sql`select tier, open_jobs, next_check_at > now() + interval '5 days' - interval '2 hours' and next_check_at < now() + interval '6 days' as weekly from companies where slug = 'acme-test'`;
   assert.equal(c.open_jobs, 2);
   assert.equal(c.tier, "cold", "under 3 tech jobs");
   assert.equal(c.weekly, true);
@@ -535,6 +535,20 @@ test("AI tech check deletes non-tech jobs and the collector keeps them out until
     const r = await collectCompany(company, null, sql, async () => gh);
     assert.equal(r.skipped, 1);
     assert.equal(r.new, 0);
+
+    // The site collects without the variable: records still count. Set to 0, they don't.
+    delete process.env.AI_TECH_CHECK;
+    await reload();
+    assert.equal((await collectCompany(company, null, sql, async () => gh)).skipped, 1);
+    process.env.AI_TECH_CHECK = "1";
+
+    // A record for a job we list, read later as tech with the same text: the job stays.
+    await sql`insert into skipped_jobs (company_id, ats_job_id, content_hash, role_type, title)
+      values (${company.id}, ${good.ats_job_id}, ${good.content_hash}, 'hardware', 'x')`;
+    await reload();
+    await collectCompany(company, null, sql, async () => gh);
+    assert.equal((await sql`select 1 from jobs where id = ${good.id} and closed_at is null`).length, 1);
+    await sql`delete from skipped_jobs where ats_job_id = ${good.ats_job_id}`;
 
     // Hardware added to the kinds we list: it comes back as new.
     process.env.AI_TECH_KEEP = "software,hardware";

@@ -10,6 +10,7 @@ import { MAX_RESUME_CHARS, readResumeText } from "@/lib/resume";
 import { saveResumeFile } from "@/lib/tailor/client";
 import type { ResumeMeta } from "@/lib/tailor/types";
 import { ALL_SKILLS } from "@/lib/skills";
+import { CHECKED_OFTEN } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import type { Level, Profile, WorkSetting } from "@/lib/types";
 import { US_STATES } from "@/lib/us-states";
@@ -69,12 +70,12 @@ export function ProfileView() {
           <div className="drop-ic" aria-hidden="true">🔒</div>
           <h2>Log in to see your matches</h2>
           <p className="sub" style={{ margin: "0 auto 18px" }}>
-            Free for members. Add your resume once and every job shows how well you match, with your top 10 new matches in your inbox each morning.
+            Free for members. Add your resume once and every job shows how well you match, with your top 10 new matches in your inbox.
           </p>
           <ul className="weights gate-list">
             <li><b>%</b> A match score on every job</li>
             <li><b>⭐</b> Your best matches first, across every open job</li>
-            <li><b>✉</b> Your top 10 new matches every morning</li>
+            <li><b>✉</b> Your top 10 new matches by email</li>
           </ul>
           <div className="acts center">
             <Link href="/login?next=/profile" className="btn p">Log in or sign up free</Link>
@@ -205,7 +206,7 @@ export function ProfileView() {
                 <li><b>%</b><span>A match score on every job, with what fits and what&apos;s missing</span></li>
                 <li><b>⭐</b><span>Your best matches first, across every open job</span></li>
                 <li><b>👍</b><span>Tell us &quot;more like this&quot; or &quot;not for me&quot; and the list gets sharper</span></li>
-                <li><b>✉</b><span>Your top 10 new matches each morning</span></li>
+                <li><b>✉</b><span>Your top 10 new matches by email</span></li>
               </ul>
             </section>
           ) : (
@@ -613,7 +614,7 @@ function EmailStep({ draft, patch }: { draft: Profile; patch: (p: Partial<Profil
     <div>
       <h2 style={{ margin: "0 0 4px" }}>Your daily top 10</h2>
       <p className="sub" style={{ margin: "0 0 14px" }}>
-        Every morning around 7:30 AM Eastern, we email the 10 new jobs from the last day that fit you best. Nothing new that fits? No email.
+        After each check for new jobs ({CHECKED_OFTEN} at the moment), we email the 10 new ones that fit you best. Nothing new that fits? No email.
       </p>
       <div className="opts">
         <button className={`opt ${draft.dailyEmail ? "on" : ""}`} aria-pressed={draft.dailyEmail} onClick={() => patch({ dailyEmail: true })}>✉ Yes, email me my top 10</button>

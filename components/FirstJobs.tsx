@@ -149,11 +149,11 @@ export function DailyEmail({ name, filters, compact = false }: { name: string; f
   }
 
   if (done) {
-    return <p className={`fj-mail done ${compact ? "compact" : ""}`}>🎉 Done. New <b>{name}</b> jobs go to <b>{done}</b> each morning. One-tap unsubscribe in every email.</p>;
+    return <p className={`fj-mail done ${compact ? "compact" : ""}`}>🎉 Done. New <b>{name}</b> jobs go to <b>{done}</b>. One-tap unsubscribe in every email.</p>;
   }
   return (
     <form className={`fj-mail ${compact ? "compact" : ""}`} onSubmit={submit}>
-      <label htmlFor={compact ? "fj-mail-s" : "fj-mail"}>📬 Get new <b>{name}</b> jobs by email every morning. Free, no account.</label>
+      <label htmlFor={compact ? "fj-mail-s" : "fj-mail"}>📬 Get new <b>{name}</b> jobs by email. Free, no account.</label>
       <div className="fj-mail-row">
         <input id={compact ? "fj-mail-s" : "fj-mail"} type="email" required placeholder="you@email.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <button className="btn p" type="submit" disabled={busy}>{busy ? "Saving…" : "Email me"}</button>

@@ -9,7 +9,7 @@ import { Modal } from "./Modal";
 
 const WHEN: Partial<Record<AlertFrequency, string>> = {
   Instant: "You'll hear within about 2 hours of new ones going live.",
-  "Daily digest": "Your first email comes tomorrow morning, around 7:30 AM Eastern.",
+  "Daily digest": "Your first email comes after our next check for new jobs.",
   Weekly: "Your first email comes next Monday morning.",
 };
 

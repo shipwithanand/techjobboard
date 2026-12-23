@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { emptyFilters } from "@/lib/filters";
 import { searchHref } from "@/lib/search-url";
 import { FEATURES as FLAGS } from "@/lib/features";
+import { CHECKED_OFTEN } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import type { Job } from "@/lib/types";
 import { NearYouRow } from "./NearMe";
@@ -16,7 +17,7 @@ import { ProofBand, type ProofCompany, type Quote } from "./ProofBand";
 const FEATURES = [
   { title: "Search like you talk", body: "Type “senior go backend remote 150k” and we turn it into filters you can tweak." },
   { title: "Track every application", body: "Saved, Applied, Interviewing, Offer, Ghosted. We nudge you after 21 days of silence." },
-  { title: "Alerts that are actually fast", body: "Get new matches within about an hour, or a daily digest at 7:30 AM." },
+  { title: "Alerts in your inbox", body: `We check for new jobs ${CHECKED_OFTEN} and email you the ones that match.` },
 ];
 
 /** A few made-up rows for the match card's little picture. */
@@ -64,7 +65,7 @@ function ResumeTools({ signedIn }: { signedIn: boolean }) {
             <p>We read your roles, level and skills, then show a match % on every job, put your best matches first, and tell you why you fit.</p>
             <ul className="ai-points">
               <li>Your top matches in one list</li>
-              <li>Your top 10 new matches by email each morning</li>
+              <li>Your top 10 new matches by email</li>
             </ul>
             <Link href={signedIn ? "/for-you" : "/login?next=%2Ffor-you"} className="btn p">{signedIn ? "See my matches" : "Upload my resume"}</Link>
           </article>
